@@ -1,6 +1,7 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { aktifBaglam } from "@/lib/baglam";
+import { prisma } from "@/lib/prisma";
 import { fbDurumOku } from "@/lib/kaynaklar/facebook";
 
 const execFileAsync = promisify(execFile);
@@ -9,12 +10,40 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 150;
 
 const CIKTI_ETIKET = "__FB_TEST_JSON__";
+const FB_TARAMA_DURUM_ANAHTAR = "fb_canli_tarama_durum";
+
+/** Canlı 10 grup taramasının anlık ilerlemesini döner. */
+export async function GET() {
+  if ((await aktifBaglam()).rol !== "admin") {
+    return Response.json({ hata: "Yetki yok." }, { status: 403 });
+  }
+  const kayit = await prisma.ayar.findUnique({ where: { anahtar: FB_TARAMA_DURUM_ANAHTAR } });
+  if (!kayit?.deger) return Response.json({ durum: "bos" });
+  try {
+    const parsed = JSON.parse(kayit.deger) as {
+      durum: string;
+      mesaj: string;
+      yeniIlan?: number;
+      guncellemeMs?: number;
+    };
+    // 6 dakikadan eski "calisiyor" kalmışsa takılı sayma
+    if (
+      parsed.durum === "calisiyor" &&
+      parsed.guncellemeMs &&
+      Date.now() - parsed.guncellemeMs > 6 * 60 * 1000
+    ) {
+      return Response.json({ durum: "hata", mesaj: "Önceki tarama zaman aşımına uğradı, tekrar başlatabilirsin." });
+    }
+    return Response.json(parsed);
+  } catch {
+    return Response.json({ durum: "bos" });
+  }
+}
 
 /**
- * Yönetici için tek tıkla canlı Facebook bağlantı + grup okuma testi.
- * Playwright'ı ayrı Node sürecinde (scripts/fb-canli-test.ts) çalıştırır.
+ * Yönetici için tek tıkla canlı Facebook testi veya `?tam=1` ile 10 grupluk arka plan yük taraması.
  */
-export async function POST() {
+export async function POST(request: Request) {
   if ((await aktifBaglam()).rol !== "admin") {
     return Response.json({ hata: "Yetki yok." }, { status: 403 });
   }
@@ -30,10 +59,35 @@ export async function POST() {
     );
   }
 
+  const altEnv = { ...process.env };
+  delete altEnv.NEXT_RUNTIME;
+  const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
+  const url = new URL(request.url);
+
+  if (url.searchParams.get("tam") === "1") {
+    const baslangic = JSON.stringify({
+      durum: "calisiyor",
+      mesaj: "10 Facebook yük grubu için arka plan taraması başlatıldı...",
+      guncellemeMs: Date.now(),
+    });
+    await prisma.ayar.upsert({
+      where: { anahtar: FB_TARAMA_DURUM_ANAHTAR },
+      create: { anahtar: FB_TARAMA_DURUM_ANAHTAR, deger: baslangic },
+      update: { deger: baslangic },
+    });
+
+    const cocuk = spawn(npmCmd, ["run", "ts", "--", "scripts/fb-canli-test.ts", "--tam"], {
+      cwd: process.cwd(),
+      env: altEnv,
+      detached: true,
+      stdio: "ignore",
+    });
+    cocuk.unref();
+
+    return Response.json({ basladi: true });
+  }
+
   try {
-    const altEnv = { ...process.env };
-    delete altEnv.NEXT_RUNTIME;
-    const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
     const { stdout, stderr } = await execFileAsync(
       npmCmd,
       ["run", "ts", "--", "scripts/fb-canli-test.ts"],
