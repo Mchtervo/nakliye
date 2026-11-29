@@ -1,5 +1,5 @@
 import type { AiTercihleri } from "@/lib/ayarlar";
-import { aracKoduBul, aracMetniUyuyorMu, tirUzunlukMetre } from "@/lib/arac";
+import { aracKoduBul, aracMetniUyuyorMu, standartTirGenislet, tirUzunlukMetre } from "@/lib/arac";
 import {
   koridorIlKumesi,
   koridorTipiBelirle,
@@ -194,11 +194,12 @@ export function gorunurDurumKosulu(uye: boolean) {
   };
 }
 
-/** Araç tipi süzgeci (belirsiz / kodsuz ilan geçer). Seçim yoksa koşul yok. */
+/** Araç tipi süzgeci (belirsiz / kodsuz / düz tır ilan geçer). Seçim yoksa koşul yok. */
 export function aracKosulu(tercih: AiTercihleri) {
   if (tercih.aracTipleri.length === 0) return {};
+  const etkin = standartTirGenislet(tercih.aracTipleri);
   return {
-    OR: [{ aracTipiKod: null }, { aracTipiKod: { in: tercih.aracTipleri as string[] } }],
+    OR: [{ aracTipiKod: null }, { aracTipiKod: { in: etkin as string[] } }],
   };
 }
 

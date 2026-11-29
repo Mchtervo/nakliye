@@ -16,15 +16,22 @@ export default async function FirmaDetaySayfasi({
   const id = Number(idHam);
   if (!Number.isInteger(id) || id <= 0) notFound();
 
-  const firma = await prisma.firma.findUnique({
-    where: { id },
-    include: {
-      yukler: {
-        include: { odemeler: { orderBy: [{ tarih: "desc" }, { id: "desc" }] } },
-        orderBy: [{ tarih: "desc" }, { id: "desc" }],
+  const [firma, digerFirmalar] = await Promise.all([
+    prisma.firma.findUnique({
+      where: { id },
+      include: {
+        yukler: {
+          include: { odemeler: { orderBy: [{ tarih: "desc" }, { id: "desc" }] } },
+          orderBy: [{ tarih: "desc" }, { id: "desc" }],
+        },
       },
-    },
-  });
+    }),
+    prisma.firma.findMany({
+      where: { id: { not: id } },
+      orderBy: { ad: "asc" },
+      select: { id: true, ad: true, _count: { select: { yukler: true } } },
+    }),
+  ]);
   if (!firma) notFound();
 
   return (
@@ -37,6 +44,7 @@ export default async function FirmaDetaySayfasi({
         waHref: firma.telefon ? whatsappMesajUrl(firma.telefon, "") : null,
         vergiNo: firma.vergiNo,
         telefonHam: firma.telefon,
+        digerFirmalar: digerFirmalar.map((f) => ({ id: f.id, ad: f.ad, yukSayisi: f._count.yukler })),
         ilkKayitYazi: tarihYaz(firma.createdAt),
         seferler: firma.yukler.map((y) => ({
           id: y.id,

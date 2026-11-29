@@ -84,7 +84,7 @@ export default function YukForm({
   altBaslik,
   ust,
 }: {
-  firmalar: { id: number; ad: string; telefon?: string | null }[];
+  firmalar: { id: number; ad: string; telefon?: string | null; yukSayisi?: number }[];
   /** Birden fazla araç varsa "Hangi tır?" seçimi görünür */
   araclar?: AracSecenek[];
   bugunTarih: string;
@@ -169,15 +169,20 @@ export default function YukForm({
           </div>
 
           <div>
-            <div className="flex items-baseline justify-between">
+            <div className="flex items-baseline justify-between gap-2">
               <label htmlFor="firmaId" className="sf-etiket">
                 Firma
               </label>
-              {firmaSecim !== "yeni" && (
-                <button type="button" onClick={() => setFirmaSecim("yeni")} className="ana-link !text-[12.5px]">
-                  + Yeni firma
-                </button>
-              )}
+              <div className="flex items-center gap-3">
+                <Link href="/firmalar" className="ana-link !text-[12.5px]">
+                  Firmalarım
+                </Link>
+                {firmaSecim !== "yeni" && (
+                  <button type="button" onClick={() => setFirmaSecim("yeni")} className="ana-link !text-[12.5px]">
+                    + Yeni firma
+                  </button>
+                )}
+              </div>
             </div>
             <div className="flex items-center gap-2">
               <div className="sf-alan min-w-0 flex-1">
@@ -188,15 +193,36 @@ export default function YukForm({
                   </option>
                   {firmalar.map((f) => (
                     <option key={f.id} value={f.id}>
-                      {f.ad}
+                      {f.yukSayisi !== undefined ? `${f.ad} (${f.yukSayisi} sefer)` : f.ad}
                     </option>
                   ))}
                   <option value="yeni">+ Yeni firma ekle</option>
                 </select>
               </div>
-              {/* Seçili firmanın adı yanlış girildiyse buradan düzeltilir */}
-              {seciliFirma && <FirmaDuzenle ikon acikZemin firma={{ id: seciliFirma.id, ad: seciliFirma.ad }} />}
+              {/* Seçili firmanın adı yanlış girildiyse buradan düzeltilir, birleştirilir veya silinir */}
+              {seciliFirma && (
+                <FirmaDuzenle
+                  ikon
+                  acikZemin
+                  firma={{ id: seciliFirma.id, ad: seciliFirma.ad, yukSayisi: seciliFirma.yukSayisi }}
+                  digerFirmalar={firmalar.map((f) => ({ id: f.id, ad: f.ad, yukSayisi: f.yukSayisi }))}
+                  onBirlestir={(hedefId) => setFirmaSecim(String(hedefId))}
+                  onSil={() => setFirmaSecim("")}
+                />
+              )}
             </div>
+            {seciliFirma && (
+              <div className="mt-1.5 flex items-center justify-between px-1 text-[12px] text-[var(--a-ikincil)]">
+                <span>
+                  {seciliFirma.yukSayisi && seciliFirma.yukSayisi > 0
+                    ? `Bu firmada ${seciliFirma.yukSayisi} sefer kayıtlı`
+                    : "Bu firmada henüz sefer yok"}
+                </span>
+                <Link href={`/firmalar/${seciliFirma.id}`} className="font-bold text-[#3730a3]">
+                  Seferleri gör →
+                </Link>
+              </div>
+            )}
           </div>
 
           {firmaSecim === "yeni" && (

@@ -23,15 +23,16 @@ export default async function YukDuzenleSayfasi({
   const id = Number(idHam);
   if (!Number.isInteger(id) || id <= 0) notFound();
 
-  const [yuk, firmalar, araclar] = await Promise.all([
+  const [yuk, firmalarHam, araclar] = await Promise.all([
     prisma.yuk.findUnique({ where: { id } }),
     prisma.firma.findMany({
       orderBy: { ad: "asc" },
-      select: { id: true, ad: true, telefon: true },
+      select: { id: true, ad: true, telefon: true, _count: { select: { yukler: true } } },
     }),
     aracSecenekleri(),
   ]);
   if (!yuk) notFound();
+  const firmalar = firmalarHam.map((f) => ({ id: f.id, ad: f.ad, telefon: f.telefon, yukSayisi: f._count.yukler }));
 
   const tutarKurus = yuk.kdvli
     ? yuk.kdvDahilMi

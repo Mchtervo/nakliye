@@ -113,9 +113,10 @@ export default function AiTercihForm({
             ))}
           </div>
           <p className="mt-1 text-xs text-fog">
-            Tenteli / kapalı kasa seçiliyse frigo, damper, lowbed, kısadorse,
-            açık dorse vb. elenir. «açık veya kapalı» geçer. Tipi yazmayan
-            ilanlar geçer; kartta sarı uyarı çıkar.
+            Tenteli, kapalı kasa veya açık dorse seçiliyse üçü ve sadece «tır»
+            yazan ilanlar birlikte gelir; frigo, damper, lowbed, kısadorse ve
+            kamyonet elenir. Tipi yazmayan ilanlar geçer; kartta sarı uyarı
+            çıkar.
           </p>
         </div>
 

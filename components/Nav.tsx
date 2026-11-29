@@ -72,6 +72,17 @@ const DAHA_GRUPLAR: DahaGrup[] = [
     baslik: "Günlük iş",
     ogeler: [
       {
+        href: "/firmalar",
+        ad: "Firmalarım",
+        aciklama: "Sefer yaptığın firmalar, düzenle",
+        renk: "#ff9f0a",
+        ikon: (
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 21V5l8-2v18M12 21h8V9l-8-2M7 8h2M7 12h2M7 16h2M15 12h2M15 16h2" />
+          </svg>
+        ),
+      },
+      {
         href: "/plan",
         ad: "Tur planı",
         aciklama: "Dönüş yükü sırala",
@@ -372,12 +383,7 @@ function sayfaAktifMi(pathname: string, href: string): boolean {
     return pathname === "/giderler" || pathname.startsWith("/giderler/");
   }
   if (href === "/para") {
-    return (
-      pathname === "/para" ||
-      pathname === "/kasa" ||
-      pathname === "/firmalar" ||
-      pathname.startsWith("/firmalar/")
-    );
+    return pathname === "/para" || pathname === "/kasa";
   }
   return pathname === href || pathname.startsWith(`${href}/`);
 }
@@ -550,6 +556,7 @@ export default function Nav({
     pathname.startsWith("/giderler/") ||
     pathname === "/veresiye" ||
     pathname === "/para" ||
+    pathname === "/firmalar" ||
     pathname.startsWith("/firmalar/") ||
     pathname === "/kartlar" ||
     pathname === "/arac" ||

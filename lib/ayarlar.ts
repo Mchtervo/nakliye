@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { ARAC_TIPLERI, aracKodlariCozumle, type AracTipiKodu } from "@/lib/arac";
+import { ARAC_TIPLERI, aracKodlariCozumle, standartTirGenislet, type AracTipiKodu } from "@/lib/arac";
 import {
   bolgeCozumle,
   kesifKelimeleriCozumle,
@@ -233,17 +233,9 @@ export type AiTercihleri = {
 
 /**
  * Araç tipi tercihi hiç seçilmemişse (üyelerde hep böyle): hesaptaki araçların
- * hepsi tırsa kamyon/kamyonet ilanları gösterilmez. Kamyon/kamyonet sahibi ya da
- * araç girmemiş hesapta filtre yok (eskisi gibi her şey).
+ * kasa tipleri alınır. Standart tır kasa ailesi (tenteli / kapalı / açık dorse)
+ * birbirinin ilanlarını + düz "tır" ilanlarını birlikte görür (standartTirGenislet).
  */
-/**
- * Tenteli tır açık yükü de taşır: "13.60 açık tır" ilanları tenteli kabul edenlere
- * de gelir (ilan sahipleri tenteli / kapalı / açık ayrımını özensiz yazıyor).
- * Kısa dorse ayrı elenir (lib/arac).
- */
-function tenteliyeAcikEkle(kodlar: AracTipiKodu[]): AracTipiKodu[] {
-  return kodlar.includes("TENTELI") && !kodlar.includes("SAL_DORSE") ? [...kodlar, "SAL_DORSE"] : kodlar;
-}
 
 /** Araç kasa tipi → ilan araç kodu (konteyner / tanker ilanlarda "Diğer"). */
 const KASADAN_ILAN: Record<string, AracTipiKodu> = {
@@ -360,7 +352,7 @@ export async function aiTercihleriOku(): Promise<AiTercihleri> {
     minUcret: Number.isFinite(minHam) && minHam > 0 ? minHam : null,
     bolgeler:
       bolgeHam === undefined ? VARSAYILAN_BOLGELER : bolgeCozumle(bolgeHam),
-    aracTipleri: tenteliyeAcikEkle(
+    aracTipleri: standartTirGenislet(
       a[AYAR_ANAHTARLARI.aiAracTipleri] === undefined
         ? await aractanAracTipleri()
         : aracKodlariCozumle(a[AYAR_ANAHTARLARI.aiAracTipleri])

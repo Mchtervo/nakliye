@@ -33,6 +33,8 @@ export type FirmaVeri = {
   seferler: FirmaSefer[];
   /** Düzenleme formu için kayıtlı telefon */
   telefonHam?: string | null;
+  /** Birleştirme seçimi için diğer firmalar */
+  digerFirmalar?: { id: number; ad: string; yukSayisi?: number }[];
 };
 
 function Rozet({ odenen, kalan }: { odenen: number; kalan: number }) {
@@ -126,7 +128,7 @@ function SeferKarti({ s, firma }: { s: FirmaSefer; firma: string }) {
 }
 
 /** Firma (cari) ayrıntısı: kalan alacak, seferler, tahsilatlar, bilgiler. */
-export default function FirmaGorunum({ v, geriHref = "/para?sekme=cari" }: { v: FirmaVeri; geriHref?: string }) {
+export default function FirmaGorunum({ v, geriHref = "/firmalar" }: { v: FirmaVeri; geriHref?: string }) {
   const anlasilan = v.seferler.reduce((t, s) => t + s.toplam, 0);
   const odenen = v.seferler.reduce((t, s) => t + s.odenen, 0);
   const kalan = Math.max(0, anlasilan - odenen);
@@ -153,7 +155,12 @@ export default function FirmaGorunum({ v, geriHref = "/para?sekme=cari" }: { v: 
                 <h1 className="truncate text-[1.45rem] font-extrabold tracking-[-0.02em] text-white">{v.ad}</h1>
                 <p className="text-[13px] text-[#c7cffd]">Müşteri detayları</p>
               </div>
-              <FirmaDuzenle ikon firma={{ id: v.id, ad: v.ad, telefon: v.telefonHam ?? null, vergiNo: v.vergiNo }} />
+              <FirmaDuzenle
+                ikon
+                detaySayfasi
+                firma={{ id: v.id, ad: v.ad, telefon: v.telefonHam ?? null, vergiNo: v.vergiNo, yukSayisi: v.seferler.length }}
+                digerFirmalar={v.digerFirmalar}
+              />
               {v.telHref && (
                 <a href={v.telHref} className="ks-iletisim" aria-label={`${v.telefonYazi} numarasını ara`}>
                   <span className="ks-iletisim-ikon bg-white text-[#2563eb]">
@@ -249,7 +256,11 @@ export default function FirmaGorunum({ v, geriHref = "/para?sekme=cari" }: { v: 
               }
               detay={
                 <>
-                <FirmaDuzenle firma={{ id: v.id, ad: v.ad, telefon: v.telefonHam ?? null, vergiNo: v.vergiNo }} />
+                <FirmaDuzenle
+                  detaySayfasi
+                  firma={{ id: v.id, ad: v.ad, telefon: v.telefonHam ?? null, vergiNo: v.vergiNo, yukSayisi: v.seferler.length }}
+                  digerFirmalar={v.digerFirmalar}
+                />
                 <dl className="divide-y divide-[var(--a-cizgi)] rounded-[1.4rem] bg-white px-4 shadow-[var(--a-golge)]">
                   {(
                     [

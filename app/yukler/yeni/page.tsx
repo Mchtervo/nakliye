@@ -18,13 +18,14 @@ export default async function YeniYukSayfasi({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const sp = await searchParams;
-  const [firmalar, araclar] = await Promise.all([
+  const [firmalarHam, araclar] = await Promise.all([
     prisma.firma.findMany({
       orderBy: { ad: "asc" },
-      select: { id: true, ad: true, telefon: true },
+      select: { id: true, ad: true, telefon: true, _count: { select: { yukler: true } } },
     }),
     aracSecenekleri(),
   ]);
+  const firmalar = firmalarHam.map((f) => ({ id: f.id, ad: f.ad, telefon: f.telefon, yukSayisi: f._count.yukler }));
 
   const hazir: YukFormHazirlik = {
     nereden: metin(sp.nereden),

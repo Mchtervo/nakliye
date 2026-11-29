@@ -140,6 +140,9 @@ export default function SeferlerGorunum({ v }: { v: SeferlerVeri }) {
             <h2 className="ana-baslik">Seferlerim</h2>
             <span className="flex items-center gap-2 text-[12.5px] font-semibold text-[var(--a-ikincil)]">
               {v.seferler.length} sefer
+              <Link href="/firmalar" className="ana-hap !min-h-0 !py-1 !text-[12px] !text-[#3730a3]">
+                Firmalarım
+              </Link>
               {v.tumHref && (
                 <Link href={v.tumHref} className="ana-hap !min-h-0 !py-1 !text-[12px]">
                   {v.tumAylar ? "Bu ay" : "Tüm aylar"}

@@ -24,6 +24,26 @@ function yenile(...idler: number[]) {
   for (const id of idler) revalidatePath(`/firmalar/${id}`);
 }
 
+/** Yeni firma ekleme (Firmalarım sayfasından). */
+export async function firmaEkle(_o: FirmaSonuc, f: FormData): Promise<FirmaSonuc> {
+  const ad = metin(f, "ad", 120);
+  if (!ad) return { hata: "Firma adı boş olamaz.", tamam: false };
+  const telefon = metin(f, "telefon", 30) || null;
+  const vergiNo = metin(f, "vergiNo", 20) || null;
+
+  const adKucuk = ad.toLocaleLowerCase("tr");
+  const mevcutlar = await prisma.firma.findMany({ select: { id: true, ad: true } });
+  const ayni = mevcutlar.find((m) => m.ad.toLocaleLowerCase("tr") === adKucuk);
+  if (ayni) {
+    return { hata: `"${ayni.ad}" adlı firma zaten kayıtlı.`, tamam: false };
+  }
+
+  const yeni = await prisma.firma.create({ data: { ad, telefon, vergiNo } });
+  yenile(yeni.id);
+  revalidatePath("/", "layout");
+  return { hata: null, tamam: true };
+}
+
 /** Firma adı, telefon ve vergi no düzenleme. */
 export async function firmaGuncelle(_o: FirmaSonuc, f: FormData): Promise<FirmaSonuc> {
   const id = Number(f.get("firmaId"));
@@ -54,15 +74,19 @@ export async function firmaGuncelle(_o: FirmaSonuc, f: FormData): Promise<FirmaS
 }
 
 /** Bu firmanın seferlerini hedef firmaya taşır ve bu firmayı siler. */
-export async function firmaBirlestir(kaynakId: number, hedefId: number): Promise<{ hata: string } | void> {
+export async function firmaBirlestir(
+  kaynakId: number,
+  hedefId: number,
+  yonlendir = true
+): Promise<{ hata: string | null; tamam: boolean; hedefId?: number }> {
   if (!Number.isInteger(kaynakId) || !Number.isInteger(hedefId) || kaynakId === hedefId) {
-    return { hata: "Geçersiz firma." };
+    return { hata: "Geçersiz firma.", tamam: false };
   }
   const [kaynak, hedef] = await Promise.all([
     prisma.firma.findUnique({ where: { id: kaynakId } }),
     prisma.firma.findUnique({ where: { id: hedefId } }),
   ]);
-  if (!kaynak || !hedef) return { hata: "Firma bulunamadı." };
+  if (!kaynak || !hedef) return { hata: "Firma bulunamadı.", tamam: false };
 
   await prisma.$transaction([
     prisma.yuk.updateMany({ where: { firmaId: kaynakId }, data: { firmaId: hedefId } }),
@@ -73,5 +97,34 @@ export async function firmaBirlestir(kaynakId: number, hedefId: number): Promise
     prisma.firma.delete({ where: { id: kaynakId } }),
   ]);
   yenile(kaynakId, hedefId);
-  redirect(`/firmalar/${hedefId}`);
+  revalidatePath("/", "layout");
+  if (yonlendir) redirect(`/firmalar/${hedefId}`);
+  return { hata: null, tamam: true, hedefId };
+}
+
+/** Hiç seferi olmayan firmayı siler (seferi varsa veri kaybını önlemek için birleştirme ister). */
+export async function firmaSil(
+  firmaId: number,
+  yonlendir = false
+): Promise<{ hata: string | null; tamam: boolean }> {
+  if (!Number.isInteger(firmaId) || firmaId <= 0) {
+    return { hata: "Firma bulunamadı.", tamam: false };
+  }
+  const firma = await prisma.firma.findUnique({
+    where: { id: firmaId },
+    include: { _count: { select: { yukler: true } } },
+  });
+  if (!firma) return { hata: "Firma bulunamadı.", tamam: false };
+  if (firma._count.yukler > 0) {
+    return {
+      hata: `Bu firmada ${firma._count.yukler} sefer kayıtlı. Silmeden önce seferleri başka firmaya aktar.`,
+      tamam: false,
+    };
+  }
+
+  await prisma.firma.delete({ where: { id: firmaId } });
+  yenile(firmaId);
+  revalidatePath("/", "layout");
+  if (yonlendir) redirect("/firmalar");
+  return { hata: null, tamam: true };
 }

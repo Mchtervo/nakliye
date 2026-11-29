@@ -22,20 +22,36 @@ export function aracTipiAdi(kod: string | null): string | null {
 }
 
 /**
+ * Standart tır kasa ailesi: tenteli, kapalı kasa/dorse ve açık kasa/dorse.
+ * İlan sahipleri bu üçünü çoğu zaman birbirinin yerine yazar veya sadece "tır" der;
+ * biri seçiliyse üçü ve açık/kapalı belirtmeyen düz "tır" ilanları birlikte gelir.
+ */
+export const STANDART_TIR_KODLARI: readonly AracTipiKodu[] = [
+  "TENTELI",
+  "KAPALI_KASA",
+  "SAL_DORSE",
+] as const;
+
+export function standartTirGenislet(kodlar: AracTipiKodu[]): AracTipiKodu[] {
+  if (!kodlar.some((k) => STANDART_TIR_KODLARI.includes(k))) return kodlar;
+  return [...new Set([...kodlar, ...STANDART_TIR_KODLARI])];
+}
+
+/**
  * Tip → kabul kelimeleri (FAZ 3). Eşleşme sadelestir sonrası yapılır.
- * Tenteli / kapalı kasa varsayılan araç; diğerleri red tarafına düşer.
+ * Tenteli / kapalı kasa / açık dorse standart tır ailesi; diğerleri red tarafına düşer.
  */
 const TIP_KELIMELER: Record<AracTipiKodu, string[]> = {
   TENTELI: [
     "tenteli", "tente", "tenteli kasa", "branda", "brandali",
     "perdeli", "perde", "surgulu perde",
   ],
-  KAPALI_KASA: ["kapali kasa", "kapali", "box"],
+  KAPALI_KASA: ["kapali kasa", "kapali dorse", "kapali tir", "kapali", "box"],
   FRIGO: ["frigo", "frigorifik", "sogutuculu", "sogutmali", "termo"],
   DAMPER: ["damper", "damperli", "kaya tipi"],
   LOWBED: ["lowbed", "low bed", "lowbet", "havuzlu"],
   SAL_DORSE: [
-    "sal dorse", "acik dorse", "acik kasa", "platform", "flatbed",
+    "sal dorse", "acik dorse", "acik kasa", "acik tir", "platform", "flatbed",
     "kisadorse", "kisa dorse", "kisa-dorse", "kisadors",
     // "sal" tek başına çok kısa; kelime sınırı ile bakılır
   ],
@@ -102,8 +118,11 @@ export function aracKoduBul(metin: string | null | undefined): AracTipiKodu | nu
   const sade = sadelestir(metin);
   if (!sade) return null;
 
+  // "tır / kamyon" gibi ilanlarda tır da kabul edildiğinden KAMYON koduyla kilitleme
+  const tirDaVar = tirIsaretiVar(sade);
   let enIyi: { kod: AracTipiKodu; yer: number } | null = null;
   for (const { kod, kelimeler } of ANAHTARLAR) {
+    if (kod === "KAMYON" && tirDaVar) continue;
     for (const kelime of kelimeler) {
       const yer = sade.indexOf(kelime);
       if (yer < 0) continue;
@@ -116,11 +135,12 @@ export function aracKoduBul(metin: string | null | undefined): AracTipiKodu | nu
 
 /**
  * Seçili araç tiplerine uyuyor mu?
- * - Tip yazılmamışsa eleme (belirsiz → kartta sarı uyarı).
- * - Red kelimesi var, kabul yoksa ele.
+ * - Tip yazılmamışsa / sadece "tır" yazıyorsa eleme (belirsiz → kartta sarı uyarı).
+ * - Standart tır kasa ailesinden (tenteli / kapalı kasa / açık dorse) biri seçiliyse üçü de geçer.
+ * - Red tip kelimesi var, kabul yoksa ele.
  * - Kod seçilenlerin dışındaysa ele.
- * - "açık veya kapalı" → tenteli/kapalı kabul edenler için OK.
- * - kısadorse → sal dorse kabul edilmiyorsa RED.
+ * - "açık veya kapalı" → tenteli/kapalı/açık kabul edenler için OK.
+ * - kısadorse → damper kabul edilmiyorsa RED.
  */
 export function aracMetniUyuyorMu(
   aracTipi: string | null | undefined,
@@ -128,6 +148,7 @@ export function aracMetniUyuyorMu(
   kabulKodlari: AracTipiKodu[]
 ): boolean {
   if (kabulKodlari.length === 0) return true;
+  const etkinKodlar = standartTirGenislet(kabulKodlari);
 
   const kod =
     (aracTipiKod as AracTipiKodu | null) ||
@@ -139,7 +160,7 @@ export function aracMetniUyuyorMu(
   // kısadorse / kısa dorse — 13.60 tırdan ayrı bir dorse (çoğu dökme / damper işi);
   // açık kasa = 13.60 açık sayılır. Yalnız damperi olan görür.
   if (/(^|\s)(kisadorse|kisadors|kisa dorse|kisa-dorse)(\s|$)/.test(sade)) {
-    return kabulKodlari.includes("DAMPER");
+    return etkinKodlar.includes("DAMPER");
   }
 
   // "açık veya kapalı" / "açık/kapalı" — ikisinden biri bizde varsa kabul
@@ -147,9 +168,9 @@ export function aracMetniUyuyorMu(
     /acik\s*(veya|\/|,|\+|ve)\s*kapali|kapali\s*(veya|\/|,|\+|ve)\s*acik/.test(
       sade
     ) &&
-    (kabulKodlari.includes("TENTELI") ||
-      kabulKodlari.includes("KAPALI_KASA") ||
-      kabulKodlari.includes("SAL_DORSE"))
+    (etkinKodlar.includes("TENTELI") ||
+      etkinKodlar.includes("KAPALI_KASA") ||
+      etkinKodlar.includes("SAL_DORSE"))
   ) {
     return true;
   }
@@ -157,23 +178,23 @@ export function aracMetniUyuyorMu(
   // Kamyon / kamyonet kabul edilmiyorsa: metinde kamyon sınıfı (çoğul, ek ve sık
   // yazım hatası dahil) geçip tır işareti (tır, dorse, çekici, 13.60) yoksa red.
   // "Kapalı kamyonet" eskiden "kapalı" kelimesiyle kapalı kasa tır sanılıp geçiyordu.
-  if (!kabulKodlari.includes("KAMYON") && kamyonSinifiMi(sade) && !tirIsaretiVar(sade)) {
+  if (!etkinKodlar.includes("KAMYON") && kamyonSinifiMi(sade) && !tirIsaretiVar(sade)) {
     return false;
   }
 
   let kabulSkor = 0;
-  for (const k of kabulKodlari) kabulSkor += tipKelimeSkoru(sade, k);
+  for (const k of etkinKodlar) kabulSkor += tipKelimeSkoru(sade, k);
 
   // "Kapalı, Kamyonet, Kamyon" — ilan uygun araçları sayıyor; bizimki listede.
   if (kabulSkor > 0) return true;
 
   // "Tır/Kamyon": ilan tırı da kabul ediyor — kamyon kelimesi red sebebi değil
   const tirDaOlur = tirIsaretiVar(sade);
-  if (kod && !kabulKodlari.includes(kod) && !(kod === "KAMYON" && tirDaOlur)) return false;
+  if (kod && !etkinKodlar.includes(kod) && !(kod === "KAMYON" && tirDaOlur)) return false;
 
   let redSkor = 0;
   for (const tip of ARAC_TIPLERI) {
-    if (kabulKodlari.includes(tip.kod)) continue;
+    if (etkinKodlar.includes(tip.kod)) continue;
     if (tip.kod === "KAMYON" && tirDaOlur) continue;
     redSkor += tipKelimeSkoru(sade, tip.kod);
   }

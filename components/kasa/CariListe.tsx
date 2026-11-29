@@ -66,7 +66,11 @@ export default function CariListe({ cariler }: { cariler: CariSatir[] }) {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[15.5px] font-extrabold tracking-[-0.01em]">{c.ad}</span>
                     <span className="block text-[12.5px] text-[var(--a-ikincil)]">
-                      {c.acikYuk > 0 ? `${c.acikYuk} açık sefer` : c.yukSayisi > 0 ? "Hepsi tahsil edildi" : "Sefer yok"}
+                      {c.yukSayisi === 0
+                        ? "0 sefer · boş"
+                        : c.acikYuk > 0
+                          ? `${c.yukSayisi} sefer · ${c.acikYuk} açık`
+                          : `${c.yukSayisi} sefer · hepsi ödendi`}
                     </span>
                   </span>
                   <span className={`shrink-0 text-[16px] font-extrabold tabular-nums ${c.kalan > 0 ? "" : "text-[#15803d]"}`}>{c.kalan > 0 ? tlYazKisa(c.kalan) : "Tamam"}</span>
@@ -74,7 +78,11 @@ export default function CariListe({ cariler }: { cariler: CariSatir[] }) {
                     ›
                   </span>
                 </Link>
-                <FirmaDuzenle ikon acikZemin firma={{ id: c.id, ad: c.ad }} />
+                <FirmaDuzenle
+                  hap
+                  firma={{ id: c.id, ad: c.ad, yukSayisi: c.yukSayisi }}
+                  digerFirmalar={cariler.map((x) => ({ id: x.id, ad: x.ad, yukSayisi: x.yukSayisi }))}
+                />
               </m.li>
             ))}
           </AnimatePresence>
