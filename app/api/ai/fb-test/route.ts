@@ -6,7 +6,7 @@ import { fbDurumOku } from "@/lib/kaynaklar/facebook";
 const execFileAsync = promisify(execFile);
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 90;
+export const maxDuration = 150;
 
 const CIKTI_ETIKET = "__FB_TEST_JSON__";
 
@@ -38,7 +38,7 @@ export async function POST() {
       {
         cwd: process.cwd(),
         env: process.env,
-        timeout: 75_000,
+        timeout: 130_000,
         maxBuffer: 4 * 1024 * 1024,
       }
     );

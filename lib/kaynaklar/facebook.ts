@@ -315,7 +315,29 @@ export async function katilinanGruplar(sayfa: Sayfa): Promise<FbGrup[]> {
   return [...gruplar].map(([id, ad]) => ({ id, ad }));
 }
 
-/** Grubun en yeni gönderileri (kronolojik sırayla). */
+/**
+ * Facebook yönlendirme linkini (l.facebook.com/l.php?u=...) gerçek WhatsApp / Telegram
+ * grup veya kanal davet adresine çözer. Paylaşım kartlarındaki gizli grup linklerini yakalar.
+ */
+export function fbDisBaglantiCoz(href: string): string | null {
+  if (!href) return null;
+  let hedef = href.trim();
+  try {
+    const u = new URL(hedef);
+    if (/facebook\.com$/i.test(u.hostname) && u.pathname === "/l.php") {
+      const asil = u.searchParams.get("u");
+      if (asil) hedef = asil.trim();
+    }
+  } catch {
+    /* geçersiz URL ise ham metne bak */
+  }
+  if (/(?:chat\.whatsapp\.com|whatsapp\.com\/channel|t\.me|telegram\.me)\/[A-Za-z0-9_+\-]+/i.test(hedef)) {
+    return hedef.split("&fbclid=")[0].split("?fbclid=")[0];
+  }
+  return null;
+}
+
+/** Grubun en yeni gönderileri (kronolojik sırayla; renkli arka plan kartları + WhatsApp link kartları dahil). */
 export async function grupGonderileri(sayfa: Sayfa, grupId: string, kaydirma = 5): Promise<FbGonderi[]> {
   await sayfa.goto(`https://www.facebook.com/groups/${grupId}/?sorting_setting=CHRONOLOGICAL`, { waitUntil: "domcontentloaded", timeout: 60000 });
   await bekle(rastgele(5000, 7000));
@@ -326,23 +348,60 @@ export async function grupGonderileri(sayfa: Sayfa, grupId: string, kaydirma = 5
       await b.click({ timeout: 1000 }).catch(() => null);
     }
     await bekle(700);
-    const hamKartlar: { metin: string; baslik: string }[] = await sayfa.$$eval(
-      "div[role=feed] > div",
-      (d: any[]) =>
-        d.map((x) => {
-          const m =
-            x.querySelector("div[data-ad-preview=message], div[data-ad-comet-preview=message]") ||
-            x.querySelector("div[dir=auto]");
-          return {
-            metin: String(m?.innerText || "").trim(),
-            baslik: String(x?.innerText || "").slice(0, 240),
-          };
-        })
+    const hamKartlar: { metin: string; baslik: string; linkler: string[] }[] = await sayfa.$$eval(
+      "div[role=feed] > div, div[role=main] div[role=article]",
+      (kutular: any[]) =>
+        kutular
+          .filter((x) => {
+            const etiket = String(x.getAttribute?.("aria-label") || "");
+            return !/yorum|comment/i.test(etiket);
+          })
+          .map((x) => {
+            const mesajKutulari = Array.from(
+              x.querySelectorAll("div[data-ad-preview=message], div[data-ad-comet-preview=message]")
+            ) as any[];
+            let metin = mesajKutulari
+              .map((el) => String(el?.innerText || "").trim())
+              .filter(Boolean)
+              .join("\n");
+
+            // Renkli arka planlı büyük yazılı Facebook yük kartlarında data-ad-preview olmaz:
+            // kart içindeki yaprak div[dir=auto] metinlerini topla (ilk satır yazar adı olduğu için hepsini al).
+            if (!metin) {
+              const dirAuto = (Array.from(x.querySelectorAll("div[dir=auto]")) as any[])
+                .filter((el) => !el.querySelector("div[dir=auto]"))
+                .map((el) => String(el?.innerText || "").trim())
+                .filter(
+                  (s) =>
+                    s.length >= 12 &&
+                    !/^(Beğen|Yorum Yap|Paylaş|Gönder|Like|Comment|Share)$/i.test(s)
+                );
+              metin = [...new Set(dirAuto)].join("\n");
+            }
+
+            const linkler = (Array.from(x.querySelectorAll("a[href]")) as any[])
+              .map((a) => String(a?.href || ""))
+              .filter(Boolean);
+
+            return {
+              metin,
+              baslik: String(x?.innerText || "").slice(0, 240),
+              linkler,
+            };
+          })
     );
     for (const k of hamKartlar) {
-      const metin = k.metin
+      const disLinkler = [
+        ...new Set(k.linkler.map((h) => fbDisBaglantiCoz(h)).filter((u): u is string => Boolean(u))),
+      ];
+      let metin = k.metin
         .replace(/\s*(Daha fazlasını gör|Daha azını gör|Devamını Gör|Devamını gör)\s*$/i, "")
         .trim();
+      for (const link of disLinkler) {
+        if (!metin.includes(link)) {
+          metin = metin ? `${metin}\n${link}` : link;
+        }
+      }
       if (metin.length < 15) continue;
       const anahtar = gonderiAnahtari(metin);
       if (!toplanan.has(anahtar)) {

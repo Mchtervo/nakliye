@@ -7,7 +7,12 @@ import { batchRotaTekrariMi } from "../lib/kaynaklar/kaydet.ts";
 import { yukGrubuAdiMi } from "../lib/kaynaklar/whatsapp.ts";
 import { katilimRedSebebi, yukBasligiMi } from "../lib/bolgeler.ts";
 import { whatsappMesajUrl } from "../lib/whatsapp.ts";
-import { cookieEditoruPlaywrightaCevir, fbGonderiTazeMi, fbUyeSayisiCoz } from "../lib/kaynaklar/facebook.ts";
+import {
+  cookieEditoruPlaywrightaCevir,
+  fbDisBaglantiCoz,
+  fbGonderiTazeMi,
+  fbUyeSayisiCoz,
+} from "../lib/kaynaklar/facebook.ts";
 
 test("illeriBul: çok kelimeli OSB sonda olsa da metindeki geçiş sırasını korur", () => {
   assert.deepEqual(illeriBul("Gebze'den Ankara Ostim OSB'ye tır"), ["Kocaeli", "Ankara"]);
@@ -152,4 +157,18 @@ test("fbGonderiTazeMi: son 2 saatlik sıcak ilanları eski gönderilerden ayırt
   assert.equal(fbGonderiTazeMi("Veli Kargo · 5 saat ·"), false);
   assert.equal(fbGonderiTazeMi("Hasan Tır · Dün 14:20 ·"), false);
   assert.equal(fbGonderiTazeMi("Osman Nakliye · 3 gün ·"), false);
+});
+
+test("fbDisBaglantiCoz: Facebook l.php yönlendirmeli WhatsApp ve Telegram grup linklerini çözer", () => {
+  assert.equal(
+    fbDisBaglantiCoz(
+      "https://l.facebook.com/l.php?u=https%3A%2F%2Fchat.whatsapp.com%2FBW9NmtsjshxE0Cq5xTqZ7V%3Ffbclid%3DIwAR123&h=AT0xyz"
+    ),
+    "https://chat.whatsapp.com/BW9NmtsjshxE0Cq5xTqZ7V"
+  );
+  assert.equal(
+    fbDisBaglantiCoz("https://www.whatsapp.com/channel/0029VaAbCdEfGh1234"),
+    "https://www.whatsapp.com/channel/0029VaAbCdEfGh1234"
+  );
+  assert.equal(fbDisBaglantiCoz("https://www.facebook.com/groups/12345"), null);
 });

@@ -9,6 +9,7 @@
  */
 import { prisma } from "@/lib/prisma";
 import { katilimRedSebebi } from "@/lib/bolgeler";
+import { hasatLinkleriniKaydet, linkleriHasatEt } from "@/lib/kaynaklar/linkHasat";
 import { mesajlariKuyrugaAl } from "@/lib/kaynaklar/telegramUye";
 import {
   alakasizGrupAdiMi,
@@ -345,9 +346,13 @@ async function main() {
       toplam += gonderiler.length;
       await prisma.ilanKaynagi.update({ where: { id: k.id }, data: { sonTarama: new Date() } });
 
-      // İlk okumada bile gönderilerdeki WhatsApp davet linklerini topla (bedava kartopu)
+      // İlk okumada bile gönderilerdeki WhatsApp ve Telegram grup davet linklerini topla -> otomatik girsin
       for (const g of taze) {
         await whatsappDavetleriniHasatEt(g.metin, `FB: ${k.ad.slice(0, 40)}`).catch(() => null);
+        const tgLinkler = linkleriHasatEt(g.metin).filter((l) => l.tur === "TME_INVITE");
+        if (tgLinkler.length > 0) {
+          await hasatLinkleriniKaydet(tgLinkler, { id: k.id, ad: k.ad }).catch(() => null);
+        }
       }
 
       const adayGonderiler = ilkKez ? taze.filter((g) => g.tazeMi) : taze;

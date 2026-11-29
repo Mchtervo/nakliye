@@ -14,7 +14,8 @@ import {
   grupGonderileri,
   katilinanGruplar,
 } from "@/lib/kaynaklar/facebook";
-import { mesajlariKuyrugaAl } from "@/lib/kaynaklar/telegramUye";
+import { kuyrugunuCoz, mesajlariKuyrugaAl } from "@/lib/kaynaklar/telegramUye";
+import { hasatLinkleriniKaydet, linkleriHasatEt } from "@/lib/kaynaklar/linkHasat";
 import { alakasizGrupAdiMi, whatsappDavetleriniHasatEt, yukGrubuAdiMi } from "@/lib/kaynaklar/whatsapp";
 import { katilimRedSebebi } from "@/lib/bolgeler";
 
@@ -83,23 +84,41 @@ async function main() {
       select: { id: true, ad: true, hedef: true },
     });
 
-    // Kayıtlı 4 gruptan gönderileri açık olan ilkini dene
+    // Kayıtlı 4 gruptan açık olan en fazla 3 tanesini okuyup anında AI ile çöz
+    let okunanGrup = 0;
+    let toplamGonderi = 0;
+    let toplamKuyruk = 0;
+    let toplamWaDavet = 0;
+    let ornekMetin = "";
+    const okunanAdlar: string[] = [];
+
     for (const g of adayGruplar) {
-      const gonderiler = await grupGonderileri(sayfa, g.hedef, 2);
+      if (okunanGrup >= 3) break;
+      const gonderiler = await grupGonderileri(sayfa, g.hedef, 3);
       if (gonderiler.length === 0) continue;
 
-      let waDavet = 0;
+      okunanGrup += 1;
+      okunanAdlar.push(g.ad);
+      toplamGonderi += gonderiler.length;
+      if (!ornekMetin) {
+        ornekMetin = gonderiler[0].metin.replace(/\s+/g, " ").slice(0, 130);
+      }
+
       for (const p of gonderiler) {
-        const h = await whatsappDavetleriniHasatEt(p.metin, `FB Test: ${g.ad.slice(0, 35)}`).catch(
+        const h = await whatsappDavetleriniHasatEt(p.metin, `FB: ${g.ad.slice(0, 35)}`).catch(
           () => ({ yeni: 0, mevcut: 0 })
         );
-        waDavet += h.yeni;
+        toplamWaDavet += h.yeni;
+        const tgLinkler = linkleriHasatEt(p.metin).filter((l) => l.tur === "TME_INVITE");
+        if (tgLinkler.length > 0) {
+          await hasatLinkleriniKaydet(tgLinkler, { id: g.id, ad: g.ad }).catch(() => null);
+        }
       }
 
       const rapor = await mesajlariKuyrugaAl([
         {
           id: g.id,
-          mesajlar: gonderiler.slice(0, 15).map((p) => ({
+          mesajlar: gonderiler.slice(0, 25).map((p) => ({
             mesajId: null,
             metin: p.metin,
             gonderenUserId: null,
@@ -107,16 +126,28 @@ async function main() {
           })),
         },
       ]);
+      toplamKuyruk += rapor.kuyruga;
 
       await prisma.ilanKaynagi.update({
         where: { id: g.id },
         data: { sonTarama: new Date() },
       });
+    }
 
-      const ornek = gonderiler[0].metin.replace(/\s+/g, " ").slice(0, 140);
+    if (okunanGrup > 0) {
+      let uretilenIlan = 0;
+      if (toplamKuyruk > 0) {
+        const aiRapor = await kuyrugunuCoz(15, { testModu: true }).catch(() => null);
+        uretilenIlan = aiRapor?.yeniIlan ?? 0;
+      }
       yazdir({
         ok: true,
-        mesaj: `Bağlantı süper çalışıyor! Elle girdiğin ${uyeYukSayisi} yük grubu eşitlendi. «${g.ad}» grubundan ${gonderiler.length} gönderi okundu, ${rapor.kuyruga} ilan adayı kuyruğa alındı${waDavet > 0 ? `, ${waDavet} yeni WhatsApp grup linki yakalandı` : ""}. İlk okunan: "${ornek}…"`,
+        mesaj:
+          `Bağlantı süper çalışıyor! (${uyeYukSayisi} üye grup eşitlendi) ` +
+          `${okunanGrup} gruptan (${okunanAdlar.slice(0, 2).join(", ")}) ${toplamGonderi} gönderi okundu, ` +
+          `${toplamKuyruk} yük adayı işlendi → ${uretilenIlan} yeni ilan Yük Bul ekranına eklendi` +
+          `${toplamWaDavet > 0 ? `, ${toplamWaDavet} yeni WhatsApp grubu sıraya alındı` : ""}. ` +
+          `Örnek: "${ornekMetin}…"`,
       });
       return;
     }
