@@ -31,13 +31,15 @@ export async function POST() {
   }
 
   try {
+    const altEnv = { ...process.env };
+    delete altEnv.NEXT_RUNTIME;
     const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
     const { stdout, stderr } = await execFileAsync(
       npmCmd,
       ["run", "ts", "--", "scripts/fb-canli-test.ts"],
       {
         cwd: process.cwd(),
-        env: process.env,
+        env: altEnv,
         timeout: 130_000,
         maxBuffer: 4 * 1024 * 1024,
       }
