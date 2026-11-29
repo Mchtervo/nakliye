@@ -72,7 +72,7 @@ export function fbOturumSil(): void {
 
 export function fbDurumOku(): FbDurum {
   korunanHesapVarsaTemizle();
-  const kapali = process.env.FB_KAPALI === "1";
+  const kapali = process.env.FB_ZORLA_KAPALI === "1";
   const tarayiciKurulu = fs.existsSync(`${FB_DIZIN}/node_modules/playwright`);
   let oturumKayitli = false;
   let oturumTarihi: Date | null = null;
@@ -214,7 +214,13 @@ async function playwright(): Promise<any> {
 
 export function fbHazirMi(): boolean {
   korunanHesapVarsaTemizle();
-  return process.env.FB_KAPALI !== "1" && fs.existsSync(FB_OTURUM) && fs.existsSync(`${FB_DIZIN}/node_modules/playwright`);
+  // Ayarlar'dan oturum kaydedilmişse eski .env FB_KAPALI=1 kalıntısı engellemesin;
+  // durdurmak için Ayarlar'daki "Oturumu Kaldır / Durdur" kullanılır.
+  return (
+    process.env.FB_ZORLA_KAPALI !== "1" &&
+    fs.existsSync(FB_OTURUM) &&
+    fs.existsSync(`${FB_DIZIN}/node_modules/playwright`)
+  );
 }
 
 const bekle = (ms: number) => new Promise((c) => setTimeout(c, ms));
