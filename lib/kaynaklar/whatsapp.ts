@@ -12,7 +12,7 @@ export const WHATSAPP_GRUP = "WHATSAPP_GRUP";
  * kişisel gruplar (aile, okul…) DB'ye hiç yazılmaz.
  */
 const YUK_GRUBU_KALIP =
-  /\b(yuk|yukler|yukleme|nakliye|nakliyat|lojistik|tir|tirlar|kamyon|kamyoncu|tasima|tasimacilik|parsiyel|frigo|dorse|tenteli|navlun|sofor|arac|araclar|kirkayak|damper|lowbed|transport|logistics)\w*/;
+  /\b(yuk|yukler|yukleme|nakliye|nakliyat|lojistik|tir|tirlar|kamyon|kamyoncu|tasima|tasimacilik|tasiyici|sevkiyat|ambar|koop|kooperatif|garaj|komisyon|parsiyel|frigo|dorse|tenteli|navlun|sofor|arac|araclar|kirkayak|damper|lowbed|transport|logistics)\w*/;
 
 /**
  * Adı yük grubu gibi görünse de işimize yaramayanlar (25.11 kullanıcı kararı): evden eve,

@@ -10,6 +10,7 @@ import OdemeDuzelt, { type OdemeOge } from "@/components/sefer/OdemeDuzelt";
 import { HareketKok } from "@/components/ana/Hareket";
 import { anaYazi } from "@/components/ana/yazi";
 import { tlYazKisa } from "@/lib/para";
+import { whatsappMesajUrl } from "@/lib/whatsapp";
 
 export type SeferSatir = {
   id: number;
@@ -260,18 +261,25 @@ export default function SeferlerGorunum({ v }: { v: SeferlerVeri }) {
                           {s.pesin ? " · Peşin" : ""}
                         </p>
                         {s.odemeler && s.odemeler.length > 0 && <OdemeDuzelt odemeler={s.odemeler} />}
-                        {kalan > 0 && s.telHref && (
-                          <a
-                            href={`https://wa.me/${s.telHref.replace(/D/g, "")}?text=${encodeURIComponent(
-                              `Merhaba, ${s.tarihUzun} tarihli ${s.nereden} - ${s.nereye} seferinin kalan ödemesi ${tlYazKisa(kalan)}. Ödeme için bilginize, iyi çalışmalar.`
-                            )}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="ana-hap !text-[#15803d]"
-                          >
-                            WhatsApp&apos;tan hatırlat
-                          </a>
-                        )}
+                        {(() => {
+                          const waUrl =
+                            kalan > 0 && s.telHref
+                              ? whatsappMesajUrl(
+                                  s.telHref,
+                                  `Merhaba, ${s.tarihUzun} tarihli ${s.nereden} - ${s.nereye} seferinin kalan ödemesi ${tlYazKisa(kalan)}. Ödeme için bilginize, iyi çalışmalar.`
+                                )
+                              : null;
+                          return waUrl ? (
+                            <a
+                              href={waUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="ana-hap !text-[#15803d]"
+                            >
+                              WhatsApp&apos;tan hatırlat
+                            </a>
+                          ) : null;
+                        })()}
                         {kalan > 0 && (
                           <AksiyonButonu calistir={yukOdendiIsaretle.bind(null, s.id)} etiket="Kalanı kapat" bekleyenEtiket="…" sinif="ana-hap" />
                         )}

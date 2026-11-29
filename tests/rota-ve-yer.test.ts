@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import { ilBul, illeriBul } from "../lib/iller.ts";
 import { acikYonBul, hamRotalariCikar, satirYonuSec } from "../lib/kaynaklar/onDedup.ts";
 import { elemeSebebi } from "../lib/kaynaklar/onFiltre.ts";
+import { batchRotaTekrariMi } from "../lib/kaynaklar/kaydet.ts";
+import { yukGrubuAdiMi } from "../lib/kaynaklar/whatsapp.ts";
+import { katilimRedSebebi, yukBasligiMi } from "../lib/bolgeler.ts";
+import { whatsappMesajUrl } from "../lib/whatsapp.ts";
 
 test("illeriBul: çok kelimeli OSB sonda olsa da metindeki geçiş sırasını korur", () => {
   assert.deepEqual(illeriBul("Gebze'den Ankara Ostim OSB'ye tır"), ["Kocaeli", "Ankara"]);
@@ -57,4 +61,42 @@ test("elemeSebebi: 3000 karakterden uzun yük listelerini çöpe atmaz", () => {
   const uzunListe = `GÜNCEL YÜK LİSTEMİZ\nİRT: 0532 123 45 67\n${satirlar}`;
   assert.ok(uzunListe.length > 3200);
   assert.equal(elemeSebebi(uzunListe, new Set(["Ankara", "İstanbul"])), null);
+});
+
+test("batchRotaTekrariMi: farklı telefonlu iki komisyoncunun aynı rota ilanını ezmez", () => {
+  const kume = new Set<string>();
+  assert.equal(batchRotaTekrariMi(kume, { telefon: "05321112233", cikisIl: "Ankara", varisIl: "İstanbul" }, 101), false);
+  // Farklı komisyoncu, farklı mesaj, aynı güzergâh → kaydedilmeli
+  assert.equal(batchRotaTekrariMi(kume, { telefon: "05449998877", cikisIl: "Ankara", varisIl: "İstanbul" }, 102), false);
+  // Aynı komisyoncu aynı rota → tekrar
+  assert.equal(batchRotaTekrariMi(kume, { telefon: "05321112233", cikisIl: "Ankara", varisIl: "İstanbul" }, 103), true);
+  // Tek mesajda iki telefon aynı rota → tek kayıt
+  assert.equal(batchRotaTekrariMi(kume, { telefon: "05337776655", cikisIl: "Ankara", varisIl: "İstanbul" }, 101), true);
+});
+
+test("yukGrubuAdiMi ve yukBasligiMi: garaj, koop, ambar, sevkiyat ve 43 il koridor gruplarını kabul eder", () => {
+  assert.equal(yukGrubuAdiMi("Gebze Garaj"), true);
+  assert.equal(yukGrubuAdiMi("İvedik Sevkiyat"), true);
+  assert.equal(yukGrubuAdiMi("Kazan Taşıyıcılar Koop"), true);
+  assert.equal(yukGrubuAdiMi("İç Anadolu Ambar"), true);
+  assert.equal(yukGrubuAdiMi("Oto Tamir Garajı"), false);
+  assert.equal(yukGrubuAdiMi("Bizim Aile Grubu"), false);
+
+  assert.equal(katilimRedSebebi("Konya Ankara Nakliye"), null);
+  assert.equal(yukBasligiMi("Konya Ankara Nakliye"), true);
+  assert.equal(yukBasligiMi("Bursa Garaj Yük"), true);
+  assert.equal(yukBasligiMi("İzmir Manisa Sevkiyat"), true);
+  assert.equal(yukBasligiMi("Adana Mersin Koop"), true);
+  assert.ok(katilimRedSebebi("Diyarbakır Yük Grubu") !== null);
+});
+
+test("whatsappMesajUrl: tel:+905... ve 05... bağlantılarını geçerli wa.me URL'sine çevirir", () => {
+  assert.equal(
+    whatsappMesajUrl("tel:+905321112233", "Merhaba"),
+    "https://wa.me/905321112233?text=Merhaba"
+  );
+  assert.equal(
+    whatsappMesajUrl("tel:05321112233", "Merhaba"),
+    "https://wa.me/905321112233?text=Merhaba"
+  );
 });

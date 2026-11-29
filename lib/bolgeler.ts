@@ -234,6 +234,7 @@ const YUK_TERIMLERI = [
   "yuk", "yük", "nakliye", "nakliyat", "nakliyeci", "tir", "tır",
   "lojistik", "kamyon", "dorse", "borsa", "tasima", "taşıma",
   "sevkiyat", "filo", "navlun", "kamyonet", "spot yuk", "arac yuk",
+  "ambar", "koop", "kooperatif", "garaj", "tasiyici", "taşıyıcı", "komisyon",
 ];
 
 /**
@@ -275,15 +276,18 @@ const KORIDOR_BASLIK_KELIMELER = [
   "sakarya", "kirikkale", "cankiri", "ostim", "tuzla", "pendik",
   "dilovasi", "cayirova", "adapazari", "anadolu", "kartal",
   "maltepe", "umraniye", "dudullu",
+  "konya", "bursa", "adana", "mersin", "kayseri", "eskisehir",
+  "izmir", "antalya", "afyon", "denizli", "manisa", "corum",
+  "aksaray", "hatay", "iskenderun",
 ];
 
 /**
- * Başlıkta geçince KATILMA — koridor dışı il (Elazığ/Konya/…).
- * Koridor ili ile birlikte geçse bile RED (yanlış hatta düşmesin).
+ * Başlıkta geçince KATILMA — 43 illik koridor DIŞI (Doğu / Güneydoğu / Doğu Karadeniz).
+ * Konya, Bursa, Adana, Kayseri, Eskişehir, İzmir, Antalya koridor içindedir — reddedilmez.
  */
 const KATILIM_DISI_IL_KELIMELER = [
-  "elazig", "konya", "bursa", "adana", "kayseri", "eskisehir",
-  "izmir", "antalya",
+  "elazig", "diyarbakir", "erzurum", "sanliurfa", "trabzon",
+  "mardin", "sirnak", "hakkari",
 ];
 
 const YUK_SADE = YUK_TERIMLERI.map((t) => sadelestir(t));

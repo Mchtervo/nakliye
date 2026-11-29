@@ -262,6 +262,35 @@ async function donusTalebiEslestir(
  * 48s kova hash: süre dolunca aynı rota yeni YukIlani satırı üretir.
  */
 
+/**
+ * Aynı ilanlariKaydet turu içinde tekrar kontrolü:
+ * - Aynı telefon + aynı rota → tekrar
+ * - Aynı mesaj (hamMesajId) içinde birden çok telefon verilmişse aynı rota → tek kayıt
+ * - Yalnız telefonsuz ve hamMesajId'siz (düz web tablosu) satırlarda aynı rota çifti → tekrar
+ * Farklı telefonlu iki ayrı komisyoncu aynı güzergâha ilan attığında İKİSİ DE kaydedilir.
+ */
+export function batchRotaTekrariMi(
+  batchRota: Set<string>,
+  ilan: { telefon?: string | null; cikisIl?: string | null; varisIl?: string | null },
+  hamMesajId?: number | null
+): boolean {
+  const rotaKey = `${ilan.telefon || ""}|${ilan.cikisIl || ""}|${ilan.varisIl || "_"}`;
+  if (batchRota.has(rotaKey)) return true;
+
+  const mesajRotaKey =
+    hamMesajId != null ? `m${hamMesajId}|${ilan.cikisIl || ""}|${ilan.varisIl || "_"}` : null;
+  if (mesajRotaKey && batchRota.has(mesajRotaKey)) return true;
+
+  if (!ilan.telefon && hamMesajId == null && ilan.varisIl) {
+    const rotaSonek = `|${ilan.cikisIl || ""}|${ilan.varisIl}`;
+    if ([...batchRota].some((k) => k.endsWith(rotaSonek))) return true;
+  }
+
+  batchRota.add(rotaKey);
+  if (mesajRotaKey) batchRota.add(mesajRotaKey);
+  return false;
+}
+
 export async function ilanlariKaydet(
   kaynakId: number | null,
   bulunanlar: {
@@ -330,28 +359,10 @@ export async function ilanlariKaydet(
       continue;
     }
 
-    const rotaKey = `${ilan.telefon || ""}|${ilan.cikisIl}|${ilan.varisIl || "_"}`;
-    if (batchRota.has(rotaKey)) {
+    if (batchRotaTekrariMi(batchRota, ilan, hamMesajId)) {
       dedupAtlanan += 1;
       continue;
     }
-    // Tek mesajda birden çok telefon → AI her numaraya ayrı ilan çıkarır; aynı mesaj + aynı rota tek kayıt
-    const mesajRotaKey =
-      hamMesajId != null ? `m${hamMesajId}|${ilan.cikisIl}|${ilan.varisIl || "_"}` : null;
-    if (mesajRotaKey && batchRota.has(mesajRotaKey)) {
-      dedupAtlanan += 1;
-      continue;
-    }
-    // Tam rota çiftlerinde aynı çift tekrarını atla; varışsızları atlama
-    if (ilan.varisIl) {
-      const rotaSonek = `|${ilan.cikisIl}|${ilan.varisIl}`;
-      if ([...batchRota].some((k) => k.endsWith(rotaSonek))) {
-        dedupAtlanan += 1;
-        continue;
-      }
-    }
-    batchRota.add(rotaKey);
-    if (mesajRotaKey) batchRota.add(mesajRotaKey);
 
     const dedupHash = dedupHashUret(ilan);
     const kimlik = { gonderenUserId, kaynakMesajId, hamMesajId };
