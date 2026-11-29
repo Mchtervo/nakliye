@@ -2,8 +2,10 @@
 
 import { AnimatePresence, m } from "motion/react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { firmaTopluSil } from "@/app/firma-actions";
+import { uygulamayiGuncelle } from "@/components/Guncelleme";
 import FirmaAvatar from "@/components/kasa/FirmaAvatar";
 import FirmaDuzenle from "@/components/kasa/FirmaDuzenle";
 import { tlYazKisa } from "@/lib/para";
@@ -22,6 +24,7 @@ const kucuk = (s: string) => s.toLocaleLowerCase("tr-TR");
 
 /** Cari listesi: Tümü / Açık hesaplar, firma araması, düzenle/birleştir ve boş firmaları toplu sil. */
 export default function CariListe({ cariler }: { cariler: CariSatir[] }) {
+  const router = useRouter();
   const [sadeceAcik, setSadeceAcik] = useState(false);
   const [ara, setAra] = useState("");
   const [secimModu, setSecimModu] = useState(false);
@@ -55,11 +58,22 @@ export default function CariListe({ cariler }: { cariler: CariSatir[] }) {
     if (!confirm(`${idler.length} boş firma kalıcı olarak silinsin mi?`)) return;
     setMesaj(null);
     silBaslat(async () => {
-      const r = await firmaTopluSil(idler);
-      if (r.hata) setMesaj({ tur: "hata", yazi: r.hata });
-      else {
-        setMesaj({ tur: "ok", yazi: `${r.silinen} boş firma silindi.` });
-        secimKapat();
+      try {
+        const r = await firmaTopluSil(idler);
+        if (r.hata) setMesaj({ tur: "hata", yazi: r.hata });
+        else {
+          setMesaj({ tur: "ok", yazi: `${r.silinen} boş firma silindi.` });
+          secimKapat();
+          router.refresh();
+        }
+      } catch (e) {
+        const m = e instanceof Error ? e.message : String(e || "");
+        if (/Server Action|deployment|Failed to fetch/i.test(m)) {
+          setMesaj({ tur: "hata", yazi: "Uygulama güncellendi, sayfa yenileniyor…" });
+          void uygulamayiGuncelle();
+          return;
+        }
+        setMesaj({ tur: "hata", yazi: "Firmalar silinemedi. Sayfayı yenileyip tekrar dene." });
       }
     });
   }

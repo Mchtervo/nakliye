@@ -2,9 +2,11 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, m } from "motion/react";
 import { useState, useTransition } from "react";
 import { firmaTopluSil } from "@/app/firma-actions";
+import { uygulamayiGuncelle } from "@/components/Guncelleme";
 import BildirimZili from "@/components/BildirimZili";
 import { HareketKok } from "@/components/ana/Hareket";
 import { anaYazi } from "@/components/ana/yazi";
@@ -48,6 +50,7 @@ function SecimDairesi({ secili }: { secili: boolean }) {
 
 /** Firmalarım sayfası: her firmanın sefer sayısı, seferlerini gör, yeni firma ekle, düzenle / birleştir / iPhone tarzı toplu sil. */
 export default function FirmalarGorunum({ firmalar }: { firmalar: FirmaListeSatir[] }) {
+  const router = useRouter();
   const [suz, setSuz] = useState<Suzgec>("tumu");
   const [ara, setAra] = useState("");
   const [secimModu, setSecimModu] = useState(false);
@@ -101,13 +104,24 @@ export default function FirmalarGorunum({ firmalar }: { firmalar: FirmaListeSati
     if (!confirm(`${idler.length} boş firma kalıcı olarak silinsin mi?`)) return;
     setMesaj(null);
     silBaslat(async () => {
-      const r = await firmaTopluSil(idler);
-      if (r.hata) {
-        setMesaj({ tur: "hata", yazi: r.hata });
-      } else {
-        setMesaj({ tur: "ok", yazi: `${r.silinen} boş firma silindi.` });
-        setSecili(new Set());
-        setSecimModu(false);
+      try {
+        const r = await firmaTopluSil(idler);
+        if (r.hata) {
+          setMesaj({ tur: "hata", yazi: r.hata });
+        } else {
+          setMesaj({ tur: "ok", yazi: `${r.silinen} boş firma silindi.` });
+          setSecili(new Set());
+          setSecimModu(false);
+          router.refresh();
+        }
+      } catch (e) {
+        const m = e instanceof Error ? e.message : String(e || "");
+        if (/Server Action|deployment|Failed to fetch/i.test(m)) {
+          setMesaj({ tur: "hata", yazi: "Uygulama güncellendi, sayfa yenileniyor…" });
+          void uygulamayiGuncelle();
+          return;
+        }
+        setMesaj({ tur: "hata", yazi: "Firmalar silinemedi. Sayfayı yenileyip tekrar dene." });
       }
     });
   }

@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { firmaBirlestir, firmaEkle, firmaGuncelle, firmaSil, type FirmaSonuc } from "@/app/firma-actions";
+import { uygulamayiGuncelle } from "@/components/Guncelleme";
 import AltPanel from "@/components/ana/AltPanel";
 import { Uyari } from "@/components/uyelik/Alanlar";
 
@@ -22,6 +24,11 @@ function seferEtiketi(n?: number): string {
   return n === 0 ? "0 sefer" : `${n} sefer`;
 }
 
+function surumUyusmazligiMi(hata: unknown): boolean {
+  const m = hata instanceof Error ? hata.message : String(hata || "");
+  return /Server Action|deployment|Failed to fetch/i.test(m);
+}
+
 function Form({
   firma,
   digerFirmalar = [],
@@ -37,14 +44,18 @@ function Form({
   onSil?: () => void;
   kapat: () => void;
 }) {
+  const router = useRouter();
   const [durum, aksiyon, bekliyor] = useActionState<FirmaSonuc, FormData>(firmaGuncelle, { hata: null, tamam: false });
   const [islemBekliyor, islemBaslat] = useTransition();
   const [islemHata, setIslemHata] = useState<string | null>(null);
   const [hedefId, setHedefId] = useState("");
 
   useEffect(() => {
-    if (durum.tamam) kapat();
-  }, [durum, kapat]);
+    if (durum.tamam) {
+      kapat();
+      router.refresh();
+    }
+  }, [durum, kapat, router]);
 
   const secenekler = digerFirmalar
     .filter((f) => f.id !== firma.id)
@@ -60,12 +71,23 @@ function Form({
     if (!confirm(`${seferMetni} ve "${firma.ad}" kaydı silinecek. Devam edilsin mi?`)) return;
     setIslemHata(null);
     islemBaslat(async () => {
-      const r = await firmaBirlestir(firma.id, hedef.id, detaySayfasi);
-      if (r?.hata) {
-        setIslemHata(r.hata);
-      } else if (r?.tamam) {
-        onBirlestir?.(hedef.id);
-        kapat();
+      try {
+        const r = await firmaBirlestir(firma.id, hedef.id);
+        if (r?.hata) {
+          setIslemHata(r.hata);
+        } else if (r?.tamam) {
+          onBirlestir?.(hedef.id);
+          kapat();
+          if (detaySayfasi) router.replace(`/firmalar/${hedef.id}`);
+          else router.refresh();
+        }
+      } catch (e) {
+        if (surumUyusmazligiMi(e)) {
+          setIslemHata("Uygulama güncellendi, sayfa yenileniyor…");
+          void uygulamayiGuncelle();
+          return;
+        }
+        setIslemHata("Birleştirme yapılamadı. Sayfayı yenileyip tekrar dene.");
       }
     });
   }
@@ -74,12 +96,23 @@ function Form({
     if (!confirm(`"${firma.ad}" firması silinsin mi?`)) return;
     setIslemHata(null);
     islemBaslat(async () => {
-      const r = await firmaSil(firma.id, detaySayfasi);
-      if (r?.hata) {
-        setIslemHata(r.hata);
-      } else if (r?.tamam) {
-        onSil?.();
-        kapat();
+      try {
+        const r = await firmaSil(firma.id);
+        if (r?.hata) {
+          setIslemHata(r.hata);
+        } else if (r?.tamam) {
+          onSil?.();
+          kapat();
+          if (detaySayfasi) router.replace("/firmalar");
+          else router.refresh();
+        }
+      } catch (e) {
+        if (surumUyusmazligiMi(e)) {
+          setIslemHata("Uygulama güncellendi, sayfa yenileniyor…");
+          void uygulamayiGuncelle();
+          return;
+        }
+        setIslemHata("Firma silinemedi. Sayfayı yenileyip tekrar dene.");
       }
     });
   }
@@ -210,13 +243,17 @@ function Form({
 }
 
 function YeniFirmaForm({ kapat }: { kapat: () => void }) {
+  const router = useRouter();
   const [durum, aksiyon, bekliyor] = useActionState<FirmaSonuc, FormData>(firmaEkle, { hata: null, tamam: false });
   useEffect(() => {
-    if (durum.tamam) kapat();
-  }, [durum, kapat]);
+    if (durum.tamam) {
+      kapat();
+      router.refresh();
+    }
+  }, [durum, kapat, router]);
 
   return (
-    <form action={aksiyon} className="space-y-3 px-5 pb-6 pt-1">
+    <form action={aksiyon} onSubmit={(e) => e.stopPropagation()} className="space-y-3 px-5 pb-6 pt-1">
       <h2 className="text-[1.3rem] font-extrabold">Yeni firma ekle</h2>
       <p className="text-[13px] text-[var(--a-ikincil)]">
         Doğru firma adını ekle; istersen sonra yanlış yazılmış firmaların seferlerini buna aktarabilirsin.
