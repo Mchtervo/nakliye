@@ -13,10 +13,10 @@ export default function FacebookCerezForm({ oturumVar }: { oturumVar: boolean })
   return (
     <form action={aksiyon} className="space-y-2.5">
       <div className="rounded-xl border border-white/10 bg-white/4 px-3 py-2.5 text-xs text-fog space-y-1">
-        <p className="font-semibold text-paper">Ücretsiz kurulum (3 adım — 0 TL):</p>
-        <p>1. Bilgisayarda <strong>yedek bir Facebook hesabıyla</strong> giriş yap ve nakliye/tır/yük gruplarına katıl.</p>
-        <p>2. Tarayıcıya ücretsiz <strong>Cookie-Editor</strong> eklentisini kur; Facebook açıkken eklentiye tıkla → <strong>Export</strong> → <strong>JSON</strong> de (otomatik kopyalar).</p>
-        <p>3. Aşağıdaki kutuya yapıştırıp <strong>Kaydet</strong>&apos;e bas. Sunucu 20 dk&apos;da bir grupları okuyup ilanları ve içlerindeki WhatsApp linklerini toplar.</p>
+        <p className="font-semibold text-paper">Ücretsiz &amp; Spamsız Otomatik Kurulum (0 TL):</p>
+        <p>1. Bilgisayarda <strong>yedek/ek Facebook profiline</strong> giriş yap (hiç gruba girmemiş olsan da olur; sistem kendisi bulur).</p>
+        <p>2. <strong>Cookie-Editor</strong> eklentisinden <strong>Export → JSON</strong> ile çerezi kopyala.</p>
+        <p>3. Aşağıya yapıştırıp <strong>Kaydet</strong>&apos;e bas. Herkese açık grupları katılmadan anında okur; özel gruplara günde en fazla 5 adet (1+ saat arayla, spamsız) katılır.</p>
       </div>
       <label htmlFor="fb-cerez" className="etiket">
         {oturumVar ? "Facebook çerezini yenile (JSON)" : "Facebook çerezini yapıştır (JSON)"}

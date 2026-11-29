@@ -273,3 +273,218 @@ export async function grupGonderileri(sayfa: Sayfa, grupId: string, kaydirma = 5
   }
   return [...toplanan.values()];
 }
+
+export type FbBulunanGrup = {
+  id: string;
+  ad: string;
+  herkeseAcik: boolean;
+  uyeSayisi: number | null;
+  uyeMi: boolean;
+};
+
+/** 43 illik aktif koridora odaklı dönüşümlü Facebook grup arama sorguları. */
+export const FB_KESIF_SORGULARI: readonly string[] = [
+  "türkiye tır yük ilanları",
+  "nakliye yük ilanları",
+  "tır kamyon yük paylaşım",
+  "ankara nakliye yük ilanları",
+  "gebze kocaeli nakliye yük",
+  "istanbul anadolu yakası yük",
+  "konya nakliye tır yük",
+  "bursa nakliye yük ilanları",
+  "izmir ege nakliye yük",
+  "mersin adana tır yük",
+  "kayseri iç anadolu nakliye",
+  "eskişehir bilecik nakliye yük",
+  "sakarya düzce bolu yük",
+  "tenteli açık tır yük",
+  "komple tır yük ilanları",
+  "antalya ısparta nakliye yük",
+  "denizli manisa nakliye yük",
+  "çorum zonguldak karabük nakliye",
+  "afyon uşak kütahya nakliye",
+  "tır garajı yük ilanları",
+];
+
+/** "42,5 B üye", "12B üye", "1,2 Mn üye", "3.400 üye" → yaklaşık üye sayısı. */
+export function fbUyeSayisiCoz(metin: string): number | null {
+  if (!metin) return null;
+  const kisaltma = metin.match(/(\d+(?:[.,]\d+)?)\s*(Mn|milyon|M|B|bin|K)\s*(?:üye|uye|members?)/i);
+  if (kisaltma) {
+    const sayi = Number(kisaltma[1].replace(",", "."));
+    if (!Number.isFinite(sayi) || sayi <= 0) return null;
+    const birim = kisaltma[2].toLowerCase();
+    const carpan = birim === "mn" || birim === "milyon" || birim === "m" ? 1_000_000 : 1_000;
+    return Math.round(sayi * carpan);
+  }
+  const duz = metin.match(/(\d{1,3}(?:[.,]\d{3})+|\d+)\s*(?:üye|uye|members?)/i);
+  if (duz) {
+    const temiz = Number(duz[1].replace(/[.,]/g, ""));
+    return Number.isFinite(temiz) && temiz > 0 ? temiz : null;
+  }
+  return null;
+}
+
+const YASAK_GRUP_SLUG = new Set([
+  "feed",
+  "discover",
+  "joins",
+  "create",
+  "search",
+  "notifications",
+  "settings",
+  "categories",
+]);
+
+const GECERSIZ_GRUP_ADI =
+  /^(Grubu gör|Gruba git|Gruba katıl|Gruba Katıl|Katıl|Katıldın|İstek gönderildi|Ziyaret Et|Join|Join group|Joined|View group)$/i;
+
+/** Facebook grup aramasında uygun grupları keşfeder (katılma tıklaması yapmaz, sıfır spam). */
+export async function fbGruplariAra(sayfa: Sayfa, sorgu: string): Promise<FbBulunanGrup[]> {
+  const url = `https://www.facebook.com/groups/search/groups_home/?q=${encodeURIComponent(sorgu)}`;
+  await sayfa.goto(url, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await bekle(rastgele(5200, 7500));
+  oturumKontrol(sayfa);
+
+  const bulunan = new Map<string, FbBulunanGrup>();
+  for (let tur = 0; tur < 3; tur++) {
+    const hamKartlar: { href: string; ad: string; kartMetni: string }[] = await sayfa.$$eval(
+      "a[href*='/groups/']",
+      (baglantilar: any[]) =>
+        baglantilar.map((a: any) => {
+          const href = String(a.href || "").split("?")[0].split("#")[0];
+          const ad = String(a.textContent || "").trim();
+          let kapsayici: any = a;
+          for (let i = 0; i < 6 && kapsayici?.parentElement; i++) {
+            kapsayici = kapsayici.parentElement;
+            if (kapsayici.getAttribute?.("role") === "article") break;
+            const yazi = String(kapsayici.innerText || "");
+            if (yazi.length >= 40 && yazi.length <= 700) break;
+          }
+          return {
+            href,
+            ad,
+            kartMetni: String(kapsayici?.innerText || "").slice(0, 700),
+          };
+        })
+    );
+
+    for (const k of hamKartlar) {
+      const m = k.href.match(/facebook\.com\/groups\/([^/?#]+)\/?$/);
+      if (!m) continue;
+      const id = m[1];
+      if (!id || YASAK_GRUP_SLUG.has(id.toLowerCase())) continue;
+      const ad = k.ad.replace(/En son .*?aktifti$/i, "").trim();
+      if (!ad || ad.length < 4 || ad.length > 140 || GECERSIZ_GRUP_ADI.test(ad)) continue;
+
+      const kart = k.kartMetni || "";
+      const herkeseAcik =
+        /Herkese\s*A[çc][ıi]k|Public\s*group|Public\s*·/i.test(kart) &&
+        !/\bÖzel\s*grup\b|\bPrivate\s*group\b/i.test(kart);
+      const uyeMi = /\b(Katıldın|Gruba git|Joined)\b/i.test(kart);
+      const uyeSayisi = fbUyeSayisiCoz(kart);
+
+      const mevcut = bulunan.get(id);
+      if (!mevcut || (mevcut.uyeSayisi === null && uyeSayisi !== null)) {
+        bulunan.set(id, { id, ad, herkeseAcik, uyeSayisi, uyeMi });
+      }
+    }
+
+    await sayfa.mouse.wheel(0, rastgele(1600, 2500));
+    await bekle(rastgele(1800, 2900));
+  }
+
+  return [...bulunan.values()];
+}
+
+export type FbKatilimSonucu =
+  | "KATILDI"
+  | "ISTEK_GONDERILDI"
+  | "ZATEN_UYE"
+  | "SORULU_ATLANDI"
+  | "KISIT_UYARISI"
+  | "BULUNAMADI";
+
+const FB_KISIT_KALIP =
+  /çok hızlı|geçici olarak engellendi|bu özelliği şu anda kullanamazsın|daha sonra tekrar dene|temporarily blocked|you’re temporarily blocked/i;
+
+/**
+ * Tek bir Facebook grubuna insan hızında, spamsız katılma denemesi.
+ * Uzun yazılı soru soran gruplara sahte cevap yazmaz (şikayet/ban önlemi), kapatıp geçer.
+ */
+export async function fbGrubaGuvenliKatil(sayfa: Sayfa, grupId: string): Promise<FbKatilimSonucu> {
+  await sayfa.goto(`https://www.facebook.com/groups/${grupId}/`, {
+    waitUntil: "domcontentloaded",
+    timeout: 60000,
+  });
+  await bekle(rastgele(4500, 7200));
+  oturumKontrol(sayfa);
+
+  await sayfa.mouse.wheel(0, rastgele(220, 480));
+  await bekle(rastgele(1200, 2200));
+
+  const govdeMetni: string = await sayfa
+    .$eval("body", (b: any) => String(b?.innerText || "").slice(0, 4000))
+    .catch(() => "");
+  if (FB_KISIT_KALIP.test(govdeMetni)) return "KISIT_UYARISI";
+
+  const zatenUye = await sayfa
+    .locator("div[role=button], span")
+    .filter({ hasText: /^(Katıldın|Gruba katıldın|Joined)$/i })
+    .count();
+  if (zatenUye > 0) return "ZATEN_UYE";
+
+  const bekleyen = await sayfa
+    .locator("div[role=button]")
+    .filter({ hasText: /^(İstek gönderildi|İsteği İptal Et|Cancel Request|Pending)$/i })
+    .count();
+  if (bekleyen > 0) return "ISTEK_GONDERILDI";
+
+  const katilBtn = sayfa
+    .locator("div[role=button]")
+    .filter({ hasText: /^(Gruba katıl|Gruba Katıl|Katıl|Join group|Join Group)$/i })
+    .first();
+  if ((await katilBtn.count()) === 0) return "BULUNAMADI";
+
+  await katilBtn.click({ timeout: 5000 }).catch(() => null);
+  await bekle(rastgele(3500, 5500));
+
+  const sonrasiMetin: string = await sayfa
+    .$eval("body", (b: any) => String(b?.innerText || "").slice(0, 4000))
+    .catch(() => "");
+  if (FB_KISIT_KALIP.test(sonrasiMetin)) return "KISIT_UYARISI";
+
+  // Üyelik soruları penceresi açıldı mı?
+  const dialog = sayfa.locator("div[role=dialog]").first();
+  if ((await dialog.count()) > 0) {
+    const yaziAlanSayisi = await dialog.locator("textarea, input[type=text]").count();
+    if (yaziAlanSayisi > 0) {
+      // Yazılı soru soran gruba rastgele/sahte metin gönderme -> yönetici spam bildirir!
+      const kapatBtn = dialog
+        .locator("div[aria-label='Kapat'], div[aria-label='Close'], div[role=button]")
+        .first();
+      await kapatBtn.click({ timeout: 2000 }).catch(() => null);
+      return "SORULU_ATLANDI";
+    }
+    // Sadece grup kuralları onay kutusu varsa işaretle ve gönder
+    const kutular = await dialog.locator("div[role=checkbox], input[type=checkbox]").all();
+    for (const kutu of kutular) {
+      await kutu.click({ timeout: 1500 }).catch(() => null);
+      await bekle(600);
+    }
+    const gonderBtn = dialog
+      .locator("div[role=button]")
+      .filter({ hasText: /^(Gönder|Submit|Kaydet|Devam)$/i })
+      .first();
+    if ((await gonderBtn.count()) > 0) {
+      await gonderBtn.click({ timeout: 3000 }).catch(() => null);
+      await bekle(rastgele(2500, 4000));
+    }
+  }
+
+  const katildiSon = await sayfa
+    .locator("div[role=button], span")
+    .filter({ hasText: /^(Katıldın|Gruba katıldın|Joined)$/i })
+    .count();
+  return katildiSon > 0 ? "KATILDI" : "ISTEK_GONDERILDI";
+}

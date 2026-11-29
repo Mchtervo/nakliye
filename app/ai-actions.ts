@@ -487,11 +487,15 @@ export async function fbCerezKaydet(
   try {
     const sonuc = fbOturumKaydet(metin);
     await prisma.ayar.deleteMany({
-      where: { anahtar: { in: ["fb_grup_liste_zaman", "fb_oturum_uyari_gun"] } },
+      where: {
+        anahtar: {
+          in: ["fb_grup_liste_zaman", "fb_oturum_uyari_gun", "fb_kesif_zaman", "fb_katilim_mola_bitis"],
+        },
+      },
     });
     revalidatePath("/ayarlar");
     return {
-      bilgi: `Facebook oturumu kaydedildi (${sonuc.cerezSayisi} çerez, hesap #${sonuc.kullaniciId}). İlk 20 dakikalık turda katıldığın yük grupları otomatik listelenip okunmaya başlayacak.`,
+      bilgi: `Facebook oturumu kaydedildi (${sonuc.cerezSayisi} çerez, hesap #${sonuc.kullaniciId}). İlk 20 dakikalık turda yük gruplarını otomatik bulup okumaya ve spamsız katılmaya başlayacak.`,
     };
   } catch (e) {
     return {

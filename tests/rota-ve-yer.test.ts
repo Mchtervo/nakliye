@@ -7,7 +7,7 @@ import { batchRotaTekrariMi } from "../lib/kaynaklar/kaydet.ts";
 import { yukGrubuAdiMi } from "../lib/kaynaklar/whatsapp.ts";
 import { katilimRedSebebi, yukBasligiMi } from "../lib/bolgeler.ts";
 import { whatsappMesajUrl } from "../lib/whatsapp.ts";
-import { cookieEditoruPlaywrightaCevir } from "../lib/kaynaklar/facebook.ts";
+import { cookieEditoruPlaywrightaCevir, fbUyeSayisiCoz } from "../lib/kaynaklar/facebook.ts";
 
 test("illeriBul: çok kelimeli OSB sonda olsa da metindeki geçiş sırasını korur", () => {
   assert.deepEqual(illeriBul("Gebze'den Ankara Ostim OSB'ye tır"), ["Kocaeli", "Ankara"]);
@@ -117,4 +117,12 @@ test("cookieEditoruPlaywrightaCevir: Cookie-Editor JSON dizisini Playwright otur
   assert.equal(sonuc.storageState.cookies[1].expires, 1893456000);
 
   assert.throws(() => cookieEditoruPlaywrightaCevir(JSON.stringify([{ name: "datr", value: "x", domain: ".facebook.com" }])));
+});
+
+test("fbUyeSayisiCoz: Türkçe ve İngilizce Facebook grup üye sayılarını doğru çözümler", () => {
+  assert.equal(fbUyeSayisiCoz("Herkese Açık grup · 42,5 B üye"), 42500);
+  assert.equal(fbUyeSayisiCoz("Özel grup · 18B üye"), 18000);
+  assert.equal(fbUyeSayisiCoz("1,2 Mn üye"), 1200000);
+  assert.equal(fbUyeSayisiCoz("3.450 üye"), 3450);
+  assert.equal(fbUyeSayisiCoz("Public group · 12.4K members"), 12400);
 });

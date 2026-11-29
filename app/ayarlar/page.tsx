@@ -108,6 +108,7 @@ async function AyarlarSayfasiIcerik() {
 
   const fbGruplar = tumKaynaklar.filter((k) => k.tur === FACEBOOK_GRUP);
   const fbAktif = fbGruplar.filter((k) => k.aktif && k.durum === "AKTIF");
+  const fbAday = fbGruplar.filter((k) => k.durum === "ADAY");
   const kaynaklar = tumKaynaklar.filter(
     (k) =>
       k.tur !== TELEGRAM_UYE &&
@@ -474,6 +475,11 @@ async function AyarlarSayfasiIcerik() {
           <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-fog">
             {fbAktif.length} aktif yük grubu
           </span>
+          {fbAday.length > 0 && (
+            <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-fog">
+              {fbAday.length} katılım sırasında
+            </span>
+          )}
           {fbDurum.oturumTarihi && (
             <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-fog">
               son kayıt: {tarihYaz(fbDurum.oturumTarihi)}
