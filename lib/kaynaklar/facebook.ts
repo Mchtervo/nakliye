@@ -197,7 +197,26 @@ export function fbOturumKaydet(hamMetin: string): { cerezSayisi: number; kullani
 }
 
 export type FbGrup = { id: string; ad: string };
-export type FbGonderi = { metin: string; anahtar: string };
+export type FbGonderi = { metin: string; anahtar: string; tazeMi?: boolean };
+
+/**
+ * Gönderi kartının üst başlığındaki süre bilgisinden son ~2 saat içinde atılıp atılmadığını anlar.
+ * İlk kez okunan yeni bir grupta dünkü eski ilanları almaz, son 2 saatin sıcak yüklerini kaçırmaz.
+ */
+export function fbGonderiTazeMi(kartBasi: string): boolean {
+  const s = (kartBasi || "").slice(0, 240);
+  if (!s) return false;
+  if (
+    /\b([3-9]|1\d|2[0-4])\s*(saat|sa\.?|h)\b|\b(dün|yesterday|\d+\s*(gün|hafta|ay|yıl|d|w))\b/i.test(
+      s
+    )
+  ) {
+    return false;
+  }
+  return /\b(az\s*önce|şimdi|just\s*now|\d{1,2}\s*(dk\.?|dakika|d|m|min)|[12]\s*(saat|sa\.?|h))\b/i.test(
+    s
+  );
+}
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
@@ -307,17 +326,28 @@ export async function grupGonderileri(sayfa: Sayfa, grupId: string, kaydirma = 5
       await b.click({ timeout: 1000 }).catch(() => null);
     }
     await bekle(700);
-    const metinler: string[] = await sayfa.$$eval("div[role=feed] > div", (d: any[]) =>
-      d.map((x) => {
-        const m = x.querySelector("div[data-ad-preview=message], div[data-ad-comet-preview=message]") || x.querySelector("div[dir=auto]");
-        return String(m?.innerText || "").trim();
-      })
+    const hamKartlar: { metin: string; baslik: string }[] = await sayfa.$$eval(
+      "div[role=feed] > div",
+      (d: any[]) =>
+        d.map((x) => {
+          const m =
+            x.querySelector("div[data-ad-preview=message], div[data-ad-comet-preview=message]") ||
+            x.querySelector("div[dir=auto]");
+          return {
+            metin: String(m?.innerText || "").trim(),
+            baslik: String(x?.innerText || "").slice(0, 240),
+          };
+        })
     );
-    for (const ham of metinler) {
-      const metin = ham.replace(/\s*(Daha fazlasını gör|Daha azını gör|Devamını Gör|Devamını gör)\s*$/i, "").trim();
+    for (const k of hamKartlar) {
+      const metin = k.metin
+        .replace(/\s*(Daha fazlasını gör|Daha azını gör|Devamını Gör|Devamını gör)\s*$/i, "")
+        .trim();
       if (metin.length < 15) continue;
       const anahtar = gonderiAnahtari(metin);
-      if (!toplanan.has(anahtar)) toplanan.set(anahtar, { metin, anahtar });
+      if (!toplanan.has(anahtar)) {
+        toplanan.set(anahtar, { metin, anahtar, tazeMi: fbGonderiTazeMi(k.baslik) });
+      }
     }
     await sayfa.mouse.wheel(0, rastgele(2000, 2800));
     await bekle(rastgele(2000, 3200));

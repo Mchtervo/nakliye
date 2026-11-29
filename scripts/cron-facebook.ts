@@ -29,8 +29,8 @@ import {
   katilinanGruplar,
 } from "@/lib/kaynaklar/facebook";
 
-const TUR_BASINA_GRUP = Number(process.env.FB_TUR_GRUP) || 8;
-const LISTE_YENILE_MS = 6 * 3600e3;
+const TUR_BASINA_GRUP = Number(process.env.FB_TUR_GRUP) || 10;
+const LISTE_YENILE_MS = 60 * 60 * 1000;
 const KESIF_ARA_MS = 3 * 3600e3;
 const AKTIF_ACIK_TAVAN = 55;
 const FB_GUNLUK_KATILIM = 5;
@@ -86,12 +86,14 @@ async function listeYenile(sayfa: Parameters<typeof katilinanGruplar>[0]): Promi
         ad: g.ad.slice(0, 120),
         aktif: uygun,
         durum: uygun ? "AKTIF" : "PASIF",
+        oncelik: 80,
         hasatKaynak: "FB üye",
       },
       update: {
         ad: g.ad.slice(0, 120),
         aktif: uygun,
         durum: uygun ? "AKTIF" : "PASIF",
+        oncelik: 80,
         hasatKaynak: "FB üye",
         sonHata: null,
       },
@@ -312,7 +314,7 @@ async function main() {
         durum: "AKTIF",
         NOT: { hedef: { startsWith: "n8n:" } },
       },
-      orderBy: [{ sonTarama: { sort: "asc", nulls: "first" } }],
+      orderBy: [{ sonTarama: { sort: "asc", nulls: "first" } }, { oncelik: "desc" }],
       take: TUR_BASINA_GRUP,
       select: { id: true, ad: true, hedef: true, hasatKaynak: true },
     });
@@ -348,10 +350,11 @@ async function main() {
         await whatsappDavetleriniHasatEt(g.metin, `FB: ${k.ad.slice(0, 40)}`).catch(() => null);
       }
 
-      if (ilkKez || taze.length === 0) {
+      const adayGonderiler = ilkKez ? taze.filter((g) => g.tazeMi) : taze;
+      if (adayGonderiler.length === 0) {
         console.log(
           `[facebook] ${k.ad.slice(0, 40)}: ${gonderiler.length} gönderi${
-            ilkKez ? " (ilk okuma — görüldü sayıldı)" : ", yeni yok"
+            ilkKez ? " (ilk okuma — son 2 saatte taze ilan yok, eskiler geçildi)" : ", yeni yok"
           }`
         );
         continue;
@@ -359,7 +362,7 @@ async function main() {
       const rapor = await mesajlariKuyrugaAl([
         {
           id: k.id,
-          mesajlar: taze.map((g) => ({
+          mesajlar: adayGonderiler.map((g) => ({
             mesajId: null,
             metin: g.metin,
             gonderenUserId: null,

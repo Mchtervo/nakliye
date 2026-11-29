@@ -7,7 +7,7 @@ import { batchRotaTekrariMi } from "../lib/kaynaklar/kaydet.ts";
 import { yukGrubuAdiMi } from "../lib/kaynaklar/whatsapp.ts";
 import { katilimRedSebebi, yukBasligiMi } from "../lib/bolgeler.ts";
 import { whatsappMesajUrl } from "../lib/whatsapp.ts";
-import { cookieEditoruPlaywrightaCevir, fbUyeSayisiCoz } from "../lib/kaynaklar/facebook.ts";
+import { cookieEditoruPlaywrightaCevir, fbGonderiTazeMi, fbUyeSayisiCoz } from "../lib/kaynaklar/facebook.ts";
 
 test("illeriBul: çok kelimeli OSB sonda olsa da metindeki geçiş sırasını korur", () => {
   assert.deepEqual(illeriBul("Gebze'den Ankara Ostim OSB'ye tır"), ["Kocaeli", "Ankara"]);
@@ -143,4 +143,13 @@ test("fbUyeSayisiCoz: Türkçe ve İngilizce Facebook grup üye sayılarını do
   assert.equal(fbUyeSayisiCoz("1,2 Mn üye"), 1200000);
   assert.equal(fbUyeSayisiCoz("3.450 üye"), 3450);
   assert.equal(fbUyeSayisiCoz("Public group · 12.4K members"), 12400);
+});
+
+test("fbGonderiTazeMi: son 2 saatlik sıcak ilanları eski gönderilerden ayırt eder", () => {
+  assert.equal(fbGonderiTazeMi("Ahmet Nakliyat · 14 dk · Ankara Gebze"), true);
+  assert.equal(fbGonderiTazeMi("Mehmet Lojistik · Az önce ·"), true);
+  assert.equal(fbGonderiTazeMi("Ali Yılmaz · 1 saat ·"), true);
+  assert.equal(fbGonderiTazeMi("Veli Kargo · 5 saat ·"), false);
+  assert.equal(fbGonderiTazeMi("Hasan Tır · Dün 14:20 ·"), false);
+  assert.equal(fbGonderiTazeMi("Osman Nakliye · 3 gün ·"), false);
 });

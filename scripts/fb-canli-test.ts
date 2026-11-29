@@ -12,9 +12,11 @@ import {
   fbHazirMi,
   fbOturumAc,
   grupGonderileri,
+  katilinanGruplar,
 } from "@/lib/kaynaklar/facebook";
 import { mesajlariKuyrugaAl } from "@/lib/kaynaklar/telegramUye";
-import { whatsappDavetleriniHasatEt, yukGrubuAdiMi } from "@/lib/kaynaklar/whatsapp";
+import { alakasizGrupAdiMi, whatsappDavetleriniHasatEt, yukGrubuAdiMi } from "@/lib/kaynaklar/whatsapp";
+import { katilimRedSebebi } from "@/lib/bolgeler";
 
 const CIKTI_ETIKET = "__FB_TEST_JSON__";
 
@@ -38,6 +40,37 @@ async function main() {
 
   const { sayfa, kapat } = await fbOturumAc();
   try {
+    // Kullanıcının elle girdiği grupları hemen eşitle ve öncelik ver
+    const uyeGruplari = await katilinanGruplar(sayfa);
+    let uyeYukSayisi = 0;
+    for (const g of uyeGruplari) {
+      const uygun =
+        !alakasizGrupAdiMi(g.ad) &&
+        !katilimRedSebebi(g.ad) &&
+        (yukGrubuAdiMi(g.ad) || /nakliy|y[üu]k|lojistik|t[ıi]r|kamyon|sevkiyat|ta[şs][ıi]ma|garaj|ambar|koop/i.test(g.ad));
+      if (uygun) uyeYukSayisi += 1;
+      await prisma.ilanKaynagi.upsert({
+        where: { tur_hedef: { tur: FACEBOOK_GRUP, hedef: g.id } },
+        create: {
+          tur: FACEBOOK_GRUP,
+          hedef: g.id,
+          ad: g.ad.slice(0, 120),
+          aktif: uygun,
+          durum: uygun ? "AKTIF" : "PASIF",
+          oncelik: 80,
+          hasatKaynak: "FB üye",
+        },
+        update: {
+          ad: g.ad.slice(0, 120),
+          aktif: uygun,
+          durum: uygun ? "AKTIF" : "PASIF",
+          oncelik: 80,
+          hasatKaynak: "FB üye",
+          sonHata: null,
+        },
+      });
+    }
+
     const adayGruplar = await prisma.ilanKaynagi.findMany({
       where: {
         tur: FACEBOOK_GRUP,
@@ -45,7 +78,7 @@ async function main() {
         durum: "AKTIF",
         NOT: { hedef: { startsWith: "n8n:" } },
       },
-      orderBy: [{ sonTarama: { sort: "desc", nulls: "last" } }, { id: "asc" }],
+      orderBy: [{ oncelik: "desc" }, { sonTarama: { sort: "asc", nulls: "first" } }],
       take: 4,
       select: { id: true, ad: true, hedef: true },
     });
@@ -83,7 +116,7 @@ async function main() {
       const ornek = gonderiler[0].metin.replace(/\s+/g, " ").slice(0, 140);
       yazdir({
         ok: true,
-        mesaj: `Bağlantı süper çalışıyor! «${g.ad}» grubuna girildi: ${gonderiler.length} gönderi okundu, ${rapor.kuyruga} ilan adayı kuyruğa alındı${waDavet > 0 ? `, ${waDavet} yeni WhatsApp grup linki yakalandı` : ""}. İlk okunan: "${ornek}…"`,
+        mesaj: `Bağlantı süper çalışıyor! Elle girdiğin ${uyeYukSayisi} yük grubu eşitlendi. «${g.ad}» grubundan ${gonderiler.length} gönderi okundu, ${rapor.kuyruga} ilan adayı kuyruğa alındı${waDavet > 0 ? `, ${waDavet} yeni WhatsApp grup linki yakalandı` : ""}. İlk okunan: "${ornek}…"`,
       });
       return;
     }
