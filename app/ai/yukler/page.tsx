@@ -429,7 +429,7 @@ export default async function AiYuklerSayfasi({
   const aiAcik = aiKullanilabilir();
   const okuyucuSorunlari = uye ? [] : await daemonSorunlari().catch(() => []);
   const killSwitch = aiKapaliMi();
-  const anahtarVar = Boolean(process.env.OPENAI_API_KEY);
+  const anahtarVar = Boolean(process.env.ANTHROPIC_API_KEY || process.env.OPENAI_API_KEY);
   const cipler = rotaCipleri(tercih.rotalar);
 
   let sirali = ilanlar
@@ -590,7 +590,7 @@ export default async function AiYuklerSayfasi({
       )}
       {!killSwitch && !anahtarVar && (
         <div className="rounded-2xl bg-[#fee2e2] px-4 py-3 text-[13px] text-[#7f1d1d]">
-          <strong>OpenAI anahtarı yok.</strong>
+          <strong>AI anahtarı (Claude / OpenAI) yok.</strong>
         </div>
       )}
       {aiAcik && kaynakSayisi === 0 && (

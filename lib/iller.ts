@@ -324,6 +324,9 @@ const TAKMA_ADLAR: Record<string, string> = {
   görükle: "Bursa", akçalar: "Bursa",
   esenkent: "İstanbul", yakuplu: "İstanbul", kemerburgaz: "İstanbul",
   muratbey: "İstanbul", sarıgazi: "İstanbul",
+  aydınlı: "İstanbul", aydinli: "İstanbul",
+  ferhatpaşa: "İstanbul", ferhatpasa: "İstanbul",
+  aydınlıkevler: "Ankara", aydinlikevler: "Ankara",
   eşmekaya: "Aksaray", hotamış: "Konya", mustafabeyli: "Adana",
 };
 
@@ -413,9 +416,20 @@ function kokBul(kelime: string): string | null {
   return enIyi;
 }
 
+const EK_DESENI = `(?:${EKLER.join("|")})?`;
+
 /**
- * Serbest metinden il adını bulur. "Ankara Ostim", "Gebze", "Çan"
- * girdilerinin hepsi çalışır. Bulamazsa null döner.
+ * Çok kelimeli yer kalıbının metinde ilk geçtiği karakter konumu (yoksa -1).
+ * Son kelimesi Türkçe çekim eki almış yazımları da yakalar ("ostim osbden", "ikitelli osbye").
+ */
+function cokKelimeKonum(sade: string, kalip: string): number {
+  const m = new RegExp(`(^|\\s)(${kalip})${EK_DESENI}(\\s|$)`).exec(sade);
+  return m ? m.index + m[1].length : -1;
+}
+
+/**
+ * Serbest metinden il adını bulur. "Ankara Ostim", "Gebze", "Çan", "Ostim OSB'den"
+ * girdilerinin hepsi çalışır. Metinde ilk geçen yeri döndürür; bulamazsa null.
  */
 export function ilBul(metin: string | null | undefined): string | null {
   if (!metin) return null;
@@ -425,31 +439,15 @@ export function ilBul(metin: string | null | undefined): string | null {
   const tek = TEK_KELIME.get(sade);
   if (tek) return tek;
 
-  for (const { kalip, il } of COK_KELIME) {
-    if (sade === kalip || new RegExp(`(^|\\s)${kalip}(\\s|$)`).test(sade)) {
-      return il;
-    }
-  }
-
-  const kelimeler = sade.split(" ");
-  for (const kelime of kelimeler) {
-    const kok = kokBul(kelime);
-    if (kok) return TEK_KELIME.get(kok) ?? null;
-  }
-
-  // Bitişik yazımlar: "istanbultuzla". Sadece il adlarında denenir;
-  // ilçe adlarıyla parça arama yanlış eşleşme üretiyor.
-  for (const il of ILLER) {
-    const sadeIl = sadelestir(il);
-    if (sadeIl.length >= 5 && sade.includes(sadeIl)) return il;
-  }
-
-  return null;
+  const ilkIl = illeriBul(metin)[0];
+  return ilkIl ?? null;
 }
 
 /**
- * Metinde geçen bütün illeri (ilçe adları dâhil) sırayla döndürür.
- * `sadeceIlAdi: true` → sadece 81 il adı (ilçe tablosu kapalı; ölçüm için).
+ * Metinde geçen bütün illeri (ilçe ve OSB adları dâhil) METİNDEKİ GEÇİŞ SIRASIYLA döndürür.
+ * Eskiden çok kelimeli yerler ("ostim osb") cümle sonundaysa bile en başa yazılıp
+ * çıkış/varışı ters çeviriyordu; ayrıca uzun kelimenin içindeki alt dizge ("aydınlıkevler" -> Aydın)
+ * yanlış il üretiyordu. Artık yalnız kelime/kalıp sınırında ve gerçek pozisyon sırasıyla çalışır.
  */
 export function illeriBul(
   metin: string | null | undefined,
@@ -459,28 +457,52 @@ export function illeriBul(
   const sade = sadelestir(metin);
   if (!sade) return [];
 
-  const bulunan = new Set<string>();
+  const adaylar: { poz: number; uz: number; il: string }[] = [];
 
   for (const { kalip, il } of COK_KELIME) {
     if (secenek.sadeceIlAdi && sadelestir(il) !== kalip) continue;
-    if (new RegExp(`(^|\\s)${kalip}(\\s|$)`).test(sade)) bulunan.add(il);
+    const re = new RegExp(`(^|\\s)(${kalip}${EK_DESENI})(?=\\s|$)`, "g");
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(sade)) !== null) {
+      const poz = m.index + m[1].length;
+      adaylar.push({ poz, uz: m[2].length, il });
+    }
   }
+
+  let imlec = 0;
   for (const kelime of sade.split(" ")) {
+    const poz = imlec;
+    imlec += kelime.length + 1;
+    // Bu karakter aralığı çok kelimeli bir yerin parçasıysa ("kdz eregli") tekrar sayma
+    if (adaylar.some((a) => poz >= a.poz && poz < a.poz + a.uz)) continue;
+
     const kok = kokBul(kelime);
     if (kok) {
       const il = TEK_KELIME.get(kok);
       if (il && (!secenek.sadeceIlAdi || sadelestir(il) === kok)) {
-        bulunan.add(il);
+        adaylar.push({ poz, uz: kelime.length, il });
+        continue;
       }
     }
-    // Bitişik: "ankaraistanbul", "gebzehadimkoy"
-    for (const il of bitisikIller(kelime, secenek.sadeceIlAdi)) {
-      bulunan.add(il);
+    const bitisik = bitisikIller(kelime, secenek.sadeceIlAdi);
+    for (let i = 0; i < bitisik.length; i++) {
+      adaylar.push({ poz: poz + i, uz: kelime.length, il: bitisik[i] });
     }
   }
 
-  return [...bulunan];
+  adaylar.sort((a, b) => a.poz - b.poz || b.uz - a.uz);
+
+  const sirali: string[] = [];
+  const gorulen = new Set<string>();
+  for (const a of adaylar) {
+    if (gorulen.has(a.il)) continue;
+    gorulen.add(a.il);
+    sirali.push(a.il);
+  }
+  return sirali;
 }
+
+export { cokKelimeKonum };
 
 /** "ankaraistanbul" gibi bitişik iki yer adı. */
 function bitisikIller(kelime: string, sadeceIlAdi?: boolean): string[] {

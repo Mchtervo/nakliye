@@ -24,16 +24,17 @@ import type { KaynakTuru } from "@/lib/kaynaklar/tip";
 
 export type AiSonuc = { hata: string } | { bilgi: string } | null;
 
-/** Ayarlar: ilan okuma modeli (EVREN önce / yalnız nano). Yalnız yönetici. */
+/** Ayarlar: ilan okuma modeli (EVREN önce / doğrudan Claude-birincil). Yalnız yönetici. */
 export async function ilanModeliDegistir(mod: "EVREN" | "NANO"): Promise<void> {
   await yoneticiIslemi();
-  const { ILAN_MODELI_ANAHTAR } = await import("@/lib/ai/ilanCozumle");
+  const { ILAN_MODELI_ANAHTAR, ilanModeliOnbellekSifirla } = await import("@/lib/ai/ilanCozumle");
   if (mod === "EVREN") {
-    const deger = "evren:gemma-4-31b";
+    const deger = "evren_zorla:gemma-4-31b";
     await prisma.ayar.upsert({ where: { anahtar: ILAN_MODELI_ANAHTAR }, create: { anahtar: ILAN_MODELI_ANAHTAR, deger }, update: { deger } });
   } else {
     await prisma.ayar.deleteMany({ where: { anahtar: ILAN_MODELI_ANAHTAR } });
   }
+  ilanModeliOnbellekSifirla();
   revalidatePath("/ayarlar");
 }
 

@@ -21,10 +21,10 @@ async function calistir(request: Request) {
     });
   }
 
-  const limit = Number(new URL(request.url).searchParams.get("limit") || 10);
+  const limit = Number(new URL(request.url).searchParams.get("limit") || 25);
 
   try {
-    const rapor = await kuyrugunuCoz(Number.isFinite(limit) ? limit : 10);
+    const rapor = await kuyrugunuCoz(Number.isFinite(limit) ? limit : 25);
     if (rapor.yeniIlan > 0) {
       revalidatePath("/ai/yukler");
       revalidatePath("/ai/donus");

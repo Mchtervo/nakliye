@@ -3,7 +3,7 @@
  * Komisyoncu aynı listeyi saat başı atınca OpenAI'ye gitmeden elenir.
  */
 import { prisma } from "@/lib/prisma";
-import { ilBul, illeriBul } from "@/lib/iller";
+import { ilBul, illeriBul, sadelestir } from "@/lib/iller";
 import { DEDUP_PENCERE_MS } from "@/lib/kaynaklar/kaydet";
 import {
   ortakBaglamSatirlari,
@@ -83,8 +83,127 @@ export function irtibatTelefonuBul(metin: string): string | null {
   return null;
 }
 
+const CIKIS_FIIL = /\b(yukler|yuklenir|yuklenecek|yukleme|yuklemeli|cikis|cikisli|sarar|sarim)\b/;
+const VARIS_FIIL = /\b(iner|indirir|indirme|bosaltir|bosaltma|bosaltmali|teslim|teslimat)\b/;
+const CIKIS_EKLERI = ["ndan", "nden", "dan", "den", "tan", "ten"] as const;
+const VARIS_EKLERI = ["ya", "ye", "na", "ne", "a", "e"] as const;
+
 /**
- * AI'siz rota çiftleri. Satırda 2 il → çıkış/varış.
+ * Kelimenin sonunda gerçekten yer adına eklenmiş -dan/-den (çıkış) veya -a/-e/-ya/-ye (varış)
+ * eki var mı? ("konya", "antalya", "adana", "edirne" gibi kökün kendisi "ya/na/ne" ile biten
+ * şehir adları ek sayılmaz — ek çıkarılınca geriye aynı ilin kökü kalmalıdır.)
+ */
+function yerEkiBul(kelime: string, oncekiKelime: string | null, beklenenIl: string): "cikis" | "varis" | null {
+  const adaylar = oncekiKelime ? [`${oncekiKelime} ${kelime}`, kelime] : [kelime];
+  for (const aday of adaylar) {
+    for (const ek of CIKIS_EKLERI) {
+      if (!aday.endsWith(ek)) continue;
+      const kok = aday.slice(0, -ek.length);
+      if (kok.length >= 3 && ilBul(kok) === beklenenIl) return "cikis";
+    }
+    for (const ek of VARIS_EKLERI) {
+      if (!aday.endsWith(ek)) continue;
+      const kok = aday.slice(0, -ek.length);
+      const minKok = ek.length === 1 ? 5 : 3;
+      if (kok.length >= minKok && ilBul(kok) === beklenenIl) return "varis";
+    }
+  }
+  return null;
+}
+
+function yerIndeksleriniBul(kelimeler: string[], ilkIl: string, sonIl: string): { ilkIdx: number; ikinciIdx: number } | null {
+  let ilkIdx = -1;
+  let ikinciIdx = -1;
+  for (let i = 0; i < kelimeler.length; i++) {
+    const tekIl = ilBul(kelimeler[i]);
+    const ciftIl = !tekIl && i > 0 ? ilBul(`${kelimeler[i - 1]} ${kelimeler[i]}`) : null;
+    const il = tekIl || ciftIl;
+    if (!il) continue;
+    if (il === ilkIl && ikinciIdx < 0) ilkIdx = i;
+    else if (il === sonIl && ikinciIdx < 0 && ilkIdx >= 0) ikinciIdx = i;
+  }
+  return ilkIdx >= 0 && ikinciIdx >= 0 ? { ilkIdx, ikinciIdx } : null;
+}
+
+/**
+ * Aynı satırda iki il geçtiğinde Türkçe çekim eklerine ve yükleme/boşaltma fiillerine
+ * bakarak ters yazılmış rotaları ("İzmir'e Ankara'dan", "Bursa teslim Konya yükleme",
+ * "Gebze iner Ostim sarar") doğru yöne çevirir.
+ */
+export function satirYonuSec(
+  satir: string,
+  ilkIl: string,
+  sonIl: string
+): { cikisIl: string; varisIl: string } {
+  if (/[→➡➜▶️►]|->|=>/.test(satir)) {
+    return { cikisIl: ilkIl, varisIl: sonIl };
+  }
+  const sade = sadelestir(satir);
+  const kelimeler = sade.split(" ").filter(Boolean);
+  const idx = yerIndeksleriniBul(kelimeler, ilkIl, sonIl);
+  if (!idx) return { cikisIl: ilkIl, varisIl: sonIl };
+
+  const ilkEk = yerEkiBul(kelimeler[idx.ilkIdx], idx.ilkIdx > 0 ? kelimeler[idx.ilkIdx - 1] : null, ilkIl);
+  const ikinciEk = yerEkiBul(kelimeler[idx.ikinciIdx], idx.ikinciIdx > 0 ? kelimeler[idx.ikinciIdx - 1] : null, sonIl);
+  const ilkBolge = kelimeler.slice(0, idx.ikinciIdx).join(" ");
+  const ikinciBolge = kelimeler.slice(idx.ikinciIdx).join(" ");
+
+  const ilkCikis = ilkEk === "cikis" || CIKIS_FIIL.test(ilkBolge);
+  const ilkVaris = ilkEk === "varis" || VARIS_FIIL.test(ilkBolge);
+  const ikinciCikis = ikinciEk === "cikis" || CIKIS_FIIL.test(ikinciBolge);
+  const ikinciVaris = ikinciEk === "varis" || VARIS_FIIL.test(ikinciBolge);
+
+  if (!ilkCikis && ikinciCikis && !ikinciVaris) {
+    return { cikisIl: sonIl, varisIl: ilkIl };
+  }
+  if (ilkVaris && !ilkCikis && !ikinciVaris && ikinciCikis) {
+    return { cikisIl: sonIl, varisIl: ilkIl };
+  }
+  return { cikisIl: ilkIl, varisIl: sonIl };
+}
+
+/**
+ * Tek rotalı (2 illi) mesajda AÇIK yön işareti (-dan/-den, ok, yükler/iner/teslim) varsa
+ * kesin çıkış ve varış ilini döndürür; işaret yoksa null (modelin kararına dokunulmaz).
+ */
+export function acikYonBul(metin: string): { cikisIl: string; varisIl: string } | null {
+  const iller = illeriBul(metin);
+  if (iller.length !== 2 || iller[0] === iller[1]) return null;
+  const [ilkIl, sonIl] = iller;
+
+  const okEs = metin.match(/^([\s\S]*?)(?:[→➡➜▶️►]|->|=>)([\s\S]*)$/);
+  if (okEs) {
+    const sol = illeriBul(okEs[1]);
+    const sag = illeriBul(okEs[2]);
+    if (sol.length === 1 && sag.length === 1 && sol[0] !== sag[0]) {
+      return { cikisIl: sol[0], varisIl: sag[0] };
+    }
+  }
+
+  const sade = sadelestir(metin);
+  const kelimeler = sade.split(" ").filter(Boolean);
+  const idx = yerIndeksleriniBul(kelimeler, ilkIl, sonIl);
+  if (!idx) return null;
+
+  const ilkEk = yerEkiBul(kelimeler[idx.ilkIdx], idx.ilkIdx > 0 ? kelimeler[idx.ilkIdx - 1] : null, ilkIl);
+  const ikinciEk = yerEkiBul(kelimeler[idx.ikinciIdx], idx.ikinciIdx > 0 ? kelimeler[idx.ikinciIdx - 1] : null, sonIl);
+  const ilkBolge = kelimeler.slice(0, idx.ikinciIdx).join(" ");
+  const ikinciBolge = kelimeler.slice(idx.ikinciIdx).join(" ");
+
+  const ilkCikis = ilkEk === "cikis" || CIKIS_FIIL.test(ilkBolge);
+  const ilkVaris = ilkEk === "varis" || VARIS_FIIL.test(ilkBolge);
+  const ikinciCikis = ikinciEk === "cikis" || CIKIS_FIIL.test(ikinciBolge);
+  const ikinciVaris = ikinciEk === "varis" || VARIS_FIIL.test(ikinciBolge);
+
+  if (ilkCikis && !ilkVaris && !ikinciCikis) return { cikisIl: ilkIl, varisIl: sonIl };
+  if (!ilkCikis && ilkVaris && ikinciCikis && !ikinciVaris) return { cikisIl: sonIl, varisIl: ilkIl };
+  if (!ilkCikis && ikinciCikis && !ikinciVaris) return { cikisIl: sonIl, varisIl: ilkIl };
+  if (ilkCikis && !ilkVaris && ikinciVaris && !ikinciCikis) return { cikisIl: ilkIl, varisIl: sonIl };
+  return null;
+}
+
+/**
+ * AI'siz rota çiftleri. Satırda 2 il → çıkış/varış (ters Türkçe ek/fiil kontrolüyle).
  * Tek il + başlıkta ortak çıkış (ÇAN'DAN / MANİSA…) → ortak→varış.
  */
 export function hamRotalariCikar(metin: string): HamRota[] {
@@ -106,8 +225,9 @@ export function hamRotalariCikar(metin: string): HamRota[] {
     let varis: string | null = null;
 
     if (iller.length >= 2) {
-      cikis = iller[0];
-      varis = iller[iller.length - 1];
+      const yon = satirYonuSec(satir, iller[0], iller[iller.length - 1]);
+      cikis = yon.cikisIl;
+      varis = yon.varisIl;
     } else if (iller.length === 1 && ortakCikis && iller[0] !== ortakCikis) {
       cikis = ortakCikis;
       varis = iller[0];

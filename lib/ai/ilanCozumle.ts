@@ -1,4 +1,5 @@
 import { AiHatasi, aiJson, aiSertDurdurma } from "@/lib/ai/istemci";
+import { claudeAnahtariVar } from "@/lib/ai/claude";
 import { NVIDIA_ILAN_MODELI, nvidiaAnahtariVar } from "@/lib/ai/nvidia";
 import { prisma } from "@/lib/prisma";
 import { AI_MAX_CIKTI, AI_MAX_DENEME } from "@/lib/ai/modeller";
@@ -29,7 +30,7 @@ import {
   yuklemeIfadesiVarMi,
 } from "@/lib/kaynaklar/onFiltre";
 import { rotaAyniSatirdaMi } from "@/lib/kaynaklar/rotaDogrula";
-import { hamRotalariCikar, irtibatTelefonuBul, telefonlariCikar } from "@/lib/kaynaklar/onDedup";
+import { acikYonBul, hamRotalariCikar, irtibatTelefonuBul, telefonlariCikar } from "@/lib/kaynaklar/onDedup";
 
 /** Mesajda yurt dışı yer geçiyor mu (satırdan rota tamamlama yapılmaz). */
 const YURT_DISI_METIN =
@@ -56,6 +57,13 @@ Kurallar:
   "Çanakkale kırkayak" → nereye=null, aracTipi=kırkayak.
 - "Ankara > Bolu", "Ankara-Bolu", "Ankaradan Boluya" gibi yazımların hepsi
   çıkış ve varış demektir.
+- YÖN KURALI (SERT): "-dan / -den / -tan / -ten" eki alan veya yanında
+  "yükleme / yükler / sarar / çıkış / çıkışlı" yazan yer HER ZAMAN nereden
+  (yükleme yeri); "-a / -e / -ya / -ye" eki alan veya yanında "iner / indirme /
+  boşaltır / boşaltma / teslim" yazan yer HER ZAMAN nereye (boşaltma yeri) olur.
+  Cümlede önce boşaltma sonra yükleme yazılsa bile ("İzmir'e Ankara'dan",
+  "Bursa iner Konya yükler", "Gebze teslim Ostim çıkışlı") eki/fiili takip et,
+  boşaltma yerini asla nereden'e yazma.
 - SATIR KURALI: Bir rotanın çıkışı ve varışı AYNI satırda olmalı.
   Farklı satırlardan yer birleştirme YASAK.
 - YÜKLEME İLANI: "ANKARA YÜKLEME", "GEBZE YÜKLEMELİ", "çıkışlı" =
@@ -349,6 +357,16 @@ function ilaniNormalize(
     skor = Math.min(skor, 35);
   }
 
+  // Tek rotalı mesajda açık Türkçe ek/fiil yönü varsa ("İzmir'e Ankara'dan", "Bursa iner Konya yükler")
+  // modelin ters çevirdiği nereden/nereye çiftini düzelt.
+  if (cikisIl && varisIl && cikisIl !== varisIl && baglam.iller.size === 2) {
+    const kesinYon = acikYonBul(baglam.ham);
+    if (kesinYon && kesinYon.cikisIl === varisIl && kesinYon.varisIl === cikisIl) {
+      [nereden, nereye] = [nereye, nereden];
+      [cikisIl, varisIl] = [varisIl, cikisIl];
+    }
+  }
+
   const uzunluk =
     tirUzunlukMetre(baglam.ham) ||
     tirUzunlukMetre(`${i.aracTipi || ""} ${i.yukTipi || ""}`);
@@ -571,13 +589,30 @@ async function kuyrukYasiDk(): Promise<number> {
   return dk;
 }
 let ilanModeliOnbellek: { deger: string | null; zaman: number } | null = null;
-let claudeDevreDisi = false;
+let claudeKaliciDevreDisi = false;
+let claudeButceDolduGun: string | null = null;
+
+function trGunStr(): string {
+  return new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+export function ilanModeliOnbellekSifirla(): void {
+  ilanModeliOnbellek = null;
+}
 
 async function ilanModeli(): Promise<string | null> {
   if (process.env.AI_ILAN_MODELI) return process.env.AI_ILAN_MODELI;
   if (ilanModeliOnbellek && Date.now() - ilanModeliOnbellek.zaman < 60_000) return ilanModeliOnbellek.deger;
   const k = await prisma.ayar.findUnique({ where: { anahtar: ILAN_MODELI_ANAHTAR } }).catch(() => null);
-  const deger = k?.deger?.trim() || null;
+  const ham = k?.deger?.trim() || null;
+  // Claude bağlıyken OpenAI döneminden kalan eski "evren:gemma-4-31b" ayarı Claude'u ezmesin;
+  // yalnız panelden açıkça "evren_zorla:" seçilirse EVREN öne geçer.
+  let deger: string | null = ham;
+  if (ham?.startsWith("evren:") && claudeAnahtariVar() && MODEL_HIZLI.startsWith("claude:")) {
+    deger = null;
+  } else if (ham?.startsWith("evren_zorla:")) {
+    deger = `evren:${ham.slice("evren_zorla:".length)}`;
+  }
   ilanModeliOnbellek = { deger, zaman: Date.now() };
   return deger;
 }
@@ -607,25 +642,39 @@ async function ilanJson<T>(
   // Claude (Anthropic kredisi): olmazsa (hata, kesilme, kredi/tavan bitti) aynı iş nano'ya.
   // Kredi ya da anahtar sorunu bu süreçte bir kez görülünce Claude tekrar denenmez.
   if (model.startsWith("claude:")) {
-    if (!claudeDevreDisi) {
+    const bugun = trGunStr();
+    const claudeMusait = !claudeKaliciDevreDisi && claudeButceDolduGun !== bugun;
+    if (claudeMusait) {
       try {
         return await aiJson<T>({ ...secenek, model });
       } catch (e) {
         const kod = e instanceof AiHatasi ? e.kod : "";
-        if (kod === "KREDI_BITTI" || kod === "ANAHTAR_GECERSIZ" || kod === "ANAHTAR_YOK" || kod === "BUTCE_DOLDU") claudeDevreDisi = true;
+        if (kod === "KREDI_BITTI" || kod === "ANAHTAR_GECERSIZ" || kod === "ANAHTAR_YOK") {
+          claudeKaliciDevreDisi = true;
+        } else if (kod === "BUTCE_DOLDU") {
+          claudeButceDolduGun = bugun;
+        }
         console.warn(`[ilanCozumle] Claude olmadı (${e instanceof Error ? e.message.slice(0, 80) : e}) → yedek`);
       }
     }
-    // Ücretsiz yedek (NVIDIA); o da olmazsa ücretli nano
+    // Ücretsiz yedekler: önce NVIDIA, sonra EVREN, en son varsa OpenAI
     if (nvidiaAnahtariVar()) {
       try {
         return await aiJson<T>({ ...secenek, model: NVIDIA_ILAN_MODELI, zamanAsimiMs: 45_000 });
       } catch (e) {
         if (aiSertDurdurma(e)) throw e;
-        console.warn(`[ilanCozumle] NVIDIA olmadı (${e instanceof Error ? e.message.slice(0, 80) : e}) → ${MODEL_HIZLI}`);
+        console.warn(`[ilanCozumle] NVIDIA olmadı (${e instanceof Error ? e.message.slice(0, 80) : e}) → yedek`);
       }
     }
-    return aiJson<T>({ ...secenek, model: MODEL_HIZLI });
+    if (process.env.EVREN_API_KEY) {
+      try {
+        return await aiJson<T>({ ...secenek, model: "evren:gemma-4-31b", zamanAsimiMs: EVREN_ZAMAN_ASIMI_MS });
+      } catch (e) {
+        if (aiSertDurdurma(e)) throw e;
+        console.warn(`[ilanCozumle] EVREN yedek olmadı (${e instanceof Error ? e.message.slice(0, 80) : e})`);
+      }
+    }
+    return aiJson<T>({ ...secenek, model: "gpt-5.4-nano" });
   }
   if (!model.startsWith("evren:")) return aiJson<T>({ ...secenek, model });
   // Kuyruk geride kaldıysa EVREN'i bekleme: doğrudan nano
@@ -959,7 +1008,7 @@ async function partiPaketiCozumle(
   filtre: CozumFiltre = {}
 ): Promise<MesajCozumRaporu> {
   const govde = paket
-    .map((m, sira) => `[${sira + 1}]\n${guvenliKirp(m.metin.trim(), 1200)}`)
+    .map((m, sira) => `[${sira + 1}]\n${guvenliKirp(m.metin.trim(), 4500)}`)
     .join("\n\n");
   console.log(
     `[ilanCozumle] hamGirdi ${kaynak} ids=${paket.map((p) => p.anahtar).join(",")} ` +

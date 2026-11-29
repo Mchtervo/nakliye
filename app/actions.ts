@@ -26,9 +26,9 @@ function metinOku(deger: FormDataEntryValue | null): string {
 /** Formdaki müşteri telefonu: boşsa null (dokunma), geçersizse hata. */
 function telefonOku(ham: string): { telefon: string | null } | { hata: string } {
   if (!ham) return { telefon: null };
-  const rakam = ham.replace(/D/g, "");
+  const rakam = ham.replace(/\D/g, "");
   if (rakam.length < 10 || rakam.length > 13) return { hata: "Telefon numarası eksik ya da hatalı (örnek: 0532 123 45 67)." };
-  return { telefon: ham.replace(/[^d+ ]/g, "").trim().slice(0, 20) };
+  return { telefon: ham.replace(/[^\d+ ]/g, "").trim().slice(0, 20) };
 }
 
 async function firmaBulVeyaOlustur(

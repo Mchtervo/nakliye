@@ -142,7 +142,7 @@ export function elemeSebebi(metin: string, hedefIller: Set<string>): ElemeSebebi
   // Spam önce — kısa eskort/hizmet reklamı IL_YOK/KISA'ya düşmesin
   if (spamMi(sade)) return "SPAM";
 
-  if (ham.length > 3000) return "KISA";
+  if (ham.length > 8000) return "KISA";
   // Telefon VEYA rota/fiyat/araç sinyali varsa kısa olsa da kuyruğa
   if (ham.length < KISA_ESIK && !telefonVar && !ilanSinyaliVarMi(ham)) {
     return "KISA";

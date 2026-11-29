@@ -29,6 +29,7 @@ import { rm } from "node:fs/promises";
 import { AYAR_ANAHTARLARI, ayarOku } from "@/lib/ayarlar";
 import { telegramGonder } from "@/lib/bildirim/telegram";
 import { nabizYaz, waYeniKodIstendiMi, type NabizDurum } from "@/lib/kaynaklar/daemonNabiz";
+import { illeriBul } from "@/lib/iller";
 import { telefonlariCikar } from "@/lib/kaynaklar/onDedup";
 import { FOTO_MAX_BAYT, fotoMetni, fotoOkunabilir, fotoSayac } from "@/lib/kaynaklar/fotoOku";
 import { mesajlariKuyrugaAl, type GelenGrup } from "@/lib/kaynaklar/telegramUye";
@@ -82,15 +83,16 @@ const KANAL_TARAMA_TAVAN = 60;
 /** Cevapsız kanal sorgusu 60 sn beklemesin; tur 10 dk'yı aşmasın. */
 const KANAL_SORGU_MS = 15_000;
 const KANAL_PARALEL = 6;
-/** Kanal adresine doğrudan sorgu (sunucu boş dönerse). Hep zaman aşımına düştüğü için kapalı. */
-const KANAL_DOGRUDAN_DENE = process.env.WA_KANAL_DOGRUDAN === "1";
+/** Kanal adresine doğrudan sorgu (sunucu boş dönerse yedek). */
+const KANAL_DOGRUDAN_DENE = process.env.WA_KANAL_DOGRUDAN !== "0";
+const KANAL_DOGRUDAN_MS = 10_000;
 const WA_SUNUCU = "s.whatsapp.net";
 /** whatsmeow: hesabın katıldığı kanallar. Chrome/web sorgusu. */
 const KANAL_LISTE_SORGUSU = "6388546374527196";
 /** Çevrimdışıyken biriken eski mesajlar alınmaz. */
 const MAX_MESAJ_YASI_SN = 2 * 60 * 60;
-/** Kanal günde birkaç kez paylaşır; 6 saatte önceki ilanlar kaçıyordu. */
-const MAX_KANAL_YASI_SN = 2 * 60 * 60;
+/** Kanallar periyodik tarandığı için 4 saate kadar olan güncel ilanlar alınır. */
+const MAX_KANAL_YASI_SN = 4 * 60 * 60;
 const MIN_METIN = 15;
 /** Kullanılmayan eşleme kodu sınırı; aşılınca bir saat beklenir (bildirim seli olmasın). */
 const MAX_ESLEME_KODU = 5;
@@ -142,8 +144,9 @@ async function bildir(metin: string) {
 }
 
 let gruplar = new Map<string, number>();
-/** Kanal adı. İlanda numara yoksa başlıktaki irtibat kullanılır. */
+/** Kanal adı ve açıklaması. İlanda numara yoksa başlık/açıklamadaki irtibat kullanılır. */
 const kanalAdlari = new Map<string, string>();
+const kanalAciklamalari = new Map<string, string>();
 let eslemeKoduSayisi = 0;
 /** Panelde görünen bağlantı durumu; dakikada bir DB'ye yazılır. */
 let durum: NabizDurum = "KOPTU";
@@ -188,27 +191,37 @@ function kanalJidMi(id?: string | null): id is string {
   return Boolean(id?.endsWith("@newsletter"));
 }
 
-async function kanalKaydet(jid: string, ad?: string | null): Promise<void> {
+async function kanalKaydet(jid: string, ad?: string | null, aciklama?: string | null): Promise<void> {
   const id = await whatsappKanaliKaydet(jid, ad);
   gruplar.set(jid, id);
   const temiz = (ad || "").trim();
   if (temiz) kanalAdlari.set(jid, temiz);
+  const temizAciklama = (aciklama || "").trim();
+  if (temizAciklama) kanalAciklamalari.set(jid, temizAciklama);
+}
+
+function metinAlaniOku(deger: unknown): string {
+  if (typeof deger === "string") return deger;
+  if (deger && typeof deger === "object" && "text" in deger && typeof (deger as { text?: unknown }).text === "string") {
+    return (deger as { text: string }).text;
+  }
+  return "";
 }
 
 function kanalAdiOku(satir: Record<string, unknown>): string {
-  const ad = satir.name;
-  if (typeof ad === "string") return ad;
-  if (ad && typeof ad === "object" && "text" in ad && typeof ad.text === "string") {
-    return ad.text;
-  }
+  const dogrudan = metinAlaniOku(satir.name);
+  if (dogrudan) return dogrudan;
   const thread = satir.thread_metadata;
   if (!thread || typeof thread !== "object") return "";
-  const isim = (thread as { name?: unknown }).name;
-  if (typeof isim === "string") return isim;
-  if (isim && typeof isim === "object" && "text" in isim && typeof isim.text === "string") {
-    return isim.text;
-  }
-  return "";
+  return metinAlaniOku((thread as { name?: unknown }).name);
+}
+
+function kanalAciklamasiOku(satir: Record<string, unknown>): string {
+  const dogrudan = metinAlaniOku(satir.description);
+  if (dogrudan) return dogrudan;
+  const thread = satir.thread_metadata;
+  if (!thread || typeof thread !== "object") return "";
+  return metinAlaniOku((thread as { description?: unknown }).description);
 }
 
 function kanalJidYap(id: string): string {
@@ -219,7 +232,7 @@ function kanalJidYap(id: string): string {
 /** Bağlı numaranın zaten takip ettiği kanallar. Sohbet listesinde görünmezler. */
 async function takiptekiKanallar(
   sock: WASocket
-): Promise<{ jid: string; ad: string }[]> {
+): Promise<{ jid: string; ad: string; aciklama: string }[]> {
   const result = (await sock.query({
     tag: "iq",
     attrs: {
@@ -256,7 +269,7 @@ async function takiptekiKanallar(
   const liste =
     json.data?.xwa2_newsletter_subscribed ?? json.xwa2_newsletter_subscribed;
   if (!Array.isArray(liste)) return [];
-  const cikti: { jid: string; ad: string }[] = [];
+  const cikti: { jid: string; ad: string; aciklama: string }[] = [];
   for (const satir of liste) {
     if (!satir || typeof satir !== "object") continue;
     const kayit = satir as Record<string, unknown>;
@@ -267,7 +280,7 @@ async function takiptekiKanallar(
           ? kayit.newsletter_id
           : "";
     if (!id) continue;
-    cikti.push({ jid: kanalJidYap(id), ad: kanalAdiOku(kayit) });
+    cikti.push({ jid: kanalJidYap(id), ad: kanalAdiOku(kayit), aciklama: kanalAciklamasiOku(kayit) });
   }
   return cikti;
 }
@@ -312,7 +325,8 @@ function kanalDugumleriniOku(result: BinaryNode, jid: string): WAMessage[] {
 async function kanalIq(
   sock: WASocket,
   to: string,
-  messagesAttrs: Record<string, string>
+  messagesAttrs: Record<string, string>,
+  zamanMs = KANAL_SORGU_MS
 ): Promise<BinaryNode> {
   return (await sock.query(
     {
@@ -325,7 +339,7 @@ async function kanalIq(
       },
       content: [{ tag: "messages", attrs: messagesAttrs }],
     },
-    KANAL_SORGU_MS
+    zamanMs
   )) as BinaryNode;
 }
 
@@ -335,12 +349,12 @@ async function kanalMesajlariniCek(
   adet: number
 ): Promise<WAMessage[]> {
   const adetYazi = String(adet);
-  // Sunucu sorgusu çalışıyor; kanalın kendi adresine sorgu hep 15 sn bekleyip zaman aşımına
-  // düşüyordu (günde binlerce kez) ve taramayı yavaşlatıyordu. Önce sunucu, gerekirse kanal.
-  const sunucu = kanalDugumleriniOku(await kanalIq(sock, WA_SUNUCU, { type: "jid", jid, count: adetYazi }), jid);
+  const sunucu = await kanalIq(sock, WA_SUNUCU, { type: "jid", jid, count: adetYazi })
+    .then((r) => kanalDugumleriniOku(r, jid))
+    .catch(() => [] as WAMessage[]);
   if (sunucu.length > 0 || !KANAL_DOGRUDAN_DENE) return sunucu;
   try {
-    return kanalDugumleriniOku(await kanalIq(sock, jid, { count: adetYazi }), jid);
+    return kanalDugumleriniOku(await kanalIq(sock, jid, { count: adetYazi }, KANAL_DOGRUDAN_MS), jid);
   } catch {
     return [];
   }
@@ -368,10 +382,10 @@ async function kanallariTaraTur(sock: WASocket): Promise<void> {
     const liste = await takiptekiKanallar(sock);
     bulunan = liste.length;
     for (const k of liste) {
-      const numaraAdi = telefonlariCikar(k.ad).length > 0;
-      if (k.ad && !yukGrubuAdiMi(k.ad) && !numaraAdi) continue;
+      const numaraAdi = telefonlariCikar(`${k.ad} ${k.aciklama}`).length > 0;
+      if (k.ad && !yukGrubuAdiMi(k.ad) && !yukGrubuAdiMi(k.aciklama) && !numaraAdi) continue;
       yukKanali += 1;
-      await kanalKaydet(k.jid, k.ad || null);
+      await kanalKaydet(k.jid, k.ad || null, k.aciklama || null);
     }
     if (bulunan > 0 && yukKanali === 0) {
       log(
@@ -423,18 +437,21 @@ async function kanallaraGir(sock: WASocket): Promise<void> {
   try {
     const meta = await sock.newsletterMetadata("invite", aday.kod);
     const ad = (meta?.name || "").trim();
+    const aciklama = typeof (meta as { description?: unknown })?.description === "string"
+      ? ((meta as { description: string }).description || "").trim()
+      : "";
     if (!meta?.id) {
       await davetKapat(aday.id, ad || "WA kanal", "Kanal bulunamadı");
       return;
     }
-    if (!aday.elle && ad && !yukGrubuAdiMi(ad)) {
+    if (!aday.elle && ad && !yukGrubuAdiMi(ad) && !yukGrubuAdiMi(aciklama)) {
       await davetKapat(aday.id, ad, "Yük kanalı değil — takip edilmedi");
       log(`Kanal atlandı (yük değil): ${ad}`);
       return;
     }
     await sock.newsletterFollow(meta.id);
     await katilimHakkiKullan("kanal");
-    await kanalKaydet(meta.id, ad || meta.id);
+    await kanalKaydet(meta.id, ad || meta.id, aciklama || null);
     await sock.subscribeNewsletterUpdates(meta.id).catch(() => null);
     await davetKapat(aday.id, ad || "WA kanal", "Takip edildi");
     log(`Kanal takip: ${ad || meta.id}`);
@@ -454,11 +471,12 @@ function mesajMetni(m: WAMessage, yerine?: string): string | null {
   const metin = yerine ?? whatsappMetni(m.message);
   if (!metin || metin.length < MIN_METIN) return null;
   if (telefonlariCikar(metin).length > 0) return metin;
-  // Numarasız ilan: irtibat gönderende ya da kanal başlığındaki numarada
+  // Numarasız ilan: irtibat gönderende ya da kanal başlığı/açıklamasındaki numarada
   const tel = gonderenTelefonu(m.key);
   if (tel) return `${metin}\nTel: ${tel}`;
   const jid = m.key.remoteJid;
-  const baslikTel = jid ? telefonlariCikar(kanalAdlari.get(jid) || "")[0] : "";
+  const kanalBilgi = jid ? `${kanalAdlari.get(jid) || ""} ${kanalAciklamalari.get(jid) || ""}` : "";
+  const baslikTel = telefonlariCikar(kanalBilgi)[0] || "";
   return baslikTel ? `${metin}\nTel: ${baslikTel}` : metin;
 }
 
@@ -483,10 +501,11 @@ async function gruplardanCik(sock: WASocket) {
   }
 }
 
-/** Günde bir grup. Adı yük/nakliye değilse girmez, sonrakine bakar. */
+/** Tur başına en çok 2 yük grubuna girer; bozuk davet gelirse sıradakine geçer. */
 async function davetlereGir(sock: WASocket) {
-  if (!(await katilimHakkiVarMi())) return;
-  for (let deneme = 0; deneme < 6; deneme += 1) {
+  let girilen = 0;
+  for (let deneme = 0; deneme < 8 && girilen < 2; deneme += 1) {
+    if (!(await katilimHakkiVarMi())) return;
     const aday = await siradakiDavet();
     if (!aday) return;
     try {
@@ -497,7 +516,7 @@ async function davetlereGir(sock: WASocket) {
         continue;
       }
       // Sahte (yem) ilan şebekesinin grupları: günlük katılma hakkını harcamasın
-      if (!aday.elle && /s[üu]leymans*tan[ıi][şs][ıi]k/i.test(ad)) {
+      if (!aday.elle && /s[üu]leyman\s*tan[ıi][şs][ıi]k/i.test(ad)) {
         await davetKapat(aday.id, ad, "Sahte ilan şebekesi grubu — girilmedi");
         continue;
       }
@@ -510,21 +529,22 @@ async function davetlereGir(sock: WASocket) {
       await katilimHakkiKullan();
       await davetKapat(aday.id, ad, "Girildi");
       log(`Gruba girildi: ${ad}`);
-      await gruplariEsitle(sock);
-      return;
+      girilen += 1;
     } catch (e) {
       const mesaj = e instanceof Error ? e.message : String(e);
       // Hız sınırı: davet bozuk değil, sırada kalsın; bugün başka gruba girme
       if (hizSiniriHatasiMi(mesaj)) {
         await katilimiBugunDurdur("grup");
         uyari("WhatsApp hız sınırı — bugün grup katılımı durdu:", mesaj.slice(0, 160));
+        if (girilen > 0) await gruplariEsitle(sock);
         return;
       }
       await davetKapat(aday.id, "WA davet", `Girilemedi: ${mesaj}`);
-      uyari("Davet girilemedi:", mesaj.slice(0, 160));
-      return;
+      uyari("Davet girilemedi (sıradakine geçiliyor):", mesaj.slice(0, 160));
+      continue;
     }
   }
+  if (girilen > 0) await gruplariEsitle(sock);
 }
 
 function sohbetKimlikleri(m: WAMessage): string[] {
@@ -593,15 +613,20 @@ const akis = { grup: 0, cozulemedi: 0, metinsiz: 0, kurtarilan: 0, lidTel: 0, ne
 /** Bağlı soket: gizli kimlik (LID) → telefon eşlemesi için. */
 let aktifSock: WASocket | null = null;
 /** "1234@lid" → "05xxxxxxxxx"; bulunamazsa null. Numarasız ilanlar "telefon yok" diye düşüyordu. */
-async function lidTelefonu(katilimci?: string | null): Promise<string | null> {
-  if (!katilimci || !katilimci.endsWith("@lid") || !aktifSock) return null;
-  try {
-    const pn = await aktifSock.signalRepository.lidMapping.getPNForLID(katilimci);
-    const rakam = (pn || "").split("@")[0].split(":")[0];
-    return /^905d{9}$/.test(rakam) ? `0${rakam.slice(2)}` : null;
-  } catch {
-    return null;
+async function lidTelefonu(katilimci?: string | null, yedek?: string | null): Promise<string | null> {
+  if (!aktifSock) return null;
+  for (const aday of [katilimci, yedek]) {
+    if (!aday || !aday.endsWith("@lid")) continue;
+    try {
+      const pn = await aktifSock.signalRepository.lidMapping.getPNForLID(aday);
+      const rakam = (pn || "").split("@")[0].split(":")[0].replace(/\D/g, "");
+      if (/^905\d{9}$/.test(rakam)) return `0${rakam.slice(2)}`;
+      if (/^05\d{9}$/.test(rakam)) return rakam;
+    } catch {
+      /* sıradaki aday */
+    }
   }
+  return null;
 }
 /** Şifresi çözülemeyen mesaj kimlikleri: gönderen yeniden yollayınca "kurtarılan" sayılır (gerçek kayıp ölçülsün). */
 const cozulemeyenler = new Map<string, number>();
@@ -665,14 +690,22 @@ async function mesajlariIsle(mesajlar: WAMessage[]) {
     const maxYas = kanalMu ? MAX_KANAL_YASI_SN : MAX_MESAJ_YASI_SN;
     if (zaman > 0 && simdiSn - zaman > maxYas) continue;
     let metin = mesajMetni(m);
-    if (!metin) metin = await fotoIlanMetni(m);
+    // Fotoğrafın altında sadece "Güncel yüklerimiz 0532…" gibi kısa başlık varsa (2 il yoksa)
+    // asıl rota tablosu görselin içindedir: OCR ile oku ve alt yazıyla birleştir.
+    const gorselVar = Boolean(normalizeMessageContent(m.message)?.imageMessage);
+    if (!metin || (gorselVar && new Set(illeriBul(metin)).size < 2)) {
+      const fotoYazi = await fotoIlanMetni(m);
+      if (fotoYazi) metin = fotoYazi;
+    }
     if (!metin) continue;
     // Numarasız ilan + gönderen gizli kimlikle (LID) gelmişse numarayı WhatsApp eşlemesinden bul
     if (grupMu && telefonlariCikar(metin).length === 0) {
-      const tel = await lidTelefonu(m.key.participant);
+      const tel = await lidTelefonu(
+        m.key.participant,
+        (m.key as { participantAlt?: string | null }).participantAlt
+      );
       if (tel) {
-        metin = `${metin}
-Tel: ${tel}`;
+        metin = `${metin}\nTel: ${tel}`;
         akis.lidTel += 1;
       }
     }

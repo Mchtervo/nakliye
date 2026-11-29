@@ -213,7 +213,7 @@ async function AyarlarSayfasiIcerik() {
 
         <AiMaliyetPaneli ozet={maliyet} />
 
-        <IlanModeliAnahtari evren={Boolean(ilanModeliAyar?.deger?.startsWith("evren:"))} />
+        <IlanModeliAnahtari evren={Boolean(ilanModeliAyar?.deger?.startsWith("evren_zorla:"))} />
 
         <SessizGruplar />
 

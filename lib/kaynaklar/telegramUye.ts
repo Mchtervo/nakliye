@@ -290,7 +290,7 @@ export async function mesajlariKuyrugaAl(
 
       adaylar.push({
         mesajId: m.mesajId ?? null,
-        metin: guvenliKirp(kuyrukMetin, 2000),
+        metin: guvenliKirp(kuyrukMetin, 6000),
         hash,
         gonderenUserId: m.gonderenUserId || null,
         zaman: m.zaman ?? null,
@@ -787,20 +787,15 @@ export async function kuyrugunuCoz(
     return rapor;
   }
 
-  if (!process.env.OPENAI_API_KEY) {
-    rapor.hata = "OPENAI_API_KEY tanımlı değil.";
-    return rapor;
-  }
-
   if (!(await butceMusaitMi())) {
     rapor.hata = "Günlük AI bütçesi doldu — otomatik kesildi.";
     rapor.kalan = await prisma.hamMesaj.count({ where: { islendi: false } });
     return rapor;
   }
 
-  // Kill switch test modunda bypass; yine de API key şart.
+  // Kill switch test modunda bypass; yine de Claude veya OpenAI anahtarı şart.
   if (!testModu && !aiKullanilabilir()) {
-    rapor.hata = "OPENAI_API_KEY tanımlı değil veya AI kapalı.";
+    rapor.hata = "ANTHROPIC_API_KEY / OPENAI_API_KEY tanımlı değil veya AI kapalı.";
     return rapor;
   }
 
@@ -950,7 +945,9 @@ export async function kuyrugunuCoz(
       const skor = skorlar[i];
       // Açıkça yük olan mesaj (telefon + iki il + tır/ton/13.60…) ücretsiz ön süzgeçle elenmez:
       // 23.11'de "Ankara İstanbul Arnavutköy 1360 açık kapalı farketmez paletli alçı" 0.12 skorla elenmişti.
-      const kesinYuk = /0?5d{2}[s.-]?d{3}[s.-]?d{2}[s.-]?d{2}/.test(m.metin) && gucluYukMu(sadelestir(m.metin));
+      const kesinYuk =
+        /(?:\+?90|0)\s*5\d{2}[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}/.test(m.metin) &&
+        gucluYukMu(sadelestir(m.metin));
       if (skor === null || skor === undefined || skor >= esik || kesinYuk) {
         kalanlar.push(m);
         continue;
