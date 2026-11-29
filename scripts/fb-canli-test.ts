@@ -191,29 +191,75 @@ async function tamKoridorTaramasiYap(): Promise<void> {
 
     let uretilenIlan = 0;
     let dedupYenilenen = 0;
+    let bolgeDisi = 0;
+    let bosAracSohbet = 0;
+    let aiHataNotu: string | null = null;
+
     if (toplamKuyruk > 0) {
       await durumYaz({
         durum: "calisiyor",
         mesaj: `${okunanGrup} gruptan ${toplamGonderi} gönderi okundu (${toplamKuyruk} yük adayı). Claude AI koridor yüklerini ayıklıyor...`,
         guncellemeMs: Date.now(),
       });
-      // Gece saatinde de anında çözmesi için testModu: true ile 2 tur (en fazla 50 aday mesaj)
+
+      const fbBekleyen = await prisma.hamMesaj.findMany({
+        where: {
+          islendi: false,
+          kaynak: { tur: FACEBOOK_GRUP },
+        },
+        orderBy: { id: "desc" },
+        take: 50,
+        select: { id: true },
+      });
+      const fbIdler = fbBekleyen.map((m) => m.id);
+
       for (let tur = 0; tur < 2; tur++) {
-        const aiRapor = await kuyrugunuCoz(25, { testModu: true }).catch(() => null);
-        if (!aiRapor) break;
-        uretilenIlan += aiRapor.yeniIlan ?? 0;
-        dedupYenilenen += aiRapor.dedupAtlanan ?? 0;
-        if ((aiRapor.kalan ?? 0) === 0 || (aiRapor.islenen ?? 0) === 0) break;
+        const dilim = fbIdler.slice(tur * 25, (tur + 1) * 25);
+        if (dilim.length === 0) break;
+        try {
+          const aiRapor = await kuyrugunuCoz(dilim.length, {
+            testModu: true,
+            mesajIdler: dilim,
+          });
+          if (aiRapor.hata) {
+            aiHataNotu = aiRapor.hata;
+            break;
+          }
+          uretilenIlan += aiRapor.yeniIlan ?? 0;
+          dedupYenilenen += aiRapor.dedupAtlanan ?? 0;
+          bolgeDisi += aiRapor.bolgeElenen ?? 0;
+          bosAracSohbet += aiRapor.funnel?.aiCevapBos ?? 0;
+        } catch (err) {
+          aiHataNotu = err instanceof Error ? err.message : String(err);
+          break;
+        }
       }
     }
+
+    if (aiHataNotu) {
+      await durumYaz({
+        durum: "hata",
+        mesaj: `Facebook'tan ${toplamGonderi} gönderi okundu ancak AI çözümlemede uyarı verdi: ${aiHataNotu}`,
+        guncellemeMs: Date.now(),
+      });
+      return;
+    }
+
+    const elemeDetay = [
+      bosAracSohbet > 0 ? `${bosAracSohbet} boş araç/sohbet` : null,
+      bolgeDisi > 0 ? `${bolgeDisi} koridor dışı bölge` : null,
+    ]
+      .filter(Boolean)
+      .join(", ");
 
     await durumYaz({
       durum: "bitti",
       yeniIlan: uretilenIlan,
       mesaj:
         `Tarama tamamlandı! ${okunanGrup} Facebook grubundan ${toplamGonderi} gönderi okundu, ` +
-        `${toplamKuyruk} yük adayı incelendi → Senin güzergâhlarında ${uretilenIlan} yeni tır ilanı Yük Bul ekranına eklendi` +
+        `${toplamKuyruk} aday incelendi → Senin güzergâhlarında ${uretilenIlan} yeni tır ilanı Yük Bul ekranına eklendi` +
         `${dedupYenilenen > 0 ? ` (${dedupYenilenen} mevcut ilan güncellendi)` : ""}` +
+        `${elemeDetay ? ` (Elenen: ${elemeDetay})` : ""}` +
         `${toplamWaDavet > 0 ? `, ayrıca ${toplamWaDavet} yeni WhatsApp grubu yakalandı` : ""}!`,
       guncellemeMs: Date.now(),
     });
