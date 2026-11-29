@@ -65,7 +65,15 @@ export async function POST() {
       { status: 500 }
     );
   } catch (e) {
-    const mesaj = e instanceof Error ? e.message : "Facebook testi zaman aşımına uğradı.";
-    return Response.json({ hata: mesaj.slice(0, 260) }, { status: 500 });
+    const err = e as { message?: string; stderr?: string; stdout?: string; killed?: boolean };
+    if (err?.killed) {
+      return Response.json(
+        { hata: "Test işlemi süre sınırını aştı; arka plan okuyucu normal şekilde devam ediyor." },
+        { status: 500 }
+      );
+    }
+    const detay = `${err?.stderr || ""}\n${err?.stdout || ""}`.trim().slice(-240);
+    const mesaj = detay || err?.message || "Facebook testi zaman aşımına uğradı.";
+    return Response.json({ hata: mesaj.slice(0, 280) }, { status: 500 });
   }
 }

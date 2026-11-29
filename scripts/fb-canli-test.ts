@@ -41,38 +41,7 @@ async function main() {
 
   const { sayfa, kapat } = await fbOturumAc();
   try {
-    // Kullanıcının elle girdiği grupları hemen eşitle ve öncelik ver
-    const uyeGruplari = await katilinanGruplar(sayfa);
-    let uyeYukSayisi = 0;
-    for (const g of uyeGruplari) {
-      const uygun =
-        !alakasizGrupAdiMi(g.ad) &&
-        !katilimRedSebebi(g.ad) &&
-        (yukGrubuAdiMi(g.ad) || /nakliy|y[üu]k|lojistik|t[ıi]r|kamyon|sevkiyat|ta[şs][ıi]ma|garaj|ambar|koop/i.test(g.ad));
-      if (uygun) uyeYukSayisi += 1;
-      await prisma.ilanKaynagi.upsert({
-        where: { tur_hedef: { tur: FACEBOOK_GRUP, hedef: g.id } },
-        create: {
-          tur: FACEBOOK_GRUP,
-          hedef: g.id,
-          ad: g.ad.slice(0, 120),
-          aktif: uygun,
-          durum: uygun ? "AKTIF" : "PASIF",
-          oncelik: 80,
-          hasatKaynak: "FB üye",
-        },
-        update: {
-          ad: g.ad.slice(0, 120),
-          aktif: uygun,
-          durum: uygun ? "AKTIF" : "PASIF",
-          oncelik: 80,
-          hasatKaynak: "FB üye",
-          sonHata: null,
-        },
-      });
-    }
-
-    const adayGruplar = await prisma.ilanKaynagi.findMany({
+    let adayGruplar = await prisma.ilanKaynagi.findMany({
       where: {
         tur: FACEBOOK_GRUP,
         aktif: true,
@@ -80,30 +49,59 @@ async function main() {
         NOT: { hedef: { startsWith: "n8n:" } },
       },
       orderBy: [{ oncelik: "desc" }, { sonTarama: { sort: "asc", nulls: "first" } }],
-      take: 4,
+      take: 3,
       select: { id: true, ad: true, hedef: true },
     });
 
-    // Kayıtlı 4 gruptan açık olan en fazla 3 tanesini okuyup anında AI ile çöz
-    let okunanGrup = 0;
-    let toplamGonderi = 0;
-    let toplamKuyruk = 0;
-    let toplamWaDavet = 0;
-    let ornekMetin = "";
-    const okunanAdlar: string[] = [];
+    // Kayıtlı aktif grup hiç yoksa üye olunan grupları eşitle
+    if (adayGruplar.length === 0) {
+      const uyeGruplari = await katilinanGruplar(sayfa);
+      for (const g of uyeGruplari) {
+        const uygun =
+          !alakasizGrupAdiMi(g.ad) &&
+          !katilimRedSebebi(g.ad) &&
+          (yukGrubuAdiMi(g.ad) ||
+            /nakliy|y[üu]k|lojistik|t[ıi]r|kamyon|sevkiyat|ta[şs][ıi]ma|garaj|ambar|koop/i.test(g.ad));
+        await prisma.ilanKaynagi.upsert({
+          where: { tur_hedef: { tur: FACEBOOK_GRUP, hedef: g.id } },
+          create: {
+            tur: FACEBOOK_GRUP,
+            hedef: g.id,
+            ad: g.ad.slice(0, 120),
+            aktif: uygun,
+            durum: uygun ? "AKTIF" : "PASIF",
+            oncelik: 80,
+            hasatKaynak: "FB üye",
+          },
+          update: {
+            ad: g.ad.slice(0, 120),
+            aktif: uygun,
+            durum: uygun ? "AKTIF" : "PASIF",
+            oncelik: 80,
+            hasatKaynak: "FB üye",
+            sonHata: null,
+          },
+        });
+      }
+      adayGruplar = await prisma.ilanKaynagi.findMany({
+        where: {
+          tur: FACEBOOK_GRUP,
+          aktif: true,
+          durum: "AKTIF",
+          NOT: { hedef: { startsWith: "n8n:" } },
+        },
+        orderBy: [{ oncelik: "desc" }, { id: "asc" }],
+        take: 3,
+        select: { id: true, ad: true, hedef: true },
+      });
+    }
 
+    // Hızlı test (~20 sn): gönderisi açık olan ilk grubu 1 kaydırmayla oku ve anında AI ile çöz
     for (const g of adayGruplar) {
-      if (okunanGrup >= 2) break;
-      const gonderiler = await grupGonderileri(sayfa, g.hedef, 2);
+      const gonderiler = await grupGonderileri(sayfa, g.hedef, 1);
       if (gonderiler.length === 0) continue;
 
-      okunanGrup += 1;
-      okunanAdlar.push(g.ad);
-      toplamGonderi += gonderiler.length;
-      if (!ornekMetin) {
-        ornekMetin = gonderiler[0].metin.replace(/\s+/g, " ").slice(0, 130);
-      }
-
+      let toplamWaDavet = 0;
       for (const p of gonderiler) {
         const h = await whatsappDavetleriniHasatEt(p.metin, `FB: ${g.ad.slice(0, 35)}`).catch(
           () => ({ yeni: 0, mevcut: 0 })
@@ -118,7 +116,7 @@ async function main() {
       const rapor = await mesajlariKuyrugaAl([
         {
           id: g.id,
-          mesajlar: gonderiler.slice(0, 25).map((p) => ({
+          mesajlar: gonderiler.slice(0, 15).map((p) => ({
             mesajId: null,
             metin: p.metin,
             gonderenUserId: null,
@@ -126,26 +124,24 @@ async function main() {
           })),
         },
       ]);
-      toplamKuyruk += rapor.kuyruga;
 
       await prisma.ilanKaynagi.update({
         where: { id: g.id },
         data: { sonTarama: new Date() },
       });
-    }
 
-    if (okunanGrup > 0) {
       let uretilenIlan = 0;
-      if (toplamKuyruk > 0) {
-        const aiRapor = await kuyrugunuCoz(15, { testModu: true }).catch(() => null);
+      if (rapor.kuyruga > 0) {
+        const aiRapor = await kuyrugunuCoz(8, { testModu: true }).catch(() => null);
         uretilenIlan = aiRapor?.yeniIlan ?? 0;
       }
+
+      const ornekMetin = gonderiler[0].metin.replace(/\s+/g, " ").slice(0, 130);
       yazdir({
         ok: true,
         mesaj:
-          `Bağlantı süper çalışıyor! (${uyeYukSayisi} üye grup eşitlendi) ` +
-          `${okunanGrup} gruptan (${okunanAdlar.slice(0, 2).join(", ")}) ${toplamGonderi} gönderi okundu, ` +
-          `${toplamKuyruk} yük adayı işlendi → ${uretilenIlan} yeni ilan Yük Bul ekranına eklendi` +
+          `Bağlantı süper çalışıyor! «${g.ad}» grubundan ${gonderiler.length} gönderi okundu, ` +
+          `${rapor.kuyruga} yük adayı işlendi → ${uretilenIlan} yeni ilan Yük Bul ekranına eklendi` +
           `${toplamWaDavet > 0 ? `, ${toplamWaDavet} yeni WhatsApp grubu sıraya alındı` : ""}. ` +
           `Örnek: "${ornekMetin}…"`,
       });
