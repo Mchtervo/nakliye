@@ -97,18 +97,28 @@ async function listeYenile(sayfa: Parameters<typeof katilinanGruplar>[0]): Promi
       },
     });
   }
-  // Yalnız daha önce üye olunan (hasatKaynak null / FB üye) ama çıkılmış grupları kapat;
-  // keşiften gelen herkese açık gruplara ve n8n kaynaklarına dokunma!
+  // Yeni bağımsız hesaba geçildiğinde veritabanındaki eski hazır 61 yük grubu linkini çöpe atma:
+  // üye olunmamış eski kayıtları "FB keşif (herkese açık)" olarak işaretle ki açıksa hemen okunsun,
+  // özel grupsa ilk okumada otomatik olarak güvenli katılım (ADAY) sırasına geçsin.
   if (gruplar.length > 0) {
     await prisma.ilanKaynagi.updateMany({
       where: {
         tur: FACEBOOK_GRUP,
         hedef: { notIn: gruplar.map((g) => g.id) },
-        OR: [{ hasatKaynak: null }, { hasatKaynak: "FB üye" }],
+        hasatKaynak: "FB üye",
       },
       data: { aktif: false, durum: "PASIF" },
     });
   }
+  await prisma.ilanKaynagi.updateMany({
+    where: {
+      tur: FACEBOOK_GRUP,
+      aktif: true,
+      durum: "AKTIF",
+      hasatKaynak: null,
+    },
+    data: { hasatKaynak: "FB keşif (herkese açık)" },
+  });
   await ayarKaydet(LISTE_ANAHTAR, String(Date.now()));
   console.log(`[facebook] üye grup listesi: ${gruplar.length} grup, yük grubu ${yuk}`);
 }

@@ -117,6 +117,24 @@ test("cookieEditoruPlaywrightaCevir: Cookie-Editor JSON dizisini Playwright otur
   assert.equal(sonuc.storageState.cookies[1].expires, 1893456000);
 
   assert.throws(() => cookieEditoruPlaywrightaCevir(JSON.stringify([{ name: "datr", value: "x", domain: ".facebook.com" }])));
+  // Ana hesap veya i_user (ek profil) kesinlikle reddedilir
+  assert.throws(() =>
+    cookieEditoruPlaywrightaCevir(
+      JSON.stringify([
+        { name: "c_user", value: "100003068602627", domain: ".facebook.com" },
+        { name: "xs", value: "abc", domain: ".facebook.com" },
+      ])
+    )
+  );
+  assert.throws(() =>
+    cookieEditoruPlaywrightaCevir(
+      JSON.stringify([
+        { name: "c_user", value: "100099887766", domain: ".facebook.com" },
+        { name: "i_user", value: "100082329135632", domain: ".facebook.com" },
+        { name: "xs", value: "abc", domain: ".facebook.com" },
+      ])
+    )
+  );
 });
 
 test("fbUyeSayisiCoz: Türkçe ve İngilizce Facebook grup üye sayılarını doğru çözümler", () => {

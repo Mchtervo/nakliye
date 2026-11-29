@@ -37,7 +37,41 @@ export type FbDurum = {
   oturumTarihi: Date | null;
 };
 
+/** Kullanıcının şahsi/reklam ana hesabı: yanlışlıkla yapıştırılsa bile sunucu ASLA kullanmaz, otomatik siler. */
+const KORUNAN_ANA_HESAP_IDLER = new Set(["100003068602627"]);
+
+/**
+ * Diskteki oturum dosyasında ana şahsi hesap veya ana hesaba bağlı "Ek Profil" (i_user)
+ * varsa dosyayı anında siler (şahsi hesap ban yemesin).
+ */
+export function korunanHesapVarsaTemizle(): boolean {
+  try {
+    if (!fs.existsSync(FB_OTURUM)) return false;
+    const icerik = fs.readFileSync(FB_OTURUM, "utf8");
+    const parsed = JSON.parse(icerik) as { cookies?: { name?: string; value?: string }[] };
+    const liste = Array.isArray(parsed?.cookies) ? parsed.cookies : [];
+    const cUser = liste.find((c) => c.name === "c_user")?.value || "";
+    const ekProfilVar = liste.some((c) => c.name === "i_user");
+    if (KORUNAN_ANA_HESAP_IDLER.has(cUser) || ekProfilVar) {
+      fs.unlinkSync(FB_OTURUM);
+      return true;
+    }
+  } catch {
+    /* bozuk dosya okunamazsa geç */
+  }
+  return false;
+}
+
+export function fbOturumSil(): void {
+  try {
+    if (fs.existsSync(FB_OTURUM)) fs.unlinkSync(FB_OTURUM);
+  } catch {
+    /* yok say */
+  }
+}
+
 export function fbDurumOku(): FbDurum {
+  korunanHesapVarsaTemizle();
   const kapali = process.env.FB_KAPALI === "1";
   const tarayiciKurulu = fs.existsSync(`${FB_DIZIN}/node_modules/playwright`);
   let oturumKayitli = false;
@@ -140,6 +174,13 @@ export function cookieEditoruPlaywrightaCevir(hamMetin: string): {
     );
   }
 
+  const iUser = cookies.find((c) => c.name === "i_user");
+  if (KORUNAN_ANA_HESAP_IDLER.has(cUser.value) || iUser) {
+    throw new Error(
+      "Güvenlik kilidi: Bu çerez senin hakiki ana hesabına (veya ana hesabının içinden açılmış Ek Profil'e) ait! Ana hesabının zarar görmemesi için kaydedilmedi. Lütfen Gizli Sekme (Ctrl+Shift+N) açıp tamamen ayrı bir e-postayla sıfırdan bağımsız bir Facebook hesabı oluşturup onun çerezini yapıştır."
+    );
+  }
+
   return {
     storageState: { cookies, origins: [] },
     cerezSayisi: cookies.length,
@@ -172,6 +213,7 @@ async function playwright(): Promise<any> {
 }
 
 export function fbHazirMi(): boolean {
+  korunanHesapVarsaTemizle();
   return process.env.FB_KAPALI !== "1" && fs.existsSync(FB_OTURUM) && fs.existsSync(`${FB_DIZIN}/node_modules/playwright`);
 }
 
@@ -197,6 +239,9 @@ export function gorulenYaz(g: Record<string, string[]>): void {
 }
 
 export async function fbOturumAc(): Promise<{ sayfa: Sayfa; kapat: () => Promise<void> }> {
+  if (korunanHesapVarsaTemizle()) {
+    throw new FbOturumHatasi("Ana şahsi hesap koruması devreye girdi — oturum silindi.");
+  }
   const { chromium } = await playwright();
   const tarayici = await chromium.launch({ headless: true, args: ["--disable-blink-features=AutomationControlled"] });
   const bag = await tarayici.newContext({

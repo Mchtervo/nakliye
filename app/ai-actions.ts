@@ -504,6 +504,17 @@ export async function fbCerezKaydet(
   }
 }
 
+/** Ayarlar: Kayıtlı Facebook oturum dosyasını sunucudan anında siler (okuyucuyu durdurur). */
+export async function fbOturumKaldir(): Promise<AiSonuc> {
+  await yoneticiIslemi();
+  const { fbOturumSil } = await import("@/lib/kaynaklar/facebook");
+  fbOturumSil();
+  revalidatePath("/ayarlar");
+  return {
+    bilgi: "Facebook oturumu sunucudan tamamen silindi. Okuyucu durduruldu.",
+  };
+}
+
 export async function kaynakDurumDegistir(id: number): Promise<void> {
   await yoneticiIslemi();
   const kaynak = await prisma.ilanKaynagi.findUnique({ where: { id } });
