@@ -161,6 +161,8 @@ async function tamKoridorTaramasiYap(): Promise<void> {
     let toplamGonderi = 0;
     let toplamKuyruk = 0;
     let toplamWaDavet = 0;
+    const baslangicHamId = (await prisma.hamMesaj.findFirst({ orderBy: { id: "desc" }, select: { id: true } }))?.id ?? 0;
+    const baslangicIlanId = (await prisma.yukIlani.findFirst({ orderBy: { id: "desc" }, select: { id: true } }))?.id ?? 0;
 
     for (const g of sirali) {
       if (okunanGrup >= hedefSayi) break;
@@ -202,8 +204,8 @@ async function tamKoridorTaramasiYap(): Promise<void> {
       }
 
       // İlk kez okunan grupta günler önceki bayat gönderileri bugünün tarihiyle kuyruğa basma;
-      // yalnız son 2 saatin taze gönderilerini (p.tazeMi) al.
-      const adayGonderiler = ilkKez ? taze.filter((p) => p.tazeMi) : taze;
+      // yalnız son 4 saatin taze gönderilerini (p.tazeMi) al; sonraki okumalarda da sabitlenmiş bayatları atla.
+      const adayGonderiler = ilkKez ? taze.filter((p) => p.tazeMi) : taze.filter((p) => !p.bayatMi);
       if (adayGonderiler.length > 0) {
         const rapor = await mesajlariKuyrugaAl([
           {
@@ -233,6 +235,8 @@ async function tamKoridorTaramasiYap(): Promise<void> {
     let dedupYenilenen = 0;
     let bolgeDisi = 0;
     let bosAracSohbet = 0;
+    let rotaEksik = 0;
+    let aracRed = 0;
     let aiHataNotu: string | null = null;
 
     if (toplamKuyruk > 0) {
@@ -244,17 +248,18 @@ async function tamKoridorTaramasiYap(): Promise<void> {
 
       const fbBekleyen = await prisma.hamMesaj.findMany({
         where: {
+          id: { gt: baslangicHamId },
           islendi: false,
           kaynak: { tur: FACEBOOK_GRUP },
         },
         orderBy: { id: "desc" },
-        take: 50,
+        take: 60,
         select: { id: true },
       });
       const fbIdler = fbBekleyen.map((m) => m.id);
 
       for (let tur = 0; tur < 2; tur++) {
-        const dilim = fbIdler.slice(tur * 25, (tur + 1) * 25);
+        const dilim = fbIdler.slice(tur * 30, (tur + 1) * 30);
         if (dilim.length === 0) break;
         try {
           const aiRapor = await kuyrugunuCoz(dilim.length, {
@@ -269,10 +274,25 @@ async function tamKoridorTaramasiYap(): Promise<void> {
           dedupYenilenen += aiRapor.dedupAtlanan ?? 0;
           bolgeDisi += aiRapor.bolgeElenen ?? 0;
           bosAracSohbet += aiRapor.funnel?.aiCevapBos ?? 0;
+          rotaEksik += aiRapor.funnel?.rotaYok ?? 0;
+          aracRed += aiRapor.funnel?.aracRed ?? 0;
         } catch (err) {
           aiHataNotu = err instanceof Error ? err.message : String(err);
           break;
         }
+      }
+
+      // Tarama sürerken arka plandaki dakikalık cron-ai-kuyruk erken grupların mesajlarını bizden önce çözmüş olabilir:
+      // bu test sırasında Facebook kaynaklarından üretilen gerçek YukIlani sayısını da kontrol et!
+      const dbYeniFbIlan = await prisma.yukIlani.count({
+        where: {
+          id: { gt: baslangicIlanId },
+          durum: { notIn: ["ARSIV", "ELENDI"] },
+          kaynak: { tur: FACEBOOK_GRUP },
+        },
+      });
+      if (dbYeniFbIlan > uretilenIlan) {
+        uretilenIlan = dbYeniFbIlan;
       }
     }
 
@@ -288,6 +308,8 @@ async function tamKoridorTaramasiYap(): Promise<void> {
     const elemeDetay = [
       bosAracSohbet > 0 ? `${bosAracSohbet} boş araç/sohbet` : null,
       bolgeDisi > 0 ? `${bolgeDisi} koridor dışı bölge` : null,
+      rotaEksik > 0 ? `${rotaEksik} eksik rota/numara` : null,
+      aracRed > 0 ? `${aracRed} farklı araç tipi` : null,
     ]
       .filter(Boolean)
       .join(", ");

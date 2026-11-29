@@ -14,20 +14,27 @@ export const WHATSAPP_GRUP = "WHATSAPP_GRUP";
 const YUK_GRUBU_KALIP =
   /\b(yuk|yukler|yukleme|nakliye|nakliyat|lojistik|tir|tirlar|kamyon|kamyoncu|tasima|tasimacilik|tasiyici|sevkiyat|ambar|koop|kooperatif|garaj|komisyon|parsiyel|frigo|dorse|tenteli|navlun|sofor|arac|araclar|kirkayak|damper|lowbed|transport|logistics)\w*/;
 
+const AGIR_VASITA_KALIP = /\b(tir|tirlar|kamyon|kamyoncu|kirkayak|dorse|tenteli|frigo|lowbed|damper)\b/;
+
 /**
- * Adı yük grubu gibi görünse de işimize yaramayanlar (25.11 kullanıcı kararı): evden eve,
- * kamyonet/panelvan, araç alım-satım/pazar, iş ilanı, tamirci, kurtarıcı. Girilmez, üyeysek çıkılır.
+ * Adı yük grubu gibi görünse de işimize yaramayanlar: evden eve, sadece kamyonet/panelvan,
+ * araç alım-satım/oto pazarı, iş ilanı, tamirci, kurtarıcı.
+ * Not: "TÜRKİYE TIR KAMYON KAMYONET YÜK GRUBU" veya "NAKLİYECİLER YÜK PAZARI" gibi karma tır grupları KORUNUR!
  */
-const ALAKASIZ_KALIP =
-  /\b(evden eve|ev tasima|kamyonet|panelvan|panel van|alim satim|alim satimi|satilik|ikinci el|2 el|pazar|pazari|sofor is|sofor araniyor|tamir|tamirci|tamircileri|kurtarici|oto kurtarma|yedek parca|sigorta|kiralik)\b/;
+const KESIN_ALAKASIZ_KALIP =
+  /\b(evden eve|ev tasima|alim satim|alim satimi|satilik|ikinci el|2 el|oto pazar|oto pazari|arac pazar|arac pazari|sofor is|sofor araniyor|tamir|tamirci|tamircileri|kurtarici|oto kurtarma|yedek parca|sigorta|kiralik)\b/;
+const HAFIF_TICARI_KALIP = /\b(kamyonet|panelvan|panel van|minivan|moto kurye)\b/;
 
 export function alakasizGrupAdiMi(ad: string): boolean {
-  return ALAKASIZ_KALIP.test(sadelestir(ad));
+  const sade = sadelestir(ad);
+  if (KESIN_ALAKASIZ_KALIP.test(sade)) return true;
+  if (HAFIF_TICARI_KALIP.test(sade) && !AGIR_VASITA_KALIP.test(sade)) return true;
+  return false;
 }
 
 export function yukGrubuAdiMi(ad: string): boolean {
   const sade = sadelestir(ad);
-  return YUK_GRUBU_KALIP.test(sade) && !ALAKASIZ_KALIP.test(sade);
+  return YUK_GRUBU_KALIP.test(sade) && !alakasizGrupAdiMi(ad);
 }
 
 export type WhatsappGrubu = { jid: string; ad: string; uyeSayisi: number | null };
@@ -440,19 +447,29 @@ export async function whatsappTaramaIsaretle(ids: number[]): Promise<void> {
   });
 }
 
+type ContextBilgi = {
+  quotedMessage?: MesajIcerik | null;
+};
+
 type MesajIcerik = {
   conversation?: string | null;
-  extendedTextMessage?: { text?: string | null } | null;
-  imageMessage?: { caption?: string | null } | null;
-  videoMessage?: { caption?: string | null } | null;
-  documentMessage?: { caption?: string | null } | null;
+  extendedTextMessage?: { text?: string | null; contextInfo?: ContextBilgi | null } | null;
+  imageMessage?: { caption?: string | null; contextInfo?: ContextBilgi | null } | null;
+  videoMessage?: { caption?: string | null; contextInfo?: ContextBilgi | null } | null;
+  documentMessage?: { caption?: string | null; contextInfo?: ContextBilgi | null } | null;
   buttonsMessage?: { contentText?: string | null } | null;
+  contactMessage?: { displayName?: string | null; vcard?: string | null } | null;
+  contactsArrayMessage?: { contacts?: { displayName?: string | null; vcard?: string | null }[] | null } | null;
+  locationMessage?: { name?: string | null; address?: string | null; comment?: string | null } | null;
+  liveLocationMessage?: { caption?: string | null } | null;
   documentWithCaptionMessage?: { message?: MesajIcerik | null } | null;
   ephemeralMessage?: { message?: MesajIcerik | null } | null;
   viewOnceMessage?: { message?: MesajIcerik | null } | null;
   viewOnceMessageV2?: { message?: MesajIcerik | null } | null;
   viewOnceMessageV2Extension?: { message?: MesajIcerik | null } | null;
   editedMessage?: { message?: MesajIcerik | null } | null;
+  associatedChildMessage?: { message?: MesajIcerik | null } | null;
+  groupStatusMessageV2?: { message?: MesajIcerik | null } | null;
   templateMessage?: {
     hydratedTemplate?: { hydratedContentText?: string | null } | null;
     hydratedFourRowTemplate?: { hydratedContentText?: string | null } | null;
@@ -467,8 +484,16 @@ type MesajIcerik = {
   listMessage?: { description?: string | null; title?: string | null } | null;
 };
 
-/** Metin, uzun metin, kanal paylaşımı veya fotoğraf/video/belge açıklaması. */
-export function whatsappMetni(m: MesajIcerik | null | undefined): string | null {
+function vcardTelefonCikar(vcard?: string | null, ad?: string | null): string | null {
+  if (!vcard) return null;
+  const es = vcard.match(/(?:waid=|\+?90|0)\s*5\d{2}[\s.\-()]*\d{3}[\s.\-]*\d{2}[\s.\-]*\d{2}|\b5\d{9}\b/i);
+  if (!es) return null;
+  const numara = es[0].replace(/^waid=/i, "").trim();
+  return ad ? `${ad} İrtibat: ${numara}` : `İrtibat: ${numara}`;
+}
+
+/** Metin, uzun metin, alıntı yanıtı, vCard kartvizit veya fotoğraf/video/belge açıklaması. */
+export function whatsappMetni(m: MesajIcerik | null | undefined, alintiDerinlik = 0): string | null {
   if (!m) return null;
   const ic =
     m.ephemeralMessage?.message ||
@@ -476,14 +501,32 @@ export function whatsappMetni(m: MesajIcerik | null | undefined): string | null 
     m.viewOnceMessageV2?.message ||
     m.viewOnceMessageV2Extension?.message ||
     m.editedMessage?.message ||
-    m.documentWithCaptionMessage?.message;
-  if (ic) return whatsappMetni(ic);
+    m.documentWithCaptionMessage?.message ||
+    m.associatedChildMessage?.message ||
+    m.groupStatusMessageV2?.message;
+  if (ic) return whatsappMetni(ic, alintiDerinlik);
+
+  let kartMetin: string | null = null;
+  if (m.contactMessage) {
+    kartMetin = vcardTelefonCikar(m.contactMessage.vcard, m.contactMessage.displayName);
+  } else if (m.contactsArrayMessage?.contacts?.length) {
+    kartMetin = m.contactsArrayMessage.contacts
+      .map((c) => vcardTelefonCikar(c.vcard, c.displayName))
+      .filter(Boolean)
+      .join("\n") || null;
+  } else if (m.locationMessage) {
+    kartMetin = [m.locationMessage.name, m.locationMessage.address, m.locationMessage.comment]
+      .filter(Boolean)
+      .join(" ") || null;
+  }
+
   const metin =
     m.conversation ||
     m.extendedTextMessage?.text ||
     m.imageMessage?.caption ||
     m.videoMessage?.caption ||
     m.documentMessage?.caption ||
+    m.liveLocationMessage?.caption ||
     m.buttonsMessage?.contentText ||
     m.templateMessage?.hydratedTemplate?.hydratedContentText ||
     m.templateMessage?.hydratedFourRowTemplate?.hydratedContentText ||
@@ -491,8 +534,24 @@ export function whatsappMetni(m: MesajIcerik | null | undefined): string | null 
     m.interactiveMessage?.body?.text ||
     m.interactiveMessage?.header?.title ||
     m.listMessage?.description ||
-    m.listMessage?.title;
-  return metin?.trim() || null;
+    m.listMessage?.title ||
+    kartMetin;
+
+  const anaMetin = metin?.trim() || null;
+  if (alintiDerinlik === 0) {
+    const alinti =
+      m.extendedTextMessage?.contextInfo?.quotedMessage ||
+      m.imageMessage?.contextInfo?.quotedMessage ||
+      m.documentMessage?.contextInfo?.quotedMessage;
+    if (alinti) {
+      const alintiMetin = whatsappMetni(alinti, 1);
+      // Komisyoncu eski ilana "günceldir / 0532..." diye yanıt verdiyse alıntıdaki rotayla birleştir
+      if (alintiMetin && (!anaMetin || anaMetin.length < 120)) {
+        return anaMetin ? `${alintiMetin}\n${anaMetin}` : alintiMetin;
+      }
+    }
+  }
+  return anaMetin;
 }
 
 /**
@@ -514,22 +573,21 @@ export function gonderenTelefonu(key: {
 // --- Yurt dışı / kamyonet ağırlıklı gruplardan çıkış ---
 
 const YURT_DISI_KALIP =
-  /\b(romanya|gurcistan|bulgaristan|azerbaycan|baku|tiflis|poti|batum|rusya|moskova|iran|irak|erbil|suriye|yunanistan|almanya|avrupa|ukrayna|kazakistan|ozbekistan|turkmenistan|kirgizistan|tacikistan|afganistan|ihracat|ithalat|transit|gumruk|yurt ?disi|uluslararasi)\b/;
+  /\b(romanya|gurcistan|bulgaristan|azerbaycan|baku|tiflis|poti|batum|rusya|moskova|iran|irak|erbil|suriye|yunanistan|almanya|ukrayna|kazakistan|ozbekistan|turkmenistan|kirgizistan|tacikistan|afganistan|yurt ?disi|uluslararasi)\b/;
 const KAMYONET_KALIP =
   /\b(kamyonet|panelvan|panel van|doblo|minivan|pikap|pickup|hafif ticari|kangoo|caddy|fiorino)\b/;
 const CIKIS_GUN = 3;
 const CIKIS_MIN_MESAJ = 15;
 const CIKIS_ORAN = 0.6;
-/** Bu kadardan fazla mesajı AI'den sorunsuz geçtiyse grup işe yarıyor: kalır. */
+/** Bu kadardan fazla mesajı işe yaradıysa (yeni ilan, dedup veya aday) grup kalır. */
 const CIKIS_MAX_YARAR = 2;
 const CIKIS_GUNLUK = 8;
 /**
- * Adı açıkça yurt dışı olan grup/kanal (İran, Irak, Rusya, Azerbaycan, Özbekistan, ihracat…):
- * mesaj oranına bakılmadan çıkılır. Oran kuralı bunları yakalamıyordu (Farsça/Arapça mesajlar
- * Türkçe anahtar kelimeye uymuyor; 24.11 denetimi: 16 yabancı grup hâlâ üyeydi).
+ * Adı açıkça yurt dışı olan grup/kanal (İran, Irak, Rusya, Azerbaycan, Özbekistan…):
+ * Not: "avrupa" ve "gumruk" yurt içi ("İstanbul Avrupa", "Mersin Gümrük") gruplarda da geçtiği için listede tutulmaz!
  */
 const AD_YABANCI =
-  /\b(iran|irak|suriye|surye|rusya|ukrayna|moskova|azer|azerbaycan|uzbekiston|ozbekistan|kazakistan|gurcistan|turkmenistan|avrupa|orta dogu|uluslararasi|yurt ?disi|yurtdisi|international|export|import|ihracat|ihracati|bazargan)\b/;
+  /\b(iran|irak|suriye|surye|rusya|ukrayna|moskova|azer|azerbaycan|uzbekiston|ozbekistan|kazakistan|gurcistan|turkmenistan|orta dogu|uluslararasi|yurt ?disi|yurtdisi|international|export|import|bazargan)\b/;
 const ARAP_HARF = /[؀-ۿ]/;
 /** Adı yabancı olsa da son 3 günde bu kadar ilan çıkardıysa kalır. */
 const AD_YABANCI_MAX_YARAR = 5;
@@ -539,6 +597,16 @@ export type WaCikisAdayi = { id: number; hedef: string; ad: string; oran: number
 
 function yabanciBayrakVar(metin: string): boolean {
   return (metin.match(/[\u{1F1E6}-\u{1F1FF}]{2}/gu) ?? []).some((b) => b !== "🇹🇷");
+}
+
+function yararliHamMesajMi(m: { islendi: boolean; hata: string | null }): boolean {
+  if (!m.islendi) return false;
+  if (m.hata === null) return true;
+  return (
+    m.hata.startsWith("Kayıt adayıydı") ||
+    m.hata.startsWith("ROTA_DEDUP") ||
+    m.hata.includes("ELENDI kaydı")
+  );
 }
 
 /**
@@ -563,7 +631,7 @@ export async function waCikisAdaylari(): Promise<WaCikisAdayi[]> {
       select: { metin: true, hata: true, islendi: true },
     });
     if (adYabanci) {
-      const yararAd = ms.filter((m) => m.islendi && m.hata === null).length;
+      const yararAd = ms.filter(yararliHamMesajMi).length;
       if (yararAd <= AD_YABANCI_MAX_YARAR) {
         adaylar.push({ id: k.id, hedef: k.hedef, ad: k.ad, oran: 1, mesaj: ms.length, yarar: yararAd });
       }
@@ -572,9 +640,10 @@ export async function waCikisAdaylari(): Promise<WaCikisAdayi[]> {
     if (ms.length < (adYurtDisi ? 5 : CIKIS_MIN_MESAJ)) continue;
     const kotu = ms.filter((m) => {
       const s = sadelestir(m.metin);
-      return YURT_DISI_KALIP.test(s) || yabanciBayrakVar(m.metin) || KAMYONET_KALIP.test(s);
+      const sadeceKamyonet = KAMYONET_KALIP.test(s) && !AGIR_VASITA_KALIP.test(s);
+      return YURT_DISI_KALIP.test(s) || yabanciBayrakVar(m.metin) || sadeceKamyonet;
     }).length;
-    const yarar = ms.filter((m) => m.islendi && m.hata === null).length;
+    const yarar = ms.filter(yararliHamMesajMi).length;
     const oran = kotu / ms.length;
     if (oran >= CIKIS_ORAN && yarar <= CIKIS_MAX_YARAR) {
       adaylar.push({ id: k.id, hedef: k.hedef, ad: k.ad, oran, mesaj: ms.length, yarar });

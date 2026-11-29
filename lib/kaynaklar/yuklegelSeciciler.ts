@@ -49,11 +49,11 @@ export const YUKLEGEL_SECICILER = {
     /(?:\+90|0)?\s*5\d{2}[\s.\-]*\d{3}[\s.\-]*\d{2}[\s.\-]*\d{2}/g,
 
   /** Tek tur limitleri */
-  maxSayfa: 20,
-  istekArasiMs: 3000,
+  maxSayfa: 4,
+  istekArasiMs: 2000,
 
-  /** Kayıt: düşük öncelik / skor (firma havuzu amaçlı) */
-  guvenSkoru: 42,
+  /** Kayıt: doğrulanmış tır ilanı güven skoru */
+  guvenSkoru: 55,
 } as const;
 
 export type YuklegelHamKart = {

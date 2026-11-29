@@ -10,10 +10,28 @@ export const SOLUK_DK = 30;
 export const ARSIV_DK = 6 * 60;
 export const PANEL_TAZELIK_MS = ARSIV_DK * 60 * 1000;
 /**
- * "Yeni" ilan sayılma sınırı: 2 saatten eski paylaşımın işi çoğu zaman
- * verilmiş oluyor (arayınca "iş verildi"). Kuyruk, Yeni sekmesi ve bildirim.
+ * "Yeni" ilan sayılma sınırı: 4 saat (WhatsApp kanalları ve sabah yoğunluğunda
+ * 2-4 saatlik aktif yüklerin işlenmeden veya ekrana çıkmadan silinmemesi için).
  */
-export const YENI_ILAN_MS = 2 * 60 * 60 * 1000;
+export const YENI_ILAN_MS = 4 * 60 * 60 * 1000;
+
+/**
+ * Gece (23:00–07:00 TR) paylaşılan ilanlar sabah şoförler uyanmadan 05:00–06:00'da
+ * silinmesin veya panelden/sabah özetinden düşmesin: saat 10:00 TR'ye kadar dün 23:00 TR korunur.
+ */
+function geceKorumaliSinir(normalSinir: Date, simdi = new Date()): Date {
+  const trMs = simdi.getTime() + 3 * 60 * 60 * 1000;
+  const tr = new Date(trMs);
+  const trSaat = tr.getUTCHours();
+  if (trSaat >= 0 && trSaat < 10) {
+    const bugun00UtcMs = Date.UTC(tr.getUTCFullYear(), tr.getUTCMonth(), tr.getUTCDate()) - 3 * 60 * 60 * 1000;
+    const dun23TrMs = bugun00UtcMs - 60 * 60 * 1000;
+    if (dun23TrMs < normalSinir.getTime()) {
+      return new Date(dun23TrMs);
+    }
+  }
+  return normalSinir;
+}
 
 export function beklemeDakika(tarih: Date | string): number {
   const t = typeof tarih === "string" ? new Date(tarih) : tarih;
@@ -42,13 +60,13 @@ export function arsivlikMi(tarih: Date | string): boolean {
   return beklemeDakika(tarih) >= ARSIV_DK;
 }
 
-/** "Yeni" sayılan en eski paylaşım anı (şimdi − 2 saat). */
+/** "Yeni" sayılan en eski paylaşım anı (şimdi − 4 saat; sabah 10:00 TR'ye kadar gece ilanlarını da korur). */
 export function yeniIlanSinir(tarih = new Date()): Date {
-  return new Date(tarih.getTime() - YENI_ILAN_MS);
+  return geceKorumaliSinir(new Date(tarih.getTime() - YENI_ILAN_MS), tarih);
 }
 
 export function panelTazeSinir(tarih = new Date()): Date {
-  return new Date(tarih.getTime() - PANEL_TAZELIK_MS);
+  return geceKorumaliSinir(new Date(tarih.getTime() - PANEL_TAZELIK_MS), tarih);
 }
 
 /**
@@ -68,12 +86,13 @@ export function panelTazeKosulu() {
 }
 
 /**
- * 6 saattir görülmeyen ilanları siler.
+ * 6 saattir görülmeyen ilanları siler (gece 23:00 sonrası ilanları sabah 10:00 TR'ye kadar korur).
  * Eşik sonGorulme: aynı yük tekrar düşerse süre yenilenir.
  * Yüke dönmüş ve alınmış kayıtlar kalır.
  */
 export async function eskiIlanlariArsivle(): Promise<number> {
-  const sinir = new Date(Date.now() - ARSIV_DK * 60 * 1000);
+  const simdi = new Date();
+  const sinir = geceKorumaliSinir(new Date(simdi.getTime() - ARSIV_DK * 60 * 1000), simdi);
   const r = await prisma.yukIlani.deleteMany({
     where: {
       durum: { notIn: ["YUKE_DONDU", "ALINDI"] },

@@ -6,7 +6,10 @@ import { prisma } from "@/lib/prisma";
 import { aiKullanilabilir } from "@/lib/ai/istemci";
 import { butceMusaitMi } from "@/lib/ai/butce";
 import { ilanlariCozumle, type CozulmusIlan } from "@/lib/ai/ilanCozumle";
+import { aracKoduBul, tirUzunlukMetre } from "@/lib/arac";
 import { illeriBul } from "@/lib/iller";
+import { cepTelefonlariCikar } from "@/lib/kaynaklar/onFiltre";
+import { satirYonuSec } from "@/lib/kaynaklar/onDedup";
 import { htmlMetneCevir } from "@/lib/kaynaklar/web";
 import { ilanlariKaydet } from "@/lib/kaynaklar/kaydet";
 import { telefonNormalize } from "@/lib/musteriHavuz";
@@ -214,19 +217,14 @@ function htmlSayfaLinkleri(html: string, markdown: string): string[] {
 }
 
 function karttanIlan(k: YuklegelHamKart): CozulmusIlan | null {
-  if (!k.telefon) return null;
-  const iller = illeriBul(k.metin);
-  const cikisIl = iller[0] || null;
-  const varisIl = iller[1] || iller[0] || null;
-  // En az telefon şart; rota yoksa yine kaydet (havuz için) — sahte rota verme
-  if (!cikisIl || !varisIl || cikisIl === varisIl) {
-    // Rota belirsiz: kayıt için aynı il kabul etmeyiz → atla
-    // Yine de firma sinyali için cikis/varis farklı zorunlu; ikinci il yoksa atla
-    if (iller.length < 2) return null;
-  }
-  const a = iller[0]!;
-  const b = iller[1] || iller[0]!;
-  if (a === b) return null;
+  const telefon = k.telefon || cepTelefonlariCikar(k.metin)[0] || null;
+  if (!telefon) return null;
+  const iller = [...new Set(illeriBul(k.metin))];
+  if (iller.length < 2) return null;
+  const yon = satirYonuSec(k.metin, iller[0]!, iller[1]!);
+  const a = yon.cikisIl;
+  const b = yon.varisIl;
+  if (!a || !b || a === b) return null;
 
   // Firma adı: ilk satır veya "X LOJİSTİK" benzeri
   const satir = k.metin.split(/\n/).map((s) => s.trim()).filter(Boolean)[0] || null;
@@ -235,10 +233,13 @@ function karttanIlan(k: YuklegelHamKart): CozulmusIlan | null {
       ? satir.slice(0, 80)
       : null;
 
+  const uzunluk = tirUzunlukMetre(k.metin);
+  const kod = aracKoduBul(k.metin) || (uzunluk != null ? "TENTELI" : null);
+
   return {
     firmaAdi: firma,
     ilgiliKisi: null,
-    telefon: k.telefon,
+    telefon,
     nereden: a,
     nereye: b,
     cikisIl: a,
@@ -248,9 +249,9 @@ function karttanIlan(k: YuklegelHamKart): CozulmusIlan | null {
     fiyatTon: null,
     fiyatBelirsiz: true,
     tonaj: null,
-    aracTipi: null,
-    aracTipiKod: null,
-    aracUzunluk: null,
+    aracTipi: uzunluk != null ? `tenteli ${uzunluk}m` : kod,
+    aracTipiKod: kod,
+    aracUzunluk: uzunluk,
     koridorTipi: null,
     yukTipi: null,
     guvenSkoru: YUKLEGEL_SECICILER.guvenSkoru,

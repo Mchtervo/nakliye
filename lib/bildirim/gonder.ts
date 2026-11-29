@@ -14,7 +14,7 @@ import { tlYaz } from "@/lib/para";
 import { donusBasligi, donusEslesmeleriniTara } from "@/lib/donus";
 import { aracKonumu, aracYonleri, konumKosulu } from "@/lib/konum";
 import { whatsappMesajUrl } from "@/lib/whatsapp";
-import { YENI_ILAN_MS } from "@/lib/ilanTazelik";
+import { YENI_ILAN_MS, yeniIlanSinir } from "@/lib/ilanTazelik";
 
 export type BildirimSonucu = {
   telegram: number;
@@ -121,6 +121,7 @@ export function kaydaDon(
     gonderenUserId?: string | null;
     kaynakMesajId?: number | null;
     hamMesajId?: number | null;
+    koridorTipi?: string | null;
     kaynak?: { ad: string | null } | null;
   }
 ): KaydedilenIlan {
@@ -138,6 +139,7 @@ export function kaydaDon(
     tonaj: i.tonaj,
     aracTipi: i.aracTipi,
     aracTipiKod: i.aracTipiKod,
+    koridorTipi: i.koridorTipi ?? null,
     guvenSkoru: i.guvenSkoru,
     hamMetin: i.hamMetin,
     donusTalebiId: i.donusTalebiId,
@@ -220,8 +222,8 @@ export async function bekleyenBildirimleriIsle(
   // Araç konumu: yalnız bulunduğu il + 60 km çevresinden çıkan yükler
   const konum = await aracKonumu();
   const yonler = await aracYonleri();
-  // 2 saatten eski paylaşım bildirilmez (iş verilmiş oluyor)
-  const sinir = new Date(Date.now() - YENI_ILAN_MS);
+  // 4 saatten eski paylaşım bildirilmez (gece 23:00 sonrası ilanları sabah 10:00 TR'ye kadar korur)
+  const sinir = yeniIlanSinir();
   const adayLimit = Math.max(1, Math.min(limit, 20)) * 4;
 
   const ham = await prisma.yukIlani.findMany({
@@ -428,7 +430,7 @@ export async function sabahOzetBildir(): Promise<{
     return { adet: 0, gonderildi: false };
   }
 
-  const sinir = new Date(Date.now() - YENI_ILAN_MS);
+  const sinir = yeniIlanSinir();
   const bekleyen = await prisma.yukIlani.findMany({
     where: {
       bildirildi: false,

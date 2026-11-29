@@ -10,7 +10,7 @@ import { aiKapaliMi, aiKullanilabilir } from "@/lib/ai/istemci";
 import { aracTipiAdi } from "@/lib/arac";
 import { ilBul, sadelestir, sehirHavzasi } from "@/lib/iller";
 import { yemIlanMi } from "@/lib/kaynaklar/onFiltre";
-import { ARAC_ELENDI_ONEK, SUPHE_SINIRI, aracKosulu, araciUyuyorMu, gorunurDurumKosulu, tercihKosulu, webKaynakHaricKosulu } from "@/lib/kaynaklar/filtre";
+import { ARAC_ELENDI_ONEK, LISTE_GUVEN, SUPHE_SINIRI, aracKosulu, araciUyuyorMu, gorunurDurumKosulu, tercihKosulu, webKaynakHaricKosulu } from "@/lib/kaynaklar/filtre";
 import YukBulGorunum from "@/components/yuk/YukBulGorunum";
 import type { RotaCip } from "@/components/yuk/AramaTepsisi";
 import { fiyatAkliDisiMi } from "@/lib/ai/ilanCozumle";
@@ -31,7 +31,7 @@ import { yakinCevredeMi, yakinlikYazisi, yuklemeYakinligi } from "@/lib/yakinlik
 
 /** Yakın çevre için aday çıkış illeri (il merkezi km); asıl süzme ilçe mesafesiyle */
 const ADAY_IL_KM = 110;
-import { aktifYolculuklar, yakinIller } from "@/lib/donus";
+import { aktifYolculukVarMi, aktifYolculuklar, yakinIller } from "@/lib/donus";
 
 export const dynamic = "force-dynamic";
 
@@ -180,12 +180,12 @@ export default async function AiYuklerSayfasi({
         }
       : sekme === "HEPSI"
         ? {
-            guvenSkoru: { gte: SUPHE_SINIRI },
+            guvenSkoru: { gte: LISTE_GUVEN },
             durum: { notIn: ["ARSIV", "ELENDI"] },
           }
         : sekme === "DONUS"
           ? {
-              guvenSkoru: { gte: SUPHE_SINIRI },
+              guvenSkoru: { gte: LISTE_GUVEN },
               OR: [
                 { koridorTipi: "VARIS" },
                 { donusTalebiId: { not: null } },
@@ -204,9 +204,8 @@ export default async function AiYuklerSayfasi({
                       "ALINDI",
                     ],
                   },
-                  guvenSkoru: { gte: SUPHE_SINIRI },
                 }
-              : { durum: sekme, guvenSkoru: { gte: SUPHE_SINIRI } };
+              : { durum: sekme, guvenSkoru: { gte: LISTE_GUVEN } };
 
   if (rotaFiltresiVar && (sekme === "YENI" || sekme === "ILGILENIYOR")) {
     // Elle şehir/rota aranınca web sitesi (yuklegel) ilanları da sonuca girer
@@ -222,7 +221,12 @@ export default async function AiYuklerSayfasi({
       sekme === "ILGILENIYOR"
         ? { id: { in: uyeTakipIdleri } }
         : sekme === "HEPSI"
-          ? { guvenSkoru: { gte: SUPHE_SINIRI }, id: { notIn: uyeGizliIdler }, ...aracKosulu(tercih) }
+          ? {
+              guvenSkoru: { gte: LISTE_GUVEN },
+              id: { notIn: uyeGizliIdler },
+              OR: [{ koridorTipi: null }, { koridorTipi: { not: "VARIS" } }],
+              ...aracKosulu(tercih),
+            }
           : {
               // Yöneticinin Yeni sekmesiyle aynı kural (güven eşiği yok)
               ...tercihKosulu(tercih, { webDahil: true }),
@@ -252,10 +256,10 @@ export default async function AiYuklerSayfasi({
     rotaKosul = { varisIl };
   }
 
-  // Yeni sekmesi: son 2 saatte paylaşılan (eskisi "iş verildi" çıkıyor).
+  // Yeni sekmesi: son 4 saatte paylaşılan (elle rota araması yapıldıysa 6 saat).
   // Takipteki işler (İlgileniyor vb.) 6 saat kalır.
   const tazeSinir =
-    sekme === "YENI" && !arsivGoster ? yeniIlanSinir() : panelTazeSinir();
+    sekme === "YENI" && !arsivGoster && !rotaFiltresiVar ? yeniIlanSinir() : panelTazeSinir();
   const tazelikKosul: Prisma.YukIlaniWhereInput = arsivGoster
     ? {
         // Arşiv filtresi açık: ARSIV dahil, 60 güne kadar (havuz gibi)
@@ -298,9 +302,9 @@ export default async function AiYuklerSayfasi({
   // 23.11: varsayılan çevre süzgeciyken 99 uygun ilanın yalnız 3'ü görünüyordu ("panelde yük yok").
   const [konum, yonler] = await Promise.all([aracKonumu(), aracYonleri()]);
   const yonCevreleri = Object.fromEntries(yonler.map((il) => [il, yakinIller(il).slice(1)]));
-  // Yolculuk açıkken (boşaltma yeri yazılmış) liste kendiliğinden boşaltma çevresine süzülür;
-  // evdeyken (yolculuk yok) tüm bölge görünür. Üstteki bağlantı ikisinin arasında geçirir.
-  const yolculukAcik = (await prisma.donusTalebi.count({ where: { aktif: true } }).catch(() => 0)) > 0;
+  // Yolculuk açıkken (son 36 saatte boşaltma yeri yazılmış) liste kendiliğinden boşaltma çevresine süzülür;
+  // evdeyken veya 36 saati aşmış unutulan yolculukta tüm bölge görünür.
+  const yolculukAcik = await aktifYolculukVarMi().catch(() => false);
   const konumFiltresi = Boolean(
     (konum || yonler.length > 0) &&
       sekme === "YENI" &&
@@ -335,7 +339,7 @@ export default async function AiYuklerSayfasi({
     await Promise.all([
       ilanDb.yukIlani.findMany({
         where: filtre,
-        orderBy: [{ createdAt: "desc" }],
+        orderBy: [{ sonGorulme: "desc" }, { createdAt: "desc" }],
         take: 300,
         include: { kaynak: { select: { ad: true, tur: true } } },
       }),

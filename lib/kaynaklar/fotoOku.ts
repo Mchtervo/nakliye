@@ -19,7 +19,8 @@ function bugun(): string {
 
 /** Fotoğraf okuma açık ve bugünkü tavan dolmadı mı? */
 export function fotoOkunabilir(): boolean {
-  if (process.env.FOTO_OKU === "0" || !process.env.EVREN_API_KEY) return false;
+  if (process.env.FOTO_OKU === "0") return false;
+  if (!process.env.EVREN_API_KEY && !process.env.NVIDIA_API_KEY) return false;
   if (Date.now() < duraklatBitis) return false;
   if (gun !== bugun()) {
     gun = bugun();
@@ -50,6 +51,12 @@ export async function fotoMetni(foto: Buffer, mime = "image/jpeg"): Promise<stri
   adet += 1;
   const url = `data:${mime};base64,${foto.toString("base64")}`;
   let metin: string | null = null;
+  if (!process.env.EVREN_API_KEY) {
+    const { nvidiaGorselMetni } = await import("@/lib/ai/nvidia");
+    metin = await nvidiaGorselMetni(url).catch(() => null);
+    const temiz = (metin ?? "").replace(/\n{2,}/g, "\n").trim();
+    return temiz.length >= 10 ? temiz : null;
+  }
   try {
     const j = (await evren("ocr", { model: "dots-ocr", image: url })) as { text?: string };
     metin = j.text ?? null;
@@ -57,7 +64,7 @@ export async function fotoMetni(foto: Buffer, mime = "image/jpeg"): Promise<stri
     try {
       const j = (await evren("chat/completions", {
         model: "qwen3-vl-30b",
-        max_tokens: 800,
+        max_tokens: 2500,
         messages: [
           {
             role: "user",

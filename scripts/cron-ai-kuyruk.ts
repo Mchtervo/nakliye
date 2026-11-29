@@ -66,8 +66,8 @@ async function main() {
 
   let rapor: Awaited<ReturnType<typeof kuyrugunuCoz>>;
   try {
-    // Tur başına mesaj: canlı akış geri gelince 22 yetmedi (151 mesaj birikti, ilan 30+ dk gecikti)
-    rapor = await kuyrugunuCoz(Number(process.env.AI_KUYRUK_TUR || 45));
+    // Tur başına mesaj: dakikada 1 çalışan LIFO kuyrukta yoğun saatlerde birikme olmasın
+    rapor = await kuyrugunuCoz(Number(process.env.AI_KUYRUK_TUR || 60));
   } catch (e) {
     if (e instanceof AiHatasi && e.kod === "KREDI_BITTI") {
       await krediBittiIsaretle();

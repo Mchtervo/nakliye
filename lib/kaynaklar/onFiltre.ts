@@ -6,45 +6,118 @@ import { illeriBul, sadelestir } from "@/lib/iller";
  * Asıl maliyet tasarrufu burada: elenen mesaj hiç token harcamaz.
  */
 
-/** Yük ilanı olmayan ama şehir adı geçen / çöp mesajlar — her zaman elenir. */
+/** Yük ilanı olmayan ama şehir adı geçen / çöp mesajlar — kelime sınırıyla ve olumsuzlama yoksa elenir. */
 const SPAM_KALIPLARI = [
-  "evden eve", "ev tasima", "parca esya", "asansorlu", "ceyiz",
+  "evden eve", "ev tasima", "parca esya", "asansorlu tasima", "ceyiz tasima",
   "ogrenci tasima", "personel servis", "oto kurtarma", "cekici hizmet",
-  "kurye", "moto kurye",
+  "moto kurye",
   "surucu araniyor", "sofor araniyor", "eleman araniyor", "is ilani",
   "ensest", "ifsa", "sanal yok", "escort", "gizli numara", "sohbet hatti",
   "kripto", "bitcoin", "forex", "bahis", "iddaa", "casino",
-  "vip bayan", "masoz", "otel oda", "resepsiyon",
-  "724 evden", "asansorlu tasima",
+  "vip bayan", "masoz",
+  "724 evden",
 ];
 
 /**
- * Gerçek yük listelerinde de geçen kelimeler (23.11 ölçümü: "7/24 yükleme", "7/24 sarım",
- * altta "kanalımıza katılın / reklam", "acil araç aranıyor"): yalnız mesajda güçlü yük
- * işareti YOKSA elenir. Eskiden bunlar yüzünden günde yüzlerce gerçek ilan çöpe gidiyordu.
+ * Gerçek yük listelerinde de geçen kelimeler: yalnız mesajda güçlü yük işareti YOKSA elenir.
+ * Not: "arac araniyor" gerçek yükçülerin en sık kullandığı ifadedir ("yükümüz var araç aranıyor");
+ * "7/24" ise sadelestir("7/24")="7 24" olup "0544 127 24 35" gibi telefonları vurduğu için burada TUTULMAZ!
  */
 const YUMUSAK_SPAM = [
-  "arac araniyor", "araclar araniyor", "kanalimiza katil", "gruba davet", "reklam", "sponsor",
-  "saatlik", "gecelik", "saatlik yada", "gecelik yada",
-  "musaitiz", "müsaitiz", "arkadasiz", "arkadaşız", "elden odeme", "elden ödeme", "yazz", "yazın abiler",
-  "7/24",
+  "kanalimiza katil", "gruba davet", "sponsor",
+  "saatlik yada", "gecelik yada",
+  "musaitiz", "arkadasiz", "yazz", "yazin abiler",
 ];
 
-/** En az iki il + tır/ton/dorse/yükleme gibi bir yük kelimesi: bu mesaj büyük ihtimalle yük. */
-const YUK_KELIMESI = /(^|\s)(tir|tira|tirlar|dorse|13 ?60|1360|ton|tonaj|yukler|yukleme|yuklemeli|bosaltir|bosaltma|tente|tenteli|damper|palet|navlun|sevkiyat)(\s|$)/;
+const SPAM_OLUMSUZLAMA = /^\s*(degil|yok|yasak|olmaz|haric|alinmaz|yazmasin|atmayin)/;
+
+function spamKalipVarMi(sade: string, kalip: string): boolean {
+  const s = sadelestir(kalip);
+  if (!s) return false;
+  const re = new RegExp(`(?:^|\\s)(${s})(?=\\s|$)`, "g");
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(sade)) !== null) {
+    const sonrasi = sade.slice(m.index + m[0].length, m.index + m[0].length + 24);
+    if (!SPAM_OLUMSUZLAMA.test(sonrasi)) return true;
+  }
+  return false;
+}
+
+/** En az iki il (veya açık yükleme başlığı) + yük/araç kelimesi: bu mesaj büyük ihtimalle gerçek yüktür. */
+const YUK_KELIMESI =
+  /(^|\s)(tir|tira|tirlar|dorse|13 ?60|1360|14 ?60|1460|ton|tonluk|tonaj|yuk|yuku|yukumuz|yukler|yukleme|yuklemeli|yuklenecek|bosaltir|bosaltma|iner|indirme|teslim|tente|tenteli|kapali|acik|kasa|frigo|frigolu|damper|damperli|lowbed|sal|kirkayak|kamyon|komple|palet|paletli|bigbag|dokme|rulo|sac|demir|cimento|navlun|sevkiyat)(\s|$)/;
 export function gucluYukMu(sade: string): boolean {
-  return YUK_KELIMESI.test(sade) && new Set(illeriBul(sade)).size >= 2;
+  if (!YUK_KELIMESI.test(sade)) return false;
+  const ilSayisi = new Set(illeriBul(sade)).size;
+  return ilSayisi >= 2 || (ilSayisi >= 1 && /\b(yukleme|yuklemeli|cikisli)\b/.test(sade));
+}
+
+/**
+ * Şoförün kendi boş aracına yük aradığı ilanlar ("Ankara'da boş tırım var İzmir'e yük arıyorum").
+ * Komisyoncu listelerinin altındaki "boş araçlarınız için arayın" imzasını vurmamak için >=3 rotalı listelerde çalışmaz.
+ */
+const BOS_ARAC_SOFOR_KALIP =
+  /\b(yuk ariyorum|yuk araniyor|yuk bakiyorum|yuk aramaktayim|bos aracim|bos tirim|bos kamyonum|aracim bos|tirim bos|kamyonum bos|bosum yuk|bos arac var|bos tir var|yuk degerlendirilir)\b/;
+
+export function bosAracYukAriyorMu(metin: string): boolean {
+  const sade = sadelestir(metin);
+  if (!BOS_ARAC_SOFOR_KALIP.test(sade)) return false;
+  if (/\b(yukumuz var|yukleme yapilacak|arac araniyor|tir araniyor|kamyon araniyor|arac lazim|tir lazim)\b/.test(sade)) {
+    return false;
+  }
+  return rotaSatirSayisi(metin) < 3;
+}
+
+/**
+ * Türkiye GSM cep telefonu kalıbı (501/505/506/507, 510/516, 53x, 54x, 551-559, 561).
+ * - Başında +90, 0090, 0, parantez "(532)" veya doğrudan "532 123 45 67" yazımlarını yakalar.
+ * - \n satır atlamaz ([ \t.\-]{0,2}), URL içindeki 10 haneli grup/gönderi ID'lerini yakalamaz.
+ */
+const GSM_HAM_KALIP =
+  /(?<![\d/@=+#A-Za-z])(?:(?:\+|00)?90[ \t.\-()]{0,3}|0[ \t.\-()]{0,2})?\(?0?(?:50[1567]|51[06]|53\d|54\d|55[1-9]|561)\)?(?:[ \t.\-]{0,2}\d){7}(?![\d/@A-Za-z])/g;
+
+function urlMaskeleTelefonKoru(metin: string): string {
+  return metin
+    .replace(/https?:\/\/(?:wa\.me|api\.whatsapp\.com\/send\?[^\s]*?phone=)\/?(\+?905\d{9})/gi, " $1 ")
+    .replace(/tel:(\+?905\d{9}|0?5\d{9})/gi, " $1 ")
+    .replace(/https?:\/\/\S+/gi, " ");
+}
+
+/** 05xxxxxxxxx biçimine çevir; geçerli Türkiye GSM numarası değilse null. */
+export function cepTelefonNormalize(ham: string | null | undefined): string | null {
+  if (!ham) return null;
+  let r = ham.replace(/\D/g, "");
+  if (r.length === 14 && r.startsWith("0090")) r = `0${r.slice(4)}`;
+  else if (r.length === 13 && r.startsWith("090")) r = `0${r.slice(3)}`;
+  else if (r.length === 12 && r.startsWith("90")) r = `0${r.slice(2)}`;
+  else if (r.length === 10 && r.startsWith("5")) r = `0${r}`;
+  if (r.length >= 11 && r.startsWith("05")) {
+    const aday = r.slice(0, 11);
+    if (/^0(50[1567]|51[06]|53\d|54\d|55[1-9]|561)\d{7}$/.test(aday)) return aday;
+  }
+  return null;
+}
+
+/** Metindeki tüm geçerli Türkiye GSM cep telefonlarını 05xxxxxxxxx biçiminde çıkarır. */
+export function cepTelefonlariCikar(metin: string): string[] {
+  if (!metin) return [];
+  const temiz = urlMaskeleTelefonKoru(metin);
+  const eslesmeler = temiz.match(GSM_HAM_KALIP) || [];
+  const sonuc = new Set<string>();
+  for (const ham of eslesmeler) {
+    const norm = cepTelefonNormalize(ham);
+    if (norm) sonuc.add(norm);
+  }
+  return [...sonuc];
 }
 
 /** İlan sinyali: rota / fiyat / telefon / araç tipi. */
 const ROTA_ISARETI =
-  /[→➡➜—–▶►👉\->]|(\b(den|dan|ten|tan|nereye|nereden)\b)|(\/\s*[a-zçğıöşü])/iu;
+  /[→➡➜—–▶►👉\->]|(\b(den|dan|ten|tan|nereye|nereden|yukleme|yuklemeli|cikisli|teslim)\b)|(\/\s*[a-zçğıöşü])/iu;
 const FIYAT_ISARETI =
   /(\d{3,})\s*(\+|tl|₺|kdv)|(\/\s*ton)|(\b(komple|navlun|bin)\b)/i;
-const TELEFON_ISARETI =
-  /(?:\+?90|0)\s*5\d{2}[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}|(?:\+?90|0)(?:[\s.-]*\d){10}/;
 const ARAC_ISARETI =
-  /\b(tenteli|frigo|damper|lowbed|kamyon|kamyonet|tir|tır|dorse|sal\b|kirkayak)/i;
+  /\b(tenteli|tente|kapali|kapalı|acik|açık|frigo|damper|lowbed|kamyon|kamyonet|tir|tır|dorse|sal\b|kirkayak|13[.,\s]?60|1360)/i;
 
 export type ElemeSebebi =
   | "KISA"
@@ -79,19 +152,7 @@ export function satirHashUret(satir: string, ekBaglam = ""): string {
 }
 
 function telefonAnahtarlariCikar(metin: string): string[] {
-  const eslesmeler = [
-    ...(metin.match(/(?:\+?90|0)?\s*5\d{2}[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}/g) || []),
-    ...(metin.match(/(?:\+?90|0)(?:[\s.-]*\d){10}/g) || []),
-  ];
-  const kume = new Set<string>();
-  for (const h of eslesmeler) {
-    let r = h.replace(/\D/g, "");
-    if (r.startsWith("90") && r.length >= 12) r = `0${r.slice(2)}`;
-    else if (r.startsWith("090") && r.length === 13) r = `0${r.slice(3)}`;
-    else if (r.length === 10 && r.startsWith("5")) r = `0${r}`;
-    if (r.length >= 11 && r.startsWith("05")) kume.add(r.slice(0, 11));
-  }
-  return [...kume].sort();
+  return cepTelefonlariCikar(metin).sort();
 }
 
 /**
@@ -117,9 +178,11 @@ export function yemIlanMi(sade: string): boolean {
   return YEM_NUMARA.test(s.replace(/(\d)\s(?=\d)/g, "$1"));
 }
 
-function spamMi(sade: string): boolean {
-  if (yemIlanMi(sade) || SPAM_KALIPLARI.some((k) => sade.includes(sadelestir(k)))) return true;
-  return YUMUSAK_SPAM.some((k) => sade.includes(sadelestir(k))) && !gucluYukMu(sade);
+function spamMi(hamMetin: string, sade: string): boolean {
+  if (yemIlanMi(sade)) return true;
+  if (bosAracYukAriyorMu(hamMetin)) return true;
+  if (SPAM_KALIPLARI.some((k) => spamKalipVarMi(sade, k))) return true;
+  return YUMUSAK_SPAM.some((k) => spamKalipVarMi(sade, k)) && !gucluYukMu(sade);
 }
 
 /** Rota / fiyat / telefon / araç — ilan sinyali (keşif + budama paylaşır). */
@@ -127,7 +190,7 @@ export function ilanSinyaliVarMi(metin: string): boolean {
   return (
     ROTA_ISARETI.test(metin) ||
     FIYAT_ISARETI.test(metin) ||
-    TELEFON_ISARETI.test(metin) ||
+    telefonVarMi(metin) ||
     ARAC_ISARETI.test(metin)
   );
 }
@@ -153,11 +216,11 @@ const KISA_ESIK = 25;
  */
 export function elemeSebebi(metin: string, hedefIller: Set<string>): ElemeSebebi {
   const ham = metin.trim();
-  const telefonVar = TELEFON_ISARETI.test(ham);
+  const telefonVar = telefonVarMi(ham);
   const sade = sadelestir(ham);
 
   // Spam önce — kısa eskort/hizmet reklamı IL_YOK/KISA'ya düşmesin
-  if (spamMi(sade)) return "SPAM";
+  if (spamMi(ham, sade)) return "SPAM";
 
   if (ham.length > 8000) return "KISA";
   // Telefon VEYA rota/fiyat/araç sinyali varsa kısa olsa da kuyruğa
@@ -185,7 +248,8 @@ export function elemeSebebi(metin: string, hedefIller: Set<string>): ElemeSebebi
 /**
  * Mesajı satırlara böler. Emoji/bullet ile başlayan parçalar da satır sayılır.
  * Yön okları (▶️, 👉) satır içi ayırıcı değildir ("BOLU ▶️ İSTANBUL" bölünürse "BOLU" <6 kar diye silinir!).
- * Pipe (|) ise yalnız tüm dilimler >=6 karakterse alt satıra bölünür.
+ * Pipe (|) ise yalnız tüm dilimler >=4 karakterse alt satıra bölünür.
+ * 4-5 harfli şehir satırları ("VAN", "BOLU", "BURSA", "KONYA", "GEBZE") silinmez!
  */
 export function satirlaraBol(metin: string): string[] {
   const hamSatirlar = metin
@@ -207,7 +271,9 @@ export function satirlaraBol(metin: string): string[] {
       parcalar.push(ham);
     }
   }
-  return parcalar.map((s) => s.trim()).filter((s) => s.length >= 6);
+  return parcalar
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 6 || (s.length >= 3 && illeriBul(s).length > 0));
 }
 
 /** "ANKARA YÜKLEME" / "çıkışlı" / "yüklemeli" — varışsız çıkış sinyali. */
@@ -218,9 +284,9 @@ export function yuklemeIfadesiVarMi(metin: string): boolean {
   return YUKLEME_KALIP.test(sadelestir(metin));
 }
 
-/** Telefon regex — kurtarma / kayıt felsefesi için. */
+/** Telefon kontrolü — kurtarma / kayıt felsefesi için. */
 export function telefonVarMi(metin: string): boolean {
-  return TELEFON_ISARETI.test(metin);
+  return cepTelefonlariCikar(metin).length > 0;
 }
 
 /**
@@ -229,7 +295,7 @@ export function telefonVarMi(metin: string): boolean {
  */
 export function rotaSatiriMi(satir: string): boolean {
   const sade = sadelestir(satir);
-  if (sade.length < 6) return false;
+  if (sade.length < 5) return false;
   // Fiyat + yer veya ok işareti içeren satırlar rota adayıdır.
   if (FIYAT_ISARETI.test(satir) && illeriBul(satir).length > 0) return true;
   if (/[→➡➜▶►👉]/u.test(satir) && illeriBul(satir).length > 0) return true;
@@ -240,11 +306,11 @@ export function rotaSatiriMi(satir: string): boolean {
   ) {
     return illeriBul(satir).length > 0;
   }
-  // Ortak çıkış listeleri: "EDREMİT TIR", "ADANA KAPALI TIR" (tek il + araç)
+  // Ortak çıkış listeleri: "EDREMİT TIR", "ADANA KAPALI TIR", "BURSA 13.60 AÇIK" (tek il + araç/tonaj)
   // → rota say ki DÜZCE YÜKLEMELİ + satır varış istisnası çalışsın.
   if (
     illeriBul(satir).length === 1 &&
-    /\b(tir|tır|kamyon|kamyonet|dorse|tenteli|kapali|frigo|kirkayak|10\s*teker)\b/i.test(
+    /\b(tir|tır|kamyon|kamyonet|dorse|tenteli|tente|kapali|acik|sal|damper\w*|lowbed|frigo|kirkayak|10\s*teker|13\s*60|1360|ton|komple)\b/i.test(
       sade
     )
   ) {
@@ -281,14 +347,10 @@ export function ortakBaglamSatirlari(metin: string): string[] {
   // Önce metin bağlamını 8 satırla sınırla, ardından altta kalmış telefonları ZORUNLU ekle
   // (aksi halde uzun üst başlıklarda en alttaki telefon satırı .slice(0, 10) ile kesiliyordu!).
   const baglam = hamBaglam.slice(0, 8);
-  const telefonlar = [
-    ...(metin.match(/(?:\+?90|0)\s*5\d{2}[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}/g) || []),
-    ...(metin.match(/(?:\+?90|0)(?:[\s.-]*\d){10}/g) || []),
-  ];
-  for (const t of telefonlar) {
-    const sade = t.replace(/\D/g, "").slice(-10);
-    if (sade.length === 10 && !baglam.some((b) => b.replace(/\D/g, "").includes(sade))) {
-      baglam.push(t.trim());
+  for (const tel of cepTelefonlariCikar(metin)) {
+    const son10 = tel.slice(-10);
+    if (!baglam.some((b) => b.replace(/\D/g, "").includes(son10))) {
+      baglam.push(`İrtibat: ${tel}`);
     }
   }
 

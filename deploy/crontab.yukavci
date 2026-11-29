@@ -11,8 +11,8 @@ YUKAVCI_LOGDIR=/home/yukavci/logs
 YUKAVCI_LOCKDIR=/home/yukavci/locks
 GUVENLI=/home/yukavci/muhasebbe/deploy/cron/_guvenli.sh
 
-# AI kuyruk — 2 dk (AI_KAPALI ise script atlar)
-*/2 * * * * /bin/bash $GUVENLI ai-kuyruk.sh
+# AI kuyruk — dakikada 1 (AI_KAPALI ise script atlar; taze ilanlar LIFO ile hemen çözülür)
+* * * * * /bin/bash $GUVENLI ai-kuyruk.sh
 
 # Bildirim kuyruğu — 5 dk (bildirildi=false → TG+PUSH; gece biriktir)
 */5 * * * * /bin/bash $GUVENLI bildirim.sh
@@ -49,8 +49,8 @@ GUVENLI=/home/yukavci/muhasebbe/deploy/cron/_guvenli.sh
 # gonderenUserId geriye dönük — Pazartesi 06:10
 10 6 * * 1 /bin/bash $GUVENLI uid-doldur.sh
 
-# Kayıtlı web siteleri (yuklegel…) — günde 3; Ayarlar Duraklat/Başlat
-0 8,14,20 * * * /bin/bash $GUVENLI yuklegel.sh
+# Kayıtlı web siteleri (yuklegel…) — 06-23 arası 30 dk'da 1; Ayarlar Duraklat/Başlat
+*/30 6-23 * * * /bin/bash $GUVENLI yuklegel.sh
 
 # Facebook grupları: gündüz 15 dk'da bir (06-22), tur başına 10 grup + spamsız keşif/katılım
 */15 6-22 * * * /bin/bash $GUVENLI facebook.sh

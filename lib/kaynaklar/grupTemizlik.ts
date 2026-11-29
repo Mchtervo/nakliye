@@ -170,6 +170,18 @@ export async function cikisAdaylariniBul(): Promise<CikisAdayi[]> {
     // Yeni grup koruması — katılımından korumaGun geçmeden aday olamaz
     if (grupYasGun < korumaGun) continue;
 
+    // YukIlani tablosu 6 saatte bir fiziksel olarak silindiği için (eskiIlanlariArsivle),
+    // 5-7 günlük verim hesabında silinen YukIlani yerine üretken HamMesaj satırları sayılır!
+    const uretkenHamKosul = {
+      islendi: true,
+      OR: [
+        { hata: null },
+        { hata: { startsWith: "Kayıt adayıydı" } },
+        { hata: { startsWith: "ROTA_DEDUP" } },
+        { hata: { contains: "ELENDI kaydı" } },
+      ],
+    };
+
     const [sonHam, hamSessiz, hamSifir, ilanPencere, ilanSayactan] =
       await Promise.all([
         prisma.hamMesaj.findFirst({
@@ -183,12 +195,11 @@ export async function cikisAdaylariniBul(): Promise<CikisAdayi[]> {
         prisma.hamMesaj.count({
           where: { kaynakId: g.id, createdAt: { gte: sifirSinir } },
         }),
-        prisma.yukIlani.count({
-          where: { kaynakId: g.id, createdAt: { gte: sifirSinir } },
+        prisma.hamMesaj.count({
+          where: { kaynakId: g.id, createdAt: { gte: sifirSinir }, ...uretkenHamKosul },
         }),
-        // Lifetime yerine sayaç başlangıcından — bozuk boru hattı verisi yok
-        prisma.yukIlani.count({
-          where: { kaynakId: g.id, createdAt: { gte: sayacBas } },
+        prisma.hamMesaj.count({
+          where: { kaynakId: g.id, createdAt: { gte: sayacBas }, ...uretkenHamKosul },
         }),
       ]);
 
@@ -373,12 +384,17 @@ export async function aktifGrupOncelikGuncelle(): Promise<{
   });
   if (aktifler.length === 0) return { guncellenen: 0 };
 
-  const sayilar = await prisma.yukIlani.groupBy({
+  const sayilar = await prisma.hamMesaj.groupBy({
     by: ["kaynakId"],
     where: {
       kaynakId: { in: aktifler.map((g) => g.id) },
       createdAt: { gte: hafta },
-      koridorTipi: { in: ["TAM", "CIKIS", "VARIS"] },
+      islendi: true,
+      OR: [
+        { hata: null },
+        { hata: { startsWith: "Kayıt adayıydı" } },
+        { hata: { startsWith: "ROTA_DEDUP" } },
+      ],
     },
     _count: { _all: true },
   });
@@ -428,11 +444,18 @@ async function dusukIsabetCikisAdaylari(
         hedef: true,
       },
     }),
-    prisma.yukIlani.groupBy({
+    prisma.hamMesaj.groupBy({
       by: ["kaynakId"],
       where: {
         kaynakId: { in: kaynakIds },
         createdAt: { gte: pencereBas },
+        islendi: true,
+        OR: [
+          { hata: null },
+          { hata: { startsWith: "Kayıt adayıydı" } },
+          { hata: { startsWith: "ROTA_DEDUP" } },
+          { hata: { contains: "ELENDI kaydı" } },
+        ],
       },
       _count: { _all: true },
     }),
@@ -559,10 +582,11 @@ export async function cikisOnayiIste(): Promise<{
   if (mevcut.tur === "bekliyor" && mevcut.adaylar.length > 0) {
     const yas = Date.now() - Date.parse(mevcut.zaman);
     if (Number.isFinite(yas) && yas >= ONAY_ZAMAN_ASIMI_MS) {
+      // Kullanıcı onay vermeden otomatik gruptan ÇIKMA! Süresi dolan onay listesini temizle ki güncel verilerle yeniden sorulsun.
       console.warn(
-        `[grup-temizlik] çıkış onayı ${Math.round(yas / 3600e3)}s cevapsız → otomatik evet (${mevcut.adaylar.length} grup)`
+        `[grup-temizlik] çıkış onayı ${Math.round(yas / 3600e3)}s cevapsız → otomatik çıkış yapılmadı, onay yenileniyor`
       );
-      await cikisOnayiniIsle("evet");
+      await onayYaz({ tur: "bos" });
     } else {
       return { aday: mevcut.adaylar.length, gonderildi: false };
     }

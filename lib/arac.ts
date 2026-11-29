@@ -1,4 +1,4 @@
-import { sadelestir } from "@/lib/iller";
+import { ilBul, sadelestir } from "@/lib/iller";
 
 export const ARAC_TIPLERI = [
   { kod: "TENTELI", ad: "Tenteli" },
@@ -57,7 +57,8 @@ const TIP_KELIMELER: Record<AracTipiKodu, string[]> = {
   ],
   // panelvan: küçük kapalı araç = kamyonet sınıfı (eskiden kapalı kasa sayılıp listeye giriyordu)
   KAMYON: ["kamyonet", "kirkayak", "kirk ayak", "40 ayak", "10 teker", "6 teker", "kamyon", "panelvan", "panel van"],
-  DIGER: ["tanker", "silobas", "konteyner", "konteyner sasi", "romork", "havuz"],
+  // "konteyner" tek başına ("konteynerden aktarma 13.60 tenteli", "Mersin Konteyner Limanı") DIGER sayılmaz; şasi/dorse olmalı
+  DIGER: ["tanker", "silobas", "konteyner sasi", "konteyner dorse", "kilcik dorse", "romork", "havuz dorse", "havuz kasa"],
 };
 
 /** Kod üretiminde kullanılan düz liste (öncelik: metinde ilk geçen). */
@@ -89,9 +90,9 @@ export function tirUzunlukMetre(metin: string | null | undefined): number | null
   if (!metin) return null;
   const ham = metin.replace(/\s+/g, " ");
   const kalip =
-    /(?<!\d)(1[34][.,]60|1[34][.,]6|13\.?60|1360|14\.?60|1460)(?!\d)\s*(?:m|mt|metre)?\s*(?:tir|tır|dorse|tente|tenteli|treyler|trailer|mega|jumbo)/i;
+    /(?<!\d)(1[34][.,]60|1[34][.,]6|13\.?60|1360|14\.?60|1460)(?!\d)\s*(?:m|mt|metre)?\s*(?:tir|tır|dorse|tente|tenteli|treyler|trailer|mega|jumbo|kapali|kapalı|acik|açık|sal|kasa|frigo)/i;
   const ters =
-    /(?:tir|tır|dorse|tente|tenteli|treyler|trailer|mega|jumbo)\s*(?:boyu|uzunluk|:)?\s*(?<!\d)(1[34][.,]60|1[34][.,]6|13\.?60|1360|14\.?60|1460)(?!\d)/i;
+    /(?:tir|tır|dorse|tente|tenteli|treyler|trailer|mega|jumbo|kapali|kapalı|acik|açık)\s*(?:boyu|uzunluk|:)?\s*(?<!\d)(1[34][.,]60|1[34][.,]6|13\.?60|1360|14\.?60|1460)(?!\d)/i;
   const m = ham.match(kalip) || ham.match(ters);
   if (!m) return null;
   const hamSayi = m[1].replace(",", ".");
@@ -174,9 +175,17 @@ export function aracMetniUyuyorMu(
   if (!sade && !kod) return true; // belirsiz — geçir
 
   // kısadorse / kısa dorse — 13.60 tırdan ayrı bir dorse (çoğu dökme / damper işi);
-  // açık kasa = 13.60 açık sayılır. Yalnız damperi olan görür.
-  if (/(^|\s)(kisadorse|kisadors|kisa dorse|kisa-dorse)(\s|$)/.test(sade)) {
-    return etkinKodlar.includes("DAMPER");
+  // ancak "kısa dorse olmaz/hariç" deniyorsa veya "13.60 / açık / tenteli veya kısadorse" gibi alternatif varsa standart tır da geçer.
+  if (
+    /(^|\s)(kisadorse|kisadors|kisa dorse|kisa-dorse)(\s|$)/.test(sade) &&
+    !/(kisadorse|kisadors|kisa dorse|kisa-dorse)\s+(olmaz|haric|uygun degil|girmesin)/.test(sade)
+  ) {
+    const digerTirAlternatifi =
+      /\b(13 ?60|1360|tenteli|tente|kapali)\b/.test(sade) ||
+      (/\b(veya|yada|ya da)\b/.test(sade) && /\b(acik|tir|dorse)\b/.test(sade));
+    if (!digerTirAlternatifi) {
+      return etkinKodlar.includes("DAMPER");
+    }
   }
 
   // "açık veya kapalı" / "açık/kapalı" — ikisinden biri bizde varsa kabul
@@ -282,6 +291,9 @@ export function aracYerAdiMi(yer: string | null | undefined): boolean {
   if (!sade) return false;
   const kara = yerKaraKumesi();
   if (kara.has(sade)) return true;
+  // Gerçek bir il/ilçe/OSB adı barındıran ifadeleri ("Mersin Konteyner Limanı", "Ankara Kamyon Garajı",
+  // "İstanbul Kapalıçarşı", "Bursa Kapalı") araç kelimesi yüzünden silme!
+  if (ilBul(yer) !== null) return false;
   // "sinirsiz damper", "10 teker kirkayak"
   for (const k of kara) {
     if (k.length >= 4 && (sade === k || sade.includes(` ${k}`) || sade.includes(`${k} `))) {

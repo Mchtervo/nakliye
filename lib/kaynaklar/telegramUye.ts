@@ -50,6 +50,7 @@ import {
   METIN_HASH_PENCERE_MS,
   metinHashUret,
   rotaHashleri,
+  telefonVarMi,
   yeniSatirlariSec,
 } from "@/lib/kaynaklar/onFiltre";
 import {
@@ -520,7 +521,12 @@ function ilanKaydaUygunMu(
     ilan.koridorTipi ||
     koridorTipiBelirle(koridorSet, ilan.cikisIl, ilan.varisIl);
   ilan.koridorTipi = tip;
-  if (tip !== "TAM") return false;
+  // TAM (iki uç koridorda), VARIS (Dönüş sekmesi için) ve varışsız CIKIS (varisIl === null) kayda alınır.
+  const koridorGecerli =
+    tip === "TAM" ||
+    tip === "VARIS" ||
+    (tip === "CIKIS" && !ilan.varisIl);
+  if (!koridorGecerli) return false;
 
   // İstanbul Avrupa yakası (köprünün ilerisi) kayda girmez.
   if (
@@ -701,9 +707,9 @@ async function partiSec(limit: number): Promise<
   }[]
 > {
   const havuz = await prisma.hamMesaj.findMany({
-    // denemeSayisi >= AI_MAX_DENEME → daha deneme yok.
+    // denemeSayisi >= AI_MAX_DENEME → daha deneme yok. LIFO (createdAt: "desc"): en taze ilan önce çözülür!
     where: { islendi: false, denemeSayisi: { lt: AI_MAX_DENEME } },
-    orderBy: { createdAt: "asc" },
+    orderBy: { createdAt: "desc" },
     take: limit * 5,
     select: {
       id: true,
@@ -812,11 +818,11 @@ export async function kuyrugunuCoz(
       ],
       ...(muafBas ? { createdAt: { lt: muafBas } } : {}),
     },
-    data: { islendi: true, hata: "2 saatten eski paylaşım — işlenmedi" },
+    data: { islendi: true, hata: "4 saatten eski paylaşım — işlenmedi" },
   });
   if (eskiAtilan.count > 0) console.log(`[kuyruk] eski mesaj atıldı: ${eskiAtilan.count}`);
 
-  const hedefLimit = Math.max(1, Math.min(limit, 60));
+  const hedefLimit = Math.max(1, Math.min(limit, 80));
   const secilen =
     secenek.mesajIdler && secenek.mesajIdler.length > 0
       ? await prisma.hamMesaj.findMany({
@@ -946,7 +952,7 @@ export async function kuyrugunuCoz(
       // Açıkça yük olan mesaj (telefon + iki il + tır/ton/13.60…) ücretsiz ön süzgeçle elenmez:
       // 23.11'de "Ankara İstanbul Arnavutköy 1360 açık kapalı farketmez paletli alçı" 0.12 skorla elenmişti.
       const kesinYuk =
-        /(?:\+?90|0)\s*5\d{2}[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}/.test(m.metin) &&
+        telefonVarMi(m.metin) &&
         gucluYukMu(sadelestir(m.metin));
       if (skor === null || skor === undefined || skor >= esik || kesinYuk) {
         kalanlar.push(m);
@@ -1126,7 +1132,26 @@ export async function kuyrugunuCoz(
       continue;
     }
     if (!ilanKaydaUygunMu(ilan, tercih, koridorSet, hamMetin)) {
-      if (!araciUyuyorMu(ilan, tercih, hamMetin)) {
+      const tonajAsimi = Boolean(tercih.maxTonaj && ilan.tonaj && ilan.tonaj > tercih.maxTonaj);
+      if (tonajAsimi) {
+        const kaynakId = kaynaklar.get(anahtar) ?? null;
+        await ilanlariKaydet(
+          kaynakId,
+          [
+            {
+              ilan,
+              hamMetin: `[tonaj aşımı] ${hamMetin}`,
+              gonderenUserId: gonderenler.get(anahtar) ?? null,
+              kaynakMesajId: kaynakMesajlar.get(anahtar) ?? null,
+              hamMesajId: anahtar,
+            },
+          ],
+          { durum: "ELENDI" }
+        );
+        tonajElenen += 1;
+        tonajMesaj.add(anahtar);
+        console.log(`[kuyruk] tonajRed→ELENDI ham=#${anahtar} tonaj=${ilan.tonaj} max=${tercih.maxTonaj}`);
+      } else if (!araciUyuyorMu(ilan, tercih, hamMetin)) {
         // Araç reddi → yine kaydet (ELENDI): yöneticide Şüpheli'de görünür; başka araçlı
         // üyelere (damper, frigo…) normal ilan olarak gider. Güven puanı korunur, yoksa
         // üye listesi / bildirimi eşiğinin altında kalıyordu.
@@ -1663,8 +1688,8 @@ export async function grupDurumlari(): Promise<GrupDurumu[]> {
   });
 }
 
-/** İşlenmiş kuyruk kayıtlarını ve eski satır hash'lerini temizler. */
-export async function kuyrugaBakim(gunSayisi = 3): Promise<number> {
+/** İşlenmiş kuyruk kayıtlarını ve eski satır hash'lerini temizler (grupTemizlik 7 günlük verim hesabı için 8 gün tutulur). */
+export async function kuyrugaBakim(gunSayisi = 8): Promise<number> {
   const sinir = new Date(Date.now() - gunSayisi * 24 * 60 * 60 * 1000);
   const sonuc = await prisma.hamMesaj.deleteMany({
     where: { islendi: true, createdAt: { lt: sinir } },
@@ -1791,7 +1816,7 @@ export async function adaylariDegerlendir(
   // Tek sorguda mevcut kayıtlar: aday listesi yüzlerce satır olabiliyor.
   const tumKayitlar = await prisma.ilanKaynagi.findMany({
     where: { tur: TELEGRAM_UYE },
-    select: { id: true, hedef: true, durum: true, kullaniciAdi: true },
+    select: { id: true, hedef: true, durum: true, kullaniciAdi: true, sonHata: true },
   });
   const kayitli = new Map(tumKayitlar.map((k) => [k.hedef, k]));
   const kayitliKullanici = new Map(
@@ -1825,8 +1850,11 @@ export async function adaylariDegerlendir(
     const mevcut = kayitli.get(chatId) ?? (ku ? kayitliKullanici.get(ku) : undefined);
 
     if (mevcut) {
-      // Elle katılınmış ADAY: başlık uygunsa AKTİF, değilse PASIF (silme).
-      if (uye && mevcut.durum === "ADAY") {
+      // Elle katılınmış ADAY veya katılım isteği yönetici tarafından onaylanmış PASIF grup:
+      const istekOnaylandi =
+        mevcut.durum === "PASIF" &&
+        /istek|request|onay/i.test(mevcut.sonHata || "");
+      if (uye && (mevcut.durum === "ADAY" || istekOnaylandi)) {
         const uygun = yukBasligiMi(baslik);
         await prisma.ilanKaynagi.update({
           where: { id: mevcut.id },

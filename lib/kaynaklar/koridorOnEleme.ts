@@ -12,6 +12,7 @@ import { aiTercihleriOku } from "@/lib/ayarlar";
 import { illeriBul } from "@/lib/iller";
 import { koridorIlKumesi } from "@/lib/koridor";
 import { rotaSatiriMi, satirlaraBol } from "@/lib/kaynaklar/onFiltre";
+import { satirYonuSec } from "@/lib/kaynaklar/onDedup";
 
 export function hepsiKoridorDisiMi(metin: string, koridor: Set<string>): boolean {
   if (koridor.size === 0 || koridor.size >= 70) return false;
@@ -19,7 +20,11 @@ export function hepsiKoridorDisiMi(metin: string, koridor: Set<string>): boolean
   if (rotalar.length === 0) return false;
   return rotalar.every((s) => {
     const iller = [...new Set(illeriBul(s))];
-    return iller.length === 2 && iller.some((il) => !koridor.has(il));
+    if (iller.length !== 2) return false;
+    // Hem çıkışı hem varışı koridor dışıysa veya varışı koridor dışına gidiyorsa (VARIS/TAM değilse) kapat.
+    // Dönüş sekmesi (VARIS) için varışı koridorda olan ("Erzurum → Ankara") rotalar elenmez!
+    const yon = satirYonuSec(s, iller[0], iller[1]);
+    return !koridor.has(yon.varisIl);
   });
 }
 

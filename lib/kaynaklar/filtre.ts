@@ -156,9 +156,8 @@ export function webIlanGorunurMu(
   tercih: AiTercihleri
 ): boolean {
   if (ilan.guvenSkoru < LISTE_GUVEN) return false;
-  if (!ilan.varisIl) return false;
   const tip = koridorTipiBelirle(tercih.koridorIller, ilan.cikisIl, ilan.varisIl);
-  if (tip !== "TAM") return false;
+  if (tip !== "TAM" && !(tip === "CIKIS" && !ilan.varisIl)) return false;
   return yakaKaydaUygunMu(
     {
       cikisIl: ilan.cikisIl,
@@ -218,8 +217,12 @@ export function tercihKosulu(
 
   const iller = koridorIlKumesi(tercih.koridorIller);
   if (iller.length > 0) {
-    kosullar.push({ cikisIl: { in: iller } }, { varisIl: { in: iller } });
+    kosullar.push(
+      { cikisIl: { in: iller } },
+      { OR: [{ varisIl: { in: iller } }, { varisIl: null }] },
+    );
   }
+  kosullar.push({ OR: [{ koridorTipi: null }, { koridorTipi: { not: "VARIS" } }] });
 
   return { AND: kosullar };
 }

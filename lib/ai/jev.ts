@@ -91,11 +91,11 @@ export async function jevKoridorSkoru(metin: string, iller: string[]): Promise<n
         questions: {
           koridor: {
             type: "noul",
-            instructions: `Bu mesajda, yükleme (çıkış) yeri VE boşaltma (varış) yeri İKİSİ DE şu illerden birinde (ilçe/semt adıyla yazılmış olabilir) olan en az bir yük ilanı var mı? İller: ${iller.join(", ")}. İstanbul'da yalnız Anadolu yakası sayılır.`,
+            instructions: `Bu mesajda, şu hedef illerle ilgili geçerli bir yük ilanı var mı? İller: ${iller.join(", ")}. Geçerli ilan: (1) hem çıkışı hem varışı bu illerde olan yük, VEYA (2) boşaltma (varış) yeri bu illerde olan dönüş yükü, VEYA (3) varış yeri hiç belirtilmemiş ama yükleme (çıkış) yeri bu illerde olan açık varışlı yük. İstanbul'da yalnız Anadolu yakası sayılır.`,
             criteria: {
-              true: "En az bir yükün hem çıkışı hem varışı listedeki illerde",
+              true: "En az bir yükün varışı listedeki illerde VEYA varış yazılmamış olup çıkışı listedeki illerde",
               false:
-                "Hiçbir yükün iki ucu birden listede değil (biri doğu, güneydoğu, Karadeniz, Trakya, Avrupa yakası vb.) ya da yük yok",
+                "Yüklerin tamamı listedeki illerin dışına (doğu, güneydoğu, Karadeniz, Trakya, Avrupa yakası, yurt dışı) gidiyor ya da yük yok",
             },
           },
         },

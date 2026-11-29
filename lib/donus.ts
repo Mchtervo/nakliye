@@ -14,8 +14,8 @@ const BITISIK: Record<string, string[]> = {
   İstanbul: ["Kocaeli"],
   Kocaeli: ["İstanbul"],
 };
-/** Yolculuk / dönüş araması bu süre sonra kendiliğinden kapanır. */
-const TALEP_OMUR_MS = 4 * 24 * 60 * 60 * 1000;
+/** Yolculuk / dönüş araması bu süre sonra kendiliğinden kapanır (unutulan yolculuk koridoru daraltmasın). */
+export const TALEP_OMUR_MS = 36 * 60 * 60 * 1000;
 
 /** İl + 65 km içindeki iller (Düzce → Bolu, Sakarya; İstanbul → Kocaeli). */
 export function yakinIller(il: string, sinirKm = YAKIN_KM): string[] {
@@ -137,6 +137,12 @@ async function eskiTalepleriKapat(): Promise<void> {
   });
 }
 
+export async function aktifYolculukVarMi(): Promise<boolean> {
+  await eskiTalepleriKapat();
+  const n = await prisma.donusTalebi.count({ where: { aktif: true } });
+  return n > 0;
+}
+
 /** Ana sayfa "Yolculuğum": açık yolculuklar + eşleşen yükler (yenisi önce). */
 export async function aktifYolculuklar() {
   await eskiTalepleriKapat();
@@ -215,6 +221,7 @@ export async function donusEslesmeleriniTara(): Promise<KaydedilenIlan[]> {
         tonaj: i.tonaj,
         aracTipi: i.aracTipi,
         aracTipiKod: i.aracTipiKod,
+        koridorTipi: i.koridorTipi,
         guvenSkoru: i.guvenSkoru,
         hamMetin: i.hamMetin,
         donusTalebiId: talep.id,

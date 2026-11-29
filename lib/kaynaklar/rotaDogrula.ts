@@ -104,14 +104,21 @@ export function rotaSatiriniBul(
   for (const satir of satirlar) {
     if (yerSatirda(nereden, satir) && yerSatirda(nereye, satir)) return satir;
   }
+  const sadeNereye = sadelestir(nereye);
+  if (sadeNereye) {
+    const reNereye = new RegExp(`(^|\\s)${sadeNereye.replace(KACIS, "\\$&")}`);
+    // 1. geçiş: varış ilçe/semt adının birebir geçtiği rota satırı (örn. "Tuzla" varken üstteki "Esenyurt" satırını seçmesin!)
+    for (const satir of satirlar) {
+      if (!rotaSatiriMi(satir)) continue;
+      if (reNereye.test(sadelestir(satir))) return satir;
+    }
+  }
+  // 2. geçiş: yalnız varış il düzeyinde eşleşen rota satırı
   const vIl = ilBul(nereye);
-  for (const satir of satirlar) {
-    if (!rotaSatiriMi(satir)) continue;
-    if (
-      (vIl && illeriBul(satir).includes(vIl)) ||
-      yerSatirda(nereye, satir)
-    ) {
-      return satir;
+  if (vIl) {
+    for (const satir of satirlar) {
+      if (!rotaSatiriMi(satir)) continue;
+      if (illeriBul(satir).includes(vIl)) return satir;
     }
   }
   return null;

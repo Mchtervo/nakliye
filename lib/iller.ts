@@ -56,6 +56,17 @@ const TAKMA_ADLAR: Record<string, string> = {
   "ikitelli sanayi": "İstanbul", "ikitelli osb": "İstanbul",
   // İlanlarda sık geçen kısaltmalar ("G.O.PAŞA", "B.ÇEKMECE").
   "g o paşa": "İstanbul", "b çekmece": "İstanbul", "k çekmece": "İstanbul",
+  "anadolu yakası": "İstanbul", "anadolu yakasi": "İstanbul", "anadolu yaka": "İstanbul",
+  "istanbul anadolu": "İstanbul", "ist anad": "İstanbul", "a yakası": "İstanbul", "a yakasi": "İstanbul",
+  "avrupa yakası": "İstanbul", "avrupa yakasi": "İstanbul", "avrupa yaka": "İstanbul",
+  "istanbul avrupa": "İstanbul", "ist avr": "İstanbul", "istanbul avr": "İstanbul",
+  alibeyköy: "İstanbul", kumburgaz: "İstanbul", selimpaşa: "İstanbul", kayaşehir: "İstanbul",
+  firuzköy: "İstanbul", taşoluk: "İstanbul", bolluca: "İstanbul", habipler: "İstanbul",
+  merter: "İstanbul", davutpaşa: "İstanbul", bahçeşehir: "İstanbul", ıspartakule: "İstanbul",
+  ispartakule: "İstanbul", atışalanı: "İstanbul", sultançiftliği: "İstanbul", hasdal: "İstanbul",
+  akfırat: "İstanbul", akfirat: "İstanbul", kayışdağı: "İstanbul", içerenköy: "İstanbul",
+  esenyalı: "İstanbul", "pendik güzelyalı": "İstanbul", iayosb: "İstanbul", idosb: "İstanbul",
+  "des sanayi": "İstanbul", imes: "İstanbul",
 
   // --- Kocaeli ---
   gebze: "Kocaeli", izmit: "Kocaeli", körfez: "Kocaeli", derince: "Kocaeli",
@@ -64,15 +75,21 @@ const TAKMA_ADLAR: Record<string, string> = {
   başiskele: "Kocaeli", kandıra: "Kocaeli", karamürsel: "Kocaeli",
   yarımca: "Kocaeli", şekerpınar: "Kocaeli", alikahya: "Kocaeli",
   kullar: "Kocaeli", maşukiye: "Kocaeli", masukiye: "Kocaeli",
-  hereke: "Kocaeli",
+  hereke: "Kocaeli", gosb: "Kocaeli", gebkim: "Kocaeli", taysad: "Kocaeli",
+  pelitli: "Kocaeli", muallimköy: "Kocaeli", aslanbey: "Kocaeli",
+  safiport: "Kocaeli", "dp world": "Kocaeli", evyap: "Kocaeli", evyapport: "Kocaeli",
+  "k eli": "Kocaeli",
 
   // --- Bursa ---
-  nilüfer: "Bursa", inegöl: "Bursa", gemlik: "Bursa", mudanya: "Bursa",
+  brs: "Bursa", nilüfer: "Bursa", inegöl: "Bursa", gemlik: "Bursa", mudanya: "Bursa",
   yıldırım: "Bursa", osmangazi: "Bursa", kestel: "Bursa", gürsu: "Bursa",
-  karacabey: "Bursa", mustafakemalpaşa: "Bursa", orhangazi: "Bursa",
+  karacabey: "Bursa", mustafakemalpaşa: "Bursa", "m kemalpaşa": "Bursa", mkp: "Bursa",
+  "bursa kemalpaşa": "Bursa", orhangazi: "Bursa",
   iznik: "Bursa", orhaneli: "Bursa", demirtaş: "Bursa", hasanağa: "Bursa",
   "hasanaga osb": "Bursa", "hasanağa osb": "Bursa",
   kayapa: "Bursa", ovaakça: "Bursa", teknosab: "Bursa", bursaosb: "Bursa",
+  nosab: "Bursa", dosab: "Bursa", bosb: "Bursa", "inegöl osb": "Bursa", "kestel osb": "Bursa",
+  "gemlik serbest bölge": "Bursa",
   "1 osb": "Bursa", "bursa 1 osb": "Bursa",
 
   // --- Tekirdağ ---
@@ -81,13 +98,15 @@ const TAKMA_ADLAR: Record<string, string> = {
   muratlı: "Tekirdağ", malkara: "Tekirdağ", hayrabolu: "Tekirdağ",
   şarköy: "Tekirdağ",
   "marmara ereğlisi": "Tekirdağ", "marmaraereğlisi": "Tekirdağ",
-  "cerkezkoy osb": "Tekirdağ",
+  "cerkezkoy osb": "Tekirdağ", çosb: "Tekirdağ", cosb: "Tekirdağ",
+  "velimeşe osb": "Tekirdağ", "avrupa serbest bölge": "Tekirdağ",
 
   // --- Sakarya ---
-  adapazarı: "Sakarya", hendek: "Sakarya", akyazı: "Sakarya",
+  adapazarı: "Sakarya", erenler: "Sakarya", söğütlü: "Sakarya", sogutlu: "Sakarya",
+  hendek: "Sakarya", akyazı: "Sakarya",
   karasu: "Sakarya", ferizli: "Sakarya", arifiye: "Sakarya",
   geyve: "Sakarya", pamukova: "Sakarya", sapanca: "Sakarya",
-  kaynarca: "Sakarya",
+  kaynarca: "Sakarya", "sakarya 1 osb": "Sakarya", "sakarya 2 osb": "Sakarya",
 
   // --- Balıkesir ---
   bandırma: "Balıkesir", edremit: "Balıkesir", ayvalık: "Balıkesir",
@@ -133,16 +152,19 @@ const TAKMA_ADLAR: Record<string, string> = {
   kızılcahamam: "Ankara", haymana: "Ankara", "başkent osb": "Ankara",
   şaşmaz: "Ankara", sasmaz: "Ankara", macunköy: "Ankara",
   "ankara osb": "Ankara", "ostim osb": "Ankara", "ivedik osb": "Ankara",
-  "sincan osb": "Ankara", iskitler: "Ankara",
+  "sincan osb": "Ankara", iskitler: "Ankara", gimat: "Ankara", susuz: "Ankara",
+  "saray osb": "Ankara", "ankara sarayköy": "Ankara", "sarayköy ankara": "Ankara",
+  "anadolu osb": "Ankara", "polatlı osb": "Ankara",
 
   // --- İç Anadolu ---
   akşehir: "Konya", ilgın: "Konya", seydişehir: "Konya", çumra: "Konya",
   karapınar: "Konya", beyşehir: "Konya", cihanbeyli: "Konya",
   kulu: "Konya", sarayönü: "Konya", kadınhanı: "Konya", selçuklu: "Konya",
-  meram: "Konya", karatay: "Konya",
+  meram: "Konya", karatay: "Konya", büsan: "Konya", busan: "Konya",
+  "konya ereğli": "Konya", "ereğli konya": "Konya",
   melikgazi: "Kayseri", kocasinan: "Kayseri", talas: "Kayseri",
   develi: "Kayseri", yahyalı: "Kayseri", incesu: "Kayseri",
-  bünyan: "Kayseri",
+  bünyan: "Kayseri", hacılar: "Kayseri", "mimarsinan osb": "Kayseri", "imar sinan osb": "Kayseri",
   sivrihisar: "Eskişehir", çifteler: "Eskişehir", seyitgazi: "Eskişehir",
   mihalıççık: "Eskişehir", mihaliccik: "Eskişehir", alpu: "Eskişehir",
   inönü: "Eskişehir", tepebaşı: "Eskişehir", odunpazarı: "Eskişehir",
@@ -171,12 +193,15 @@ const TAKMA_ADLAR: Record<string, string> = {
   ödemiş: "İzmir", tire: "İzmir", bergama: "İzmir", dikili: "İzmir",
   foça: "İzmir", urla: "İzmir", çeşme: "İzmir", seferihisar: "İzmir",
   menderes: "İzmir", selçuk: "İzmir", kınık: "İzmir", işıkkent: "İzmir",
+  iaosb: "İzmir", "atatürk osb": "İzmir", esbaş: "İzmir", esbas: "İzmir",
+  pancar: "İzmir", yazıbaşı: "İzmir",
 
   // --- Ege ---
   akhisar: "Manisa", salihli: "Manisa", turgutlu: "Manisa",
   alaşehir: "Manisa", soma: "Manisa", saruhanlı: "Manisa",
   gördes: "Manisa", demirci: "Manisa", sarıgöl: "Manisa",
   kırkağaç: "Manisa", şehzadeler: "Manisa", yunusemre: "Manisa",
+  mosb: "Manisa", "manisa osb": "Manisa", "muradiye osb": "Manisa", "manisa muradiye": "Manisa",
   söke: "Aydın", nazilli: "Aydın", kuşadası: "Aydın", didim: "Aydın",
   çine: "Aydın", germencik: "Aydın", incirliova: "Aydın",
   koçarlı: "Aydın", bozdoğan: "Aydın", sultanhisar: "Aydın",
@@ -206,15 +231,18 @@ const TAKMA_ADLAR: Record<string, string> = {
   tarsus: "Mersin", silifke: "Mersin", erdemli: "Mersin",
   anamur: "Mersin", mut: "Mersin", toroslar: "Mersin",
   mezitli: "Mersin", gülnar: "Mersin", taşucu: "Mersin", içel: "Mersin",
+  mtosb: "Mersin", "mersin osb": "Mersin", "mersin serbest bölge": "Mersin", mip: "Mersin",
   seyhan: "Adana", yüreğir: "Adana", çukurova: "Adana", sarıçam: "Adana",
   ceyhan: "Adana", kozan: "Adana", karataş: "Adana", imamoğlu: "Adana",
   pozantı: "Adana", karaisalı: "Adana", yumurtalık: "Adana",
+  aosb: "Adana", "adana osb": "Adana", "hacı sabancı osb": "Adana",
   iskenderun: "Hatay", antakya: "Hatay", dörtyol: "Hatay",
   payas: "Hatay", kırıkhan: "Hatay", reyhanlı: "Hatay",
   samandağ: "Hatay", erzin: "Hatay", belen: "Hatay", hassa: "Hatay",
-  defne: "Hatay", arsuz: "Hatay",
+  defne: "Hatay", arsuz: "Hatay", isdemir: "Hatay", mmk: "Hatay",
+  limakport: "Hatay", "assan port": "Hatay",
   kadirli: "Osmaniye", düziçi: "Osmaniye", bahçe: "Osmaniye",
-  toprakkale: "Osmaniye",
+  toprakkale: "Osmaniye", tosçelik: "Osmaniye", toscelik: "Osmaniye", "osmaniye osb": "Osmaniye",
   maraş: "Kahramanmaraş", "k maraş": "Kahramanmaraş",
   "kmaraş": "Kahramanmaraş", elbistan: "Kahramanmaraş",
   afşin: "Kahramanmaraş", pazarcık: "Kahramanmaraş",
@@ -253,7 +281,7 @@ const TAKMA_ADLAR: Record<string, string> = {
   gümüşhacıköy: "Amasya",
   turhal: "Tokat", erbaa: "Tokat", niksar: "Tokat", zile: "Tokat",
   reşadiye: "Tokat", almus: "Tokat",
-  çaycuma: "Zonguldak", devrek: "Zonguldak", alaplı: "Zonguldak",
+  çaycuma: "Zonguldak", filyos: "Zonguldak", devrek: "Zonguldak", alaplı: "Zonguldak",
   "kdz ereğli": "Zonguldak", "karadeniz ereğli": "Zonguldak",
   gökçebey: "Zonguldak", kilimli: "Zonguldak", kozlu: "Zonguldak",
   safranbolu: "Karabük", eskipazar: "Karabük",
@@ -400,9 +428,14 @@ function kokBul(kelime: string): string | null {
   for (const ek of EKLER) {
     if (!kelime.endsWith(ek)) continue;
     const kok = kelime.slice(0, -ek.length);
-    if (kok.length >= 4 && TEK_KELIME.has(kok)) return kok;
-    // Kısa ek ("a"/"e") için kök en az 5 harf
-    if ((ek === "a" || ek === "e") && kok.length >= 5 && TEK_KELIME.has(kok)) {
+    // Tek harfli "-a/-e" eki yalnız >=4 harfli kökte ("vana"/"ista"/"izme" kazalarını önler);
+    // >=2 harfli ekler ("-dan/-den/-da/-ya") 3 harfli kökleri de yakalar ("İst'dan", "Ank'dan", "İzm'den", "Çan'dan", "Van'dan", "Brs'dan")
+    if (ek.length === 1) {
+      if (kok.length >= 4 && TEK_KELIME.has(kok)) return kok;
+      continue;
+    }
+    if (kok.length >= 3 && TEK_KELIME.has(kok)) {
+      if (kok === "can" && (ek === "da" || ek === "de")) continue;
       return kok;
     }
   }
@@ -410,10 +443,12 @@ function kokBul(kelime: string): string | null {
   // 2) Önek eşlemesi: en uzun bilinen yer adı + kalan ek gibi görünüyor
   let enIyi: string | null = null;
   for (const ad of TEK_KELIME.keys()) {
-    if (ad.length < 4) continue;
+    if (ad.length < 3) continue;
     if (!kelime.startsWith(ad) || kelime.length <= ad.length) continue;
     const ek = kelime.slice(ad.length);
     if (!EK_KUMESI.has(ek)) continue;
+    if (ek.length === 1 && ad.length < 4) continue;
+    if (ad === "can" && (ek === "da" || ek === "de")) continue;
     if (!enIyi || ad.length > enIyi.length) enIyi = ad;
   }
   return enIyi;

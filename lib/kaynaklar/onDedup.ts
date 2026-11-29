@@ -6,6 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { ilBul, illeriBul, sadelestir } from "@/lib/iller";
 import { DEDUP_PENCERE_MS } from "@/lib/kaynaklar/kaydet";
 import {
+  cepTelefonlariCikar,
+  cepTelefonNormalize,
   ortakBaglamSatirlari,
   rotaSatiriMi,
   satirlaraBol,
@@ -17,66 +19,30 @@ export type HamRota = {
   satir: string;
 };
 
-/** Metindeki cep telefonlarını 05xxxxxxxxx biçimine çevirir ("532 111 22 33" başında 0 olmasa da dahil). */
+/** Metindeki cep telefonlarını 05xxxxxxxxx biçimine çevirir ("532 111 22 33", "0 (532)...", "0090..." dahil). */
 export function telefonlariCikar(metin: string): string[] {
-  const eslesmeler = [
-    ...(metin.match(/(?:^|\D)((?:\+?90|0)?\s*5\d{2}[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2})(?=\D|$)/g) ||
-      []),
-    // Kanal ilanı: "0507 8 14 20 97"
-    ...(metin.match(/(?:\+?90|0)(?:[\s.-]*\d){10}/g) || []),
-  ];
-  const sonuc = new Set<string>();
-  for (const ham of eslesmeler) {
-    const r = telefonNormalize(ham);
-    if (r) sonuc.add(r);
-  }
-  return [...sonuc];
+  return cepTelefonlariCikar(metin);
 }
 
 /** 05xxxxxxxxx biçimine çevir; geçersizse null. */
 export function telefonNormalize(ham: string | null | undefined): string | null {
-  if (!ham) return null;
-  let r = ham.replace(/\D/g, "");
-  if (r.length < 10) return null;
-  if (r.startsWith("90") && r.length >= 12) r = `0${r.slice(2)}`;
-  if (r.length === 10) r = `0${r}`;
-  if (r.length === 13 && r.startsWith("090")) r = `0${r.slice(3)}`;
-  if (r.length >= 11 && r.startsWith("05")) return r.slice(0, 11);
-  return null;
+  return cepTelefonNormalize(ham);
 }
 
 /**
  * Mesajda İRT / irtibat / iletişim etiketiyle yazılan numarayı bul.
- * Paylaşanın (Telegram) numarası değil — ilandaki irtibat tercih edilir.
+ * Paylaşanın (Telegram/FB/WA) numarası değil — ilandaki irtibat tercih edilir.
  */
 export function irtibatTelefonuBul(metin: string): string | null {
   if (!metin) return null;
 
-  // Kelime başı: "otel 05..." yanlış eşleşmesin
+  // Kelime başı: "otel 05..." yanlış eşleşmesin; başında 0/+90/parantez olmasa da ("İRT NO: 532 123 45 67") yakalar.
   const etiket =
-    /(?:^|[\s,;|/(\[{\n])(?:İRTİBAT|IRTIBAT|İRT|IRT|İLETİŞİM|ILETISIM|İLETISIM|TELEFON|TEL|GSM|CEP|WHATSAPP|WP)\s*[:：.\-]?\s*((?:\+?90|0)\s*5\d{2}[\s.\-]?\d{3}[\s.\-]?\d{2}[\s.\-]?\d{2})/gi;
+    /(?:^|[\s,;|/(\[{\n])(?:İRTİBAT|IRTIBAT|İRT|IRT|İLETİŞİM|ILETISIM|İLETISIM|TELEFON|TEL|GSM|CEP|WHATSAPP|WP|NUMARA|NO)(?:\s*(?:NO|NUMARA|TEL))?\s*[:：.\-]?\s*((?:(?:\+|00)?90[ \t.\-()]{0,3}|0[ \t.\-()]{0,2})?\(?0?(?:50[1567]|51[06]|53\d|54\d|55[1-9]|561)\)?(?:[ \t.\-]{0,2}\d){7})/gi;
 
   let m: RegExpExecArray | null;
   while ((m = etiket.exec(metin)) !== null) {
     const t = telefonNormalize(m[1]);
-    if (t) return t;
-  }
-
-  // Sadeleştirilmiş metin: "irt 0543..."
-  const sade = metin
-    .toLocaleLowerCase("tr-TR")
-    .replaceAll("ı", "i")
-    .replaceAll("ş", "s")
-    .replaceAll("ğ", "g")
-    .replaceAll("ü", "u")
-    .replaceAll("ö", "o")
-    .replaceAll("ç", "c");
-  const sadeEs =
-    /(?:^|[^a-z0-9])(?:irtibat|irt|iletisim|telefon|tel|gsm|cep|whatsapp|wp)\s*[:.\-]?\s*((?:0|90)?5\d{9,10})/i.exec(
-      sade
-    );
-  if (sadeEs?.[1]) {
-    const t = telefonNormalize(sadeEs[1]);
     if (t) return t;
   }
 

@@ -11,7 +11,7 @@ import Yaklasanlar from "@/components/Yaklasanlar";
 import AnaSayfaGorunum from "@/components/ana/AnaSayfaGorunum";
 import type { Hareket } from "@/components/ana/SonHareketler";
 import { pushAcikAnahtar } from "@/lib/bildirim/push";
-import { YENI_ILAN_MS } from "@/lib/ilanTazelik";
+import { yeniIlanSinir } from "@/lib/ilanTazelik";
 import { ayNetleri } from "@/lib/krediKarti";
 import { yuklerAcikMi } from "@/lib/uyeIlan";
 import TirlarOzeti from "@/components/ana/TirlarOzeti";
@@ -68,8 +68,9 @@ export default async function PanelSayfasi() {
       ? (b.uyeId !== null ? anaPrisma : prisma).yukIlani.count({
           where: {
             ...(b.uyeId !== null ? { durum: { notIn: ["ARSIV", "ELENDI"] } } : { durum: "YENI" }),
-            // Yük bul sayfasıyla aynı: son 2 saatte paylaşılan
-            sonGorulme: { gte: new Date(simdi.getTime() - YENI_ILAN_MS) },
+            OR: [{ koridorTipi: null }, { koridorTipi: { not: "VARIS" } }],
+            // Yük bul sayfasıyla aynı tazelik penceresi (gece koruması dahil)
+            sonGorulme: { gte: yeniIlanSinir(simdi) },
           },
         })
       : Promise.resolve(0),

@@ -12,7 +12,11 @@ import { NewMessage, type NewMessageEvent } from "telegram/events/index.js";
 import { prisma } from "@/lib/prisma";
 import { AYAR_ANAHTARLARI, ayarOku } from "@/lib/ayarlar";
 import { telegramGonder } from "@/lib/bildirim/telegram";
+import { illeriBul } from "@/lib/iller";
 import { nabizYaz } from "@/lib/kaynaklar/daemonNabiz";
+import { FOTO_MAX_BAYT, fotoMetni, fotoOkunabilir } from "@/lib/kaynaklar/fotoOku";
+import { entityUrlleriEkle } from "@/lib/kaynaklar/linkHasat";
+import { cepTelefonlariCikar } from "@/lib/kaynaklar/onFiltre";
 import {
   ILK_OKUMA_ADEDI,
   TELEGRAM_UYE,
@@ -70,6 +74,8 @@ function aktivite() {
   sonAktivite = Date.now();
 }
 
+const tgOkunanFotolar = new Map<string, string | null>();
+
 function gonderenUserIdBul(msg: {
   fromId?: unknown;
   senderId?: unknown;
@@ -77,15 +83,125 @@ function gonderenUserIdBul(msg: {
   try {
     const raw = msg.fromId || msg.senderId;
     if (!raw) return null;
-    if (typeof raw === "object" && raw !== null && "userId" in raw) {
-      return String((raw as { userId: unknown }).userId);
+    if (typeof raw === "object" && raw !== null) {
+      if ("userId" in raw) {
+        return String((raw as { userId: unknown }).userId);
+      }
+      // Kanal / grup adına atılan anonim mesajların negatif peerId'sini kişi userId diye kaydetme!
+      if ("channelId" in raw || "chatId" in raw) {
+        return null;
+      }
     }
-    return String(
+    const idStr = String(
       utils.getPeerId(raw as Parameters<typeof utils.getPeerId>[0])
     );
+    return idStr.startsWith("-") ? null : idStr;
   } catch {
     return null;
   }
+}
+
+/** Satır içi butonlar (wa.me/905..., tel:...) ve gizli entity URL'lerini metne ekler. */
+function butonVeLinkleriEkle(ham: string, msg: Api.Message): string {
+  let metin = entityUrlleriEkle(ham, (msg.entities as unknown[]) ?? null);
+  const ekler: string[] = [];
+  const markup = msg.replyMarkup;
+  if (markup && "rows" in markup && Array.isArray(markup.rows)) {
+    for (const row of markup.rows) {
+      if (!row || !("buttons" in row) || !Array.isArray(row.buttons)) continue;
+      for (const btn of row.buttons) {
+        const b = btn as { text?: string; url?: string };
+        if (typeof b.url === "string" && b.url.trim() && !metin.includes(b.url.trim())) {
+          ekler.push(b.url.trim());
+        }
+        if (typeof b.text === "string" && cepTelefonlariCikar(b.text).length > 0 && !metin.includes(b.text.trim())) {
+          ekler.push(b.text.trim());
+        }
+      }
+    }
+  }
+  if (ekler.length > 0) {
+    metin = metin ? `${metin}\n${ekler.join("\n")}` : ekler.join("\n");
+  }
+  return metin.trim();
+}
+
+function gorselMedyaVarMi(msg: Api.Message): boolean {
+  if (msg.photo) return true;
+  if (msg.document && msg.document instanceof Api.Document) {
+    const mime = String(msg.document.mimeType || "");
+    const boyut = Number(msg.document.size || 0);
+    return /^image\/(jpeg|jpg|png|webp)/i.test(mime) && boyut > 0 && boyut <= FOTO_MAX_BAYT;
+  }
+  return false;
+}
+
+/**
+ * Telegram mesajının metnini, buton/entity linklerini, varsa fotoğraf OCR tablosunu
+ * ve numarasızsa yazar/kanal başlığı telefonunu birleştirir.
+ */
+async function zenginTelegramMetni(
+  client: TelegramClient | null,
+  msg: Api.Message,
+  kaynakAd: string,
+  ocrIzin = true
+): Promise<string | null> {
+  const ham = typeof msg.message === "string" ? msg.message.trim() : "";
+  let metin = butonVeLinkleriEkle(ham, msg);
+
+  if (
+    ocrIzin &&
+    client &&
+    gorselMedyaVarMi(msg) &&
+    fotoOkunabilir() &&
+    (!metin || metin.length < 220 || new Set(illeriBul(metin)).size < 2 || cepTelefonlariCikar(metin).length === 0)
+  ) {
+    const anahtar = `${String(msg.peerId ? utils.getPeerId(msg.peerId) : "")}:${msg.id}`;
+    let ocrYazi = tgOkunanFotolar.get(anahtar);
+    if (ocrYazi === undefined) {
+      try {
+        const veri = await client.downloadMedia(msg, {});
+        if (Buffer.isBuffer(veri) && veri.byteLength > 500 && veri.byteLength <= FOTO_MAX_BAYT) {
+          const mime =
+            msg.document instanceof Api.Document && msg.document.mimeType
+              ? msg.document.mimeType
+              : "image/jpeg";
+          ocrYazi = await fotoMetni(veri, mime).catch(() => null);
+        } else {
+          ocrYazi = null;
+        }
+      } catch {
+        ocrYazi = null;
+      }
+      if (tgOkunanFotolar.size > 1500) tgOkunanFotolar.clear();
+      tgOkunanFotolar.set(anahtar, ocrYazi ?? null);
+    }
+    if (ocrYazi) {
+      metin = metin ? `${metin}\n${ocrYazi}` : ocrYazi;
+    }
+  }
+
+  if (!metin) return null;
+
+  if (cepTelefonlariCikar(metin).length === 0) {
+    const sender = (msg as { _sender?: { phone?: string; firstName?: string; lastName?: string } })._sender;
+    const adayMetin = [
+      msg.postAuthor || "",
+      msg.fwdFrom?.fromName || "",
+      sender?.phone ? `+${sender.phone.replace(/\D/g, "")}` : "",
+      sender?.firstName || "",
+      sender?.lastName || "",
+      kaynakAd,
+    ]
+      .filter(Boolean)
+      .join(" ");
+    const yedekTel = cepTelefonlariCikar(adayMetin)[0] || null;
+    if (yedekTel) {
+      metin = `${metin}\nİrtibat: ${yedekTel}`;
+    }
+  }
+
+  return metin.trim() || null;
 }
 
 async function kaynaklariYukle(): Promise<number> {
@@ -192,15 +308,27 @@ async function kacanlariYakala(client: TelegramClient) {
         const mesajlar = await client.getMessages(varlik, {
           limit: ILK_OKUMA_ADEDI,
         });
-        const metinler = mesajlar
-          .filter((m) => typeof m.message === "string" && m.message.trim())
-          .map((m) => ({
+        const hamGelen = mesajlar.filter((m) => m instanceof Api.Message) as Api.Message[];
+        const metinler: {
+          mesajId: number;
+          metin: string;
+          zaman: Date | null;
+          entities: unknown[] | null;
+          gonderenUserId: string | null;
+        }[] = [];
+        let ilkOcrSayac = 0;
+        for (const m of hamGelen) {
+          const zMetin = await zenginTelegramMetni(client, m, k.ad, ilkOcrSayac < 3);
+          if (gorselMedyaVarMi(m)) ilkOcrSayac += 1;
+          if (!zMetin) continue;
+          metinler.push({
             mesajId: m.id,
-            metin: m.message as string,
+            metin: zMetin,
             zaman: m.date ? new Date(m.date * 1000) : null,
-            entities: m.entities ?? null,
+            entities: (m.entities as unknown[]) ?? null,
             gonderenUserId: gonderenUserIdBul(m),
-          }));
+          });
+        }
         const enBuyuk = mesajlar.reduce((s, m) => (m.id > s ? m.id : s), 0);
 
         try {
@@ -335,18 +463,18 @@ async function kacanlariYakala(client: TelegramClient) {
 async function mesajiIsle(event: NewMessageEvent) {
   aktivite();
   const msg = event.message;
-  if (!msg || typeof msg.message !== "string" || !msg.message.trim()) return;
+  if (!msg) return;
 
-  const metin = msg.message.trim();
+  const hamDuz = typeof msg.message === "string" ? msg.message.trim() : "";
   const fromUser = gonderenUserIdBul(msg);
 
   // Özel sohbet cevabı (gönderdiğimiz DM'e yanıt)
   try {
     const peerStr = utils.getPeerId(msg.peerId);
     const grupMu = kaynaklar.has(String(peerStr));
-    if (!grupMu && fromUser) {
+    if (!grupMu && fromUser && hamDuz) {
       const { tdmCevapIsle } = await import("@/lib/kaynaklar/telegramDm");
-      const r = await tdmCevapIsle(fromUser, metin);
+      const r = await tdmCevapIsle(fromUser, hamDuz);
       if (r.islendi) {
         log(`tdm cevap user=${fromUser}`);
         return;
@@ -365,6 +493,9 @@ async function mesajiIsle(event: NewMessageEvent) {
 
   const k = kaynaklar.get(String(peerId));
   if (!k) return;
+
+  const metin = await zenginTelegramMetni(istemci, msg, k.ad, true);
+  if (!metin) return;
 
   const mesajId = msg.id;
   log(`olay grup=#${k.id} "${k.ad}" msg=${mesajId} from=${fromUser || "?"} len=${metin.length}`);
@@ -509,10 +640,47 @@ async function main() {
       );
   }, 15 * 60_000);
 
-  const kaynakTimer = setInterval(() => {
-    kaynaklariYukle()
-      .then((adet) => log(`Kaynak yenilendi: ${adet} grup`))
-      .catch((e) => uyari("kaynak yenileme", e));
+  const kaynakTimer = setInterval(async () => {
+    try {
+      const oncekiIdler = new Set(kaynaklar.keys());
+      const adet = await kaynaklariYukle();
+      log(`Kaynak yenilendi: ${adet} grup`);
+      if (istemci?.connected) {
+        const yeniKatilinanlar = [...kaynaklar.values()].filter(
+          (k) => !oncekiIdler.has(k.chatId) && !k.sonMesajId
+        );
+        for (const k of yeniKatilinanlar.slice(0, 5)) {
+          try {
+            const varlik = await entityBul(istemci, k);
+            if (!varlik) continue;
+            const mesajlar = await istemci.getMessages(varlik, { limit: ILK_OKUMA_ADEDI });
+            const hamGelen = mesajlar.filter((m) => m instanceof Api.Message) as Api.Message[];
+            const metinler: { mesajId: number; metin: string; gonderenUserId: string | null; zaman: Date | null }[] = [];
+            for (const m of hamGelen) {
+              const z = await zenginTelegramMetni(istemci, m, k.ad, false);
+              if (z) {
+                metinler.push({
+                  mesajId: m.id,
+                  metin: z,
+                  gonderenUserId: gonderenUserIdBul(m),
+                  zaman: m.date ? new Date(m.date * 1000) : null,
+                });
+              }
+            }
+            const enBuyuk = mesajlar.reduce((s, m) => (m.id > s ? m.id : s), 0);
+            const rapor = await mesajlariKuyrugaAl([
+              { id: k.id, sonMesajId: enBuyuk > 0 ? enBuyuk : null, mesajlar: metinler },
+            ]);
+            if (enBuyuk > 0) k.sonMesajId = enBuyuk;
+            log(`Yeni grup ilk okuma #${k.id} "${k.ad}": +${rapor.kuyruga} aday`);
+          } catch (e) {
+            uyari("yeni grup ilk okuma", k.ad, e instanceof Error ? e.message : e);
+          }
+        }
+      }
+    } catch (e) {
+      uyari("kaynak yenileme", e);
+    }
   }, KAYNAK_YENILE_MS);
 
   const saglikTimer = setInterval(async () => {

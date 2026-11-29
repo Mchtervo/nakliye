@@ -11,11 +11,14 @@ export type IstanbulYaka = "ANADOLU" | "AVRUPA" | "BILINMIYOR";
 
 /** Anadolu yakası + Gebze hattına yakın semtler (İstanbul iline bağlı). */
 const ANADOLU_SEMTLER = [
-  "tuzla", "orhanli", "tepeoren", "pendik", "kurtkoy", "kartal",
-  "maltepe", "atasehir", "umraniye", "dudullu", "serifali",
-  "sancaktepe", "sultanbeyli", "cekmekoy", "alemdag", "beykoz",
-  "uskudar", "kadikoy", "kavacik", "samandira", "samandıra",
+  "tuzla", "orhanli", "tepeoren", "akfirat", "aydinli", "esenyali", "guzelyali",
+  "pendik", "kurtkoy", "kartal", "maltepe", "atasehir", "ferhatpasa", "kayisdagi", "icerenkoy",
+  "umraniye", "dudullu", "serifali", "imes", "des sanayi",
+  "sancaktepe", "sarigazi", "samandira", "samandıra",
+  "sultanbeyli", "cekmekoy", "alemdag", "omerli", "beykoz", "sile",
+  "uskudar", "kadikoy", "kavacik", "iayosb", "idosb",
   "ist anadolu", "anadolu yakasi", "anadolu yakası", "istanbul anadolu", "anadolu yaka", "ist anad",
+  "a yakasi", "a yakası",
 ];
 
 /** Avrupa yakası — köprü/tünel geçiş ister. */
@@ -30,13 +33,17 @@ const AVRUPA_SEMTLER = [
   "yenibosna", "seyrantepe", "haramidere", "massit", "masit",
   "orucreis", "oruc reis", "ist avrupa", "avrupa yakasi", "avrupa yakası",
   "g o pasa", "b cekmece", "k cekmece", "istanbul avrupa", "avrupa yaka", "ist avr", "istanbul avr",
-  "alibeykoy", "kumburgaz", "selimpasa", "kayasehir", "firuzkoy", "altinsehir", "tasoluk", "bolluca",
-  "habipler", "merter", "davutpasa", "bakirkoy", "eyupsultan", "beyoglu", "yakuplu",
+  "alibeykoy", "kumburgaz", "selimpasa", "kayasehir", "firuzkoy", "tasoluk", "bolluca",
+  "habipler", "merter", "davutpasa", "bakirkoy", "beyoglu", "yakuplu",
   "bahcesehir", "ispartakule", "atisalani", "sultanciftligi", "hasdal", "kemerburgaz",
 ];
 
 const ANADOLU_SADE = ANADOLU_SEMTLER.map(sadelestir).filter(Boolean);
 const AVRUPA_SADE = AVRUPA_SEMTLER.map(sadelestir).filter(Boolean);
+
+function semtGeciyorMu(sade: string, semt: string): boolean {
+  return new RegExp(`(^|\\s)${semt}(?:dan|den|tan|ten|ndan|nden|da|de|ta|te|ya|ye|na|ne|a|e)?(?=\\s|$)`).test(sade);
+}
 
 /** Serbest yer metninden yaka. İlçe yok / sadece il → BILINMIYOR. */
 export function istanbulYakaBul(
@@ -45,16 +52,21 @@ export function istanbulYakaBul(
   const sade = sadelestir(yer || "");
   if (!sade) return "BILINMIYOR";
 
+  // "İstanbul Avrupa / Anadolu", "Avrupa ve Anadolu Yakası" gibi her iki yakayı da kapsayan ifadeler
+  if (/\bavrupa\b/.test(sade) && /\banadolu\b/.test(sade)) {
+    return "BILINMIYOR";
+  }
+
   let anadolu = false;
   let avrupa = false;
   for (const k of ANADOLU_SADE) {
-    if (k.length >= 3 && sade.includes(k)) {
+    if (k.length >= 3 && semtGeciyorMu(sade, k)) {
       anadolu = true;
       break;
     }
   }
   for (const k of AVRUPA_SADE) {
-    if (k.length >= 3 && sade.includes(k)) {
+    if (k.length >= 3 && semtGeciyorMu(sade, k)) {
       avrupa = true;
       break;
     }

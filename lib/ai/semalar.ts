@@ -28,12 +28,12 @@ const ILAN_ALANLARI: Record<string, unknown> = {
   nereden: {
     ...metinVeyaBos,
     description:
-      "Yükleme yeri (il/ilçe), METİNDE GEÇTİĞİ GİBİ ve AYNI satırdaki varışla. Araç/firma adı YAZMA. Yoksa null.",
+      "Yükleme yeri (il/ilçe/OSB), METİNDE GEÇTİĞİ GİBİ. Tek yük anlatan mesajda alt satırdaki varışla birleştirilebilir; çoklu listede başka satırla karıştırma. Araç/firma adı YAZMA. Yoksa null.",
   },
   nereye: {
     ...metinVeyaBos,
     description:
-      "Boşaltma yeri (il/ilçe), METİNDE GEÇTİĞİ GİBİ ve AYNI satırdaki çıkışla. Kırkayak/damper/firma adı YAZMA. Yoksa null.",
+      "Boşaltma yeri (il/ilçe/OSB), METİNDE GEÇTİĞİ GİBİ. Tek yük anlatan mesajda üst satırdaki çıkışla birleştirilebilir; çoklu listede başka satırla karıştırma. Varış hiç yazılmamışsa ('ANKARA YÜKLEME') null bırak. Kırkayak/damper/firma adı YAZMA.",
   },
   yuklemeTarihi: {
     ...metinVeyaBos,

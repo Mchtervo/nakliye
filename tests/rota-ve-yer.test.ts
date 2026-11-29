@@ -1,14 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ilBul, illeriBul } from "../lib/iller.ts";
-import { acikYonBul, hamRotalariCikar, satirYonuSec } from "../lib/kaynaklar/onDedup.ts";
+import { acikYonBul, hamRotalariCikar, irtibatTelefonuBul, satirYonuSec, telefonlariCikar } from "../lib/kaynaklar/onDedup.ts";
 import {
+  bosAracYukAriyorMu,
   elemeSebebi,
   ortakBaglamSatirlari,
   rotaHashleri,
   satirlaraBol,
   yeniSatirlariSec,
 } from "../lib/kaynaklar/onFiltre.ts";
+import { rotaSatiriniBul } from "../lib/kaynaklar/rotaDogrula.ts";
+import { istanbulYakaBul } from "../lib/istanbulYaka.ts";
+import { hepsiKoridorDisiMi } from "../lib/kaynaklar/koridorOnEleme.ts";
 import { batchRotaTekrariMi } from "../lib/kaynaklar/kaydet.ts";
 import { parcaYukMu } from "../lib/kaynaklar/parcaYuk.ts";
 import {
@@ -288,4 +292,83 @@ test("fbGonderiTazeMi ve cookieEditoruPlaywrightaCevir: Şimdi kelimesini tanır
       ])
     )
   );
+});
+
+test("telefonlariCikar ve irtibatTelefonuBul: 0'sız, parantezli, 0090 ve wa.me numaralarını çözer; Facebook URL ID'lerini yakalamaz", () => {
+  assert.deepEqual(telefonlariCikar("Ankara -> Bursa 13.60 tır 532 123 45 67"), ["05321234567"]);
+  assert.deepEqual(telefonlariCikar("İrtibat: 0 (542) 111-22-33"), ["05421112233"]);
+  assert.deepEqual(telefonlariCikar("Tel: 0090 533 987 65 43"), ["05339876543"]);
+  assert.deepEqual(telefonlariCikar("WhatsApp: https://wa.me/905354443322"), ["05354443322"]);
+  assert.equal(irtibatTelefonuBul("İRT NO: 532 123 45 67"), "05321234567");
+  // URL içindeki 10 haneli grup/gönderi ID'si veya alt satıra taşan fiyat telefon sayılmaz
+  assert.deepEqual(telefonlariCikar("https://www.facebook.com/groups/5321234567/posts/5441234567"), []);
+  assert.deepEqual(telefonlariCikar("Navlun 532\n123 45 67 TL"), []);
+});
+
+test("elemeSebebi ve bosAracYukAriyorMu: 7/24 telefon hatasını, çıkış ilanını ve araç aranıyor yüklerini korur; boş araç şoförünü eler", () => {
+  const koridor = new Set(["Ankara", "Bursa", "İstanbul", "Kocaeli"]);
+  // Eskiden "7/24" -> "7 24" olup içindeki "7 24" dizisi yüzünden bu telefonu SPAM sanıyordu!
+  assert.equal(elemeSebebi("ANKARA -> BURSA KAPALI KASA 0544 127 24 35", koridor), null);
+  assert.equal(elemeSebebi("ANKARA ÇIKIŞ İLANI -> BURSA 13.60 TIR 0532 111 22 33", koridor), null);
+  assert.equal(elemeSebebi("ELİFSAN PLASTİK GEBZE -> ANKARA TIR 0532 111 22 33", koridor), null);
+  assert.equal(elemeSebebi("ANKARA YÜKLEMELİ KAPALI KASA ACİL ARAÇ ARANIYOR 0532 111 22 33", koridor), null);
+
+  // Şoförün boş aracına yük aradığı mesajlar elenir
+  assert.equal(bosAracYukAriyorMu("Ankara'da boş tırım var İzmir'e yük arıyorum 0532 111 22 33"), true);
+  assert.equal(elemeSebebi("Ankara'da boş tırım var Bursa'ya yük arıyorum 0532 111 22 33", koridor), "SPAM");
+  // Gerçek yükçünün "yükümüz var araç aranıyor" mesajı elenmez
+  assert.equal(bosAracYukAriyorMu("Ankara -> Bursa 24 ton yükümüz var 13.60 tır aranıyor 0532 111 22 33"), false);
+});
+
+test("illeriBul: 3 harfli kısaltma ekleri (İst'dan, Ank'dan, Çan'dan) ve OSB çakışmaları (Muradiye OSB, MKP) doğru çözülür", () => {
+  assert.deepEqual(illeriBul("İst'dan Ank'ya 13.60 tır"), ["İstanbul", "Ankara"]);
+  assert.deepEqual(illeriBul("Ank'dan İzm'den yükleme Çan'dan seramik"), ["Ankara", "İzmir", "Çanakkale"]);
+  assert.equal(ilBul("Muradiye OSB"), "Manisa");
+  assert.equal(ilBul("M.Kemalpaşa"), "Bursa");
+  assert.equal(ilBul("MKP"), "Bursa");
+  assert.equal(ilBul("GOSB"), "Kocaeli");
+  assert.equal(ilBul("Tosçelik"), "Osmaniye");
+  assert.equal(ilBul("Filyos"), "Zonguldak");
+  // "vana", "iste" gibi kelimeler 3 harfli il sanılmaz
+  assert.equal(ilBul("çelik vana malzemesi"), null);
+});
+
+test("istanbulYakaBul ve rotaSatiriniBul: Anadolu OSB/semtlerini korur ve listede doğru satırı bulur", () => {
+  assert.equal(istanbulYakaBul("Ferhatpaşa"), "ANADOLU");
+  assert.equal(istanbulYakaBul("Tuzla Aydınlı"), "ANADOLU");
+  assert.equal(istanbulYakaBul("Akfırat"), "ANADOLU");
+  assert.equal(istanbulYakaBul("İstanbul Avrupa / Anadolu"), "BILINMIYOR");
+  assert.equal(istanbulYakaBul("Esenyurt"), "AVRUPA");
+
+  const liste = "ANKARA YÜKLEMELİ:\nİSTANBUL ESENYURT 13.60 TIR\nİSTANBUL TUZLA 13.60 TIR\n0532 111 22 33";
+  assert.equal(rotaSatiriniBul("Ankara", "Tuzla", liste), "İSTANBUL TUZLA 13.60 TIR");
+});
+
+test("fbGonderiTazeMi: Türkçe 15d (dakika), 2s (saat) ile 3g (gün) ve 2h (hafta) birimlerini karıştırmaz", () => {
+  assert.equal(fbGonderiTazeMi("Özkan Lojistik · 15d ·"), true);
+  assert.equal(fbGonderiTazeMi("Özkan Lojistik · 5 d ·"), true);
+  assert.equal(fbGonderiTazeMi("Özkan Lojistik · 2s ·"), true);
+  assert.equal(fbGonderiTazeMi("3D Lojistik · 10 dk ·"), true);
+  assert.equal(fbGonderiTazeMi("Özkan Lojistik · 6s ·"), false);
+  assert.equal(fbGonderiTazeMi("Özkan Lojistik · 3g ·"), false);
+  assert.equal(fbGonderiTazeMi("Özkan Lojistik · 2h ·"), false);
+  assert.equal(fbGonderiTazeMi("John Logistics · Just now · Public"), true);
+  assert.equal(fbGonderiTazeMi("John Logistics · 3d · Public"), false);
+});
+
+test("yukGrubuAdiMi, katilimRedSebebi ve hepsiKoridorDisiMi: karma tır gruplarını, nakliye borsasını ve dönüş (VARIS) rotalarını korur", () => {
+  assert.equal(yukGrubuAdiMi("TÜRKİYE TIR KAMYON KAMYONET YÜK GRUBU"), true);
+  assert.equal(yukGrubuAdiMi("NAKLİYECİLER YÜK PAZARI"), true);
+  assert.equal(yukGrubuAdiMi("Sadece Panelvan Kamyonet Şehir İçi"), false);
+  assert.equal(yukGrubuAdiMi("İkinci El Oto Pazarı"), false);
+
+  assert.equal(katilimRedSebebi("Türkiye Nakliye Borsası (REKLAM YASAK - SOHBETSİZ)"), null);
+  assert.equal(katilimRedSebebi("Ankara - Trabzon Tır Yük İlanları"), null);
+  assert.equal(katilimRedSebebi("Karadeniz Yıldızı Lojistik"), null);
+
+  const koridor = new Set(["Ankara", "Kocaeli"]);
+  // Dönüş yükü (Erzurum -> Ankara) varışı koridorda olduğu için ön elemede kapatılmaz
+  assert.equal(hepsiKoridorDisiMi("ERZURUM -> ANKARA 13.60 TIR\n0532 111 22 33", koridor), false);
+  // Varışı koridor dışına giden (Ankara -> Erzurum) kapatılır
+  assert.equal(hepsiKoridorDisiMi("ANKARA -> ERZURUM 13.60 TIR\n0532 111 22 33", koridor), true);
 });

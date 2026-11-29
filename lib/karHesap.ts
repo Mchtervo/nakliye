@@ -14,8 +14,8 @@ export const VARSAYILAN_MALIYET = {
   sabitTlKm: 2.5,
   /** ₺ / km HGS tahmini */
   hgsTlKm: 0.2,
-  /** İstiap haddi (ton) — üstü tonaj aşımı */
-  tonaj: 26,
+  /** İstiap haddi (ton) — Türkiye 40t + %5 kantar toleransı ile standart 13.60 tırda 27–28 ton normaldir */
+  tonaj: 28,
 } as const;
 
 export type MaliyetAyarlari = {

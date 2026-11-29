@@ -13,6 +13,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { illeriBul } from "@/lib/iller";
+import { FOTO_MAX_BAYT, fotoMetni, fotoOkunabilir } from "@/lib/kaynaklar/fotoOku";
+import { cepTelefonlariCikar } from "@/lib/kaynaklar/onFiltre";
 
 export const FACEBOOK_GRUP = "FACEBOOK_GRUP";
 export const FB_DIZIN = process.env.FB_TARAYICI_DIR || "/home/yukavci/fbtest";
@@ -288,23 +291,47 @@ export function fbOturumKaydet(hamMetin: string): { cerezSayisi: number; kullani
 }
 
 export type FbGrup = { id: string; ad: string };
-export type FbGonderi = { metin: string; anahtar: string; tazeMi?: boolean };
+export type FbGonderi = { metin: string; anahtar: string; tazeMi?: boolean; bayatMi?: boolean };
 
 /**
- * Gönderi kartının üst başlığındaki süre bilgisinden son ~2 saat içinde atılıp atılmadığını anlar.
- * İlk kez okunan yeni bir grupta dünkü eski ilanları almaz, son 2 saatin sıcak yüklerini kaçırmaz.
+ * Gönderi başlığında açıkça bayat/sabitlenmiş ifade (Dün, 3g, 2h=hafta, Sabitlendi, ay adı vb.) var mı?
  */
-export function fbGonderiTazeMi(kartBasi: string): boolean {
-  const s = (kartBasi || "").slice(0, 240);
+export function fbGonderiBayatMi(kartBasi: string): boolean {
+  const s = (kartBasi || "").replace(/\u00A0/g, " ").slice(0, 240);
   if (!s) return false;
   if (
-    /(?:^|[\s·•])(?:([3-9]|1\d|2[0-4])\s*(?:saat|sa\.?|h)|d[üu]n|yesterday|\d+\s*(?:g[üu]n|hafta|ay|y[ıi]l|d|w))(?=$|[\s·•.,])/iu.test(
+    /(?:^|[\s·•])(?:[Dd][üu]n|[Yy]esterday|[Ss]abitlendi|[Pp]inned|\d{1,2}\s+(?:Oca|Şub|Mar|Nis|May|Haz|Tem|Ağu|Eyl|Eki|Kas|Ara|Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık|Jan|Feb|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec))(?=$|[\s·•.,])/u.test(
       s
     )
   ) {
-    return false;
+    return true;
   }
-  return /(?:^|[\s·•])(?:az\s*[öo]nce|[şs]imdi|just\s*now|\d{1,2}\s*(?:dk\.?|dakika|d|m|min)|[12]\s*(?:saat|sa\.?|h))(?=$|[\s·•.,])/iu.test(
+  const ingilizceMi = /\b(?:Just\s*now|hrs?|mins?|secs?|weeks?|days?|Shared\s+with|Public|Private)\b/.test(s);
+  if (ingilizceMi) {
+    return /(?:^|[\s·•])(?:(?:[5-9]|1\d|2[0-4])\s*(?:h|hrs?|hours?)|\d+\s*(?:d|days?|w|wks?|weeks?|mo|y|yrs?))(?=$|[\s·•.,])/u.test(
+      s
+    );
+  }
+  // Türkçe (tr-TR): d=dakika, s=saat, g=gün, h=hafta (tek harfliler küçük harfe duyarlı; "3D Lojistik" vurulmaz)
+  return /(?:^|[\s·•])(?:(?:[5-9]|1\d|2[0-4])\s*(?:s|[Ss]aat|[Ss]a\.?)|\d+\s*(?:g|[Gg][üu]n|h|[Hh]f\.?|[Hh]afta|[Aa]y|y|[Yy][ıi]l))(?=$|[\s·•.,])/u.test(
+    s
+  );
+}
+
+/**
+ * Gönderi kartının üst başlığındaki süre bilgisinden son ~4 saat içinde atılıp atılmadığını anlar.
+ * Türkçe Facebook'taki "5d" / "15 d" (dakika) ve "1s" / "2s" (saat) ile İngilizce birimleri karıştırmaz.
+ */
+export function fbGonderiTazeMi(kartBasi: string): boolean {
+  const s = (kartBasi || "").replace(/\u00A0/g, " ").slice(0, 240);
+  if (!s || fbGonderiBayatMi(s)) return false;
+  const ingilizceMi = /\b(?:Just\s*now|hrs?|mins?|secs?|weeks?|days?|Shared\s+with|Public|Private)\b/.test(s);
+  if (ingilizceMi) {
+    return /(?:^|[\s·•])(?:[Jj]ust\s*now|\d{1,2}\s*(?:s|secs?|m|mins?|minutes?)|[1-4]\s*(?:h|hrs?|hours?))(?=$|[\s·•.,])/u.test(
+      s
+    );
+  }
+  return /(?:^|[\s·•])(?:[Aa]z\s*[öo]nce|[Şş]imdi|\d{1,2}\s*(?:sn\.?|saniye|d|[Dd]k\.?|[Dd]akika)|[1-4]\s*(?:s|[Ss]aat|[Ss]a\.?))(?=$|[\s·•.,])/u.test(
     s
   );
 }
@@ -493,18 +520,50 @@ export function fbDisBaglantiCoz(href: string): string | null {
   return m ? m[0] : null;
 }
 
-/** Grubun en yeni gönderileri (kronolojik sırayla; renkli arka plan kartları + WhatsApp link kartları dahil). */
+const fbOkunanGorseller = new Map<string, string | null>();
+
+function gorselOnbellekAnahtari(url: string): string {
+  try {
+    const u = new URL(url);
+    return u.pathname;
+  } catch {
+    return url.slice(0, 160);
+  }
+}
+
+/** Grubun en yeni gönderileri (kronolojik sırayla; renkli arka plan kartları + yazar başlığı telefonu + görsel OCR dahil). */
 export async function grupGonderileri(sayfa: Sayfa, grupId: string, kaydirma = 5): Promise<FbGonderi[]> {
   await sayfa.goto(`https://www.facebook.com/groups/${grupId}/?sorting_setting=CHRONOLOGICAL`, { waitUntil: "domcontentloaded", timeout: 60000 });
   await bekle(rastgele(5000, 7000));
   oturumKontrol(sayfa);
   const toplanan = new Map<string, FbGonderi>();
+  let grupOcrSayac = 0;
+
   for (let i = 0; i < kaydirma; i++) {
-    for (const b of await sayfa.locator("div[role=button]").filter({ hasText: /^(Daha fazlasını gör|Devamını Gör|Devamını gör|See more)$/i }).all()) {
-      await b.click({ timeout: 1000 }).catch(() => null);
-    }
+    // Sabit üst çubuk (sticky header) Playwright pointer tıklamasını kestiği için doğrudan DOM click() çalıştır
+    await sayfa
+      .evaluate(() => {
+        const dugmeler = Array.from(document.querySelectorAll("div[role=button], span[role=button]"));
+        for (const el of dugmeler) {
+          const t = String((el as HTMLElement).innerText || "").replace(/^[\s….·]+/, "").trim();
+          if (/^(Daha fazlasını gör|Devamını Gör|Devamını gör|See more)$/i.test(t)) {
+            try {
+              (el as HTMLElement).click();
+            } catch {
+              // yoksay
+            }
+          }
+        }
+      })
+      .catch(() => null);
     await bekle(700);
-    const hamKartlar: { metin: string; baslik: string; linkler: string[] }[] = await sayfa.$$eval(
+    const hamKartlar: {
+      metin: string;
+      baslik: string;
+      linkler: string[];
+      altMetinler: string[];
+      gorselUrl: string | null;
+    }[] = await sayfa.$$eval(
       "div[role=feed] > div, div[role=main] div[role=article]",
       (kutular: any[]) =>
         kutular
@@ -522,15 +581,17 @@ export async function grupGonderileri(sayfa: Sayfa, grupId: string, kaydirma = 5
               .join("\n");
 
             // Renkli arka planlı büyük yazılı Facebook yük kartlarında data-ad-preview olmaz:
-            // kart içindeki yaprak div[dir=auto] metinlerini topla (ilk satır yazar adı olduğu için hepsini al).
+            // kart içindeki yaprak div[dir=auto] metinlerini topla (10-11 haneli telefon ve kısa şehir adları silinmesin diye >=4 karakter).
             if (!metin) {
               const dirAuto = (Array.from(x.querySelectorAll("div[dir=auto]")) as any[])
                 .filter((el) => !el.querySelector("div[dir=auto]"))
                 .map((el) => String(el?.innerText || "").trim())
                 .filter(
                   (s) =>
-                    s.length >= 12 &&
-                    !/^(Beğen|Yorum Yap|Paylaş|Gönder|Like|Comment|Share)$/i.test(s)
+                    s.length >= 4 &&
+                    !/^(Beğen|Yorum Yap|Paylaş|Gönder|Yorum yaz\.\.\.|Tüm yorumları gör|En ilgili|Like|Comment|Share|Write a comment\.\.\.)$/i.test(
+                      s
+                    )
                 );
               metin = [...new Set(dirAuto)].join("\n");
             }
@@ -539,16 +600,38 @@ export async function grupGonderileri(sayfa: Sayfa, grupId: string, kaydirma = 5
               .map((a) => String(a?.href || ""))
               .filter(Boolean);
 
-            // Zaman damgası: gövdedeki "13.60 m" veya "3 saat içinde" metni başlığa karışmasın
+            const gorseller = Array.from(x.querySelectorAll("img")) as any[];
+            const altMetinler: string[] = [];
+            let gorselUrl: string | null = null;
+            for (const img of gorseller) {
+              const src = String(img?.src || "");
+              if (!src || /emoji|static\.xx\.fbcdn/i.test(src)) continue;
+              const w = Number(img?.naturalWidth || img?.width || 0);
+              const h = Number(img?.naturalHeight || img?.height || 0);
+              if (w > 0 && w < 140 && h > 0 && h < 140) continue; // profil avatarı
+              const alt = String(img?.getAttribute?.("alt") || "").trim();
+              if (alt.length >= 15 && !/profil resmi|profile picture/i.test(alt)) {
+                altMetinler.push(
+                  alt.replace(/^(Görselde şunlar olabilir:\s*|May be an image of\s*(?:text that says\s*)?)/i, "").trim()
+                );
+              }
+              if (!gorselUrl && /scontent/i.test(src) && (w === 0 || w >= 200)) {
+                gorselUrl = src;
+              }
+            }
+
+            // Zaman damgası + paylaşan adı (ilk 200 karakter): gövdedeki "13.60 m" başlığa karışmasın
             const tamIcMetin = String(x?.innerText || "");
             const ilkMesajYeri = metin ? tamIcMetin.indexOf(metin.slice(0, 25)) : -1;
             const ustKisim =
-              ilkMesajYeri > 0 ? tamIcMetin.slice(0, ilkMesajYeri) : tamIcMetin.slice(0, 140);
+              ilkMesajYeri > 0 ? tamIcMetin.slice(0, ilkMesajYeri) : tamIcMetin.slice(0, 160);
 
             return {
               metin,
-              baslik: ustKisim.slice(0, 200),
+              baslik: ustKisim.slice(0, 220),
               linkler,
+              altMetinler,
+              gorselUrl,
             };
           })
     );
@@ -556,19 +639,76 @@ export async function grupGonderileri(sayfa: Sayfa, grupId: string, kaydirma = 5
       const disLinkler = [
         ...new Set(k.linkler.map((h) => fbDisBaglantiCoz(h)).filter((u): u is string => Boolean(u))),
       ];
-      let metin = k.metin
-        .replace(/\s*(Daha fazlasını gör|Daha azını gör|Devamını Gör|Devamını gör)\s*$/i, "")
+      let hamGovde = k.metin
+        .replace(/\s*(…\s*)?(Daha fazlasını gör|Daha azını gör|Devamını Gör|Devamını gör|See more)\s*$/i, "")
         .trim();
       for (const link of disLinkler) {
-        if (!metin.includes(link)) {
-          metin = metin ? `${metin}\n${link}` : link;
+        if (!hamGovde.includes(link)) {
+          hamGovde = hamGovde ? `${hamGovde}\n${link}` : link;
         }
       }
-      if (metin.length < 15) continue;
-      const anahtar = gonderiAnahtari(metin);
-      if (!toplanan.has(anahtar)) {
-        toplanan.set(anahtar, { metin, anahtar, tazeMi: fbGonderiTazeMi(k.baslik) });
+      for (const alt of k.altMetinler) {
+        if (alt && !hamGovde.includes(alt.slice(0, 25))) {
+          hamGovde = hamGovde ? `${hamGovde}\n${alt}` : alt;
+        }
       }
+
+      const anahtarKaynagi = hamGovde || (k.gorselUrl ? gorselOnbellekAnahtari(k.gorselUrl) : "");
+      if (anahtarKaynagi.length < 12) continue;
+      const anahtar = gonderiAnahtari(anahtarKaynagi);
+      if (toplanan.has(anahtar)) continue;
+
+      const tazeMi = fbGonderiTazeMi(k.baslik);
+      const bayatMi = fbGonderiBayatMi(k.baslik);
+      let metin = hamGovde;
+
+      // Görsel tablo / kağıt ilanlarında (bayat değilse ve metinde 2 il veya telefon eksikse) OCR ile oku
+      if (
+        !bayatMi &&
+        k.gorselUrl &&
+        grupOcrSayac < 4 &&
+        fotoOkunabilir() &&
+        (!metin || metin.length < 180 || new Set(illeriBul(metin)).size < 2 || cepTelefonlariCikar(metin).length === 0)
+      ) {
+        const gAnahtar = gorselOnbellekAnahtari(k.gorselUrl);
+        let ocrMetin = fbOkunanGorseller.get(gAnahtar);
+        if (ocrMetin === undefined) {
+          grupOcrSayac += 1;
+          try {
+            const resp = await fetch(k.gorselUrl, { signal: AbortSignal.timeout(12_000) });
+            if (resp.ok) {
+              const buf = Buffer.from(await resp.arrayBuffer());
+              if (buf.byteLength > 1000 && buf.byteLength <= FOTO_MAX_BAYT) {
+                const mime = resp.headers.get("content-type")?.split(";")[0] || "image/jpeg";
+                ocrMetin = await fotoMetni(buf, mime).catch(() => null);
+              } else {
+                ocrMetin = null;
+              }
+            } else {
+              ocrMetin = null;
+            }
+          } catch {
+            ocrMetin = null;
+          }
+          if (fbOkunanGorseller.size > 1500) fbOkunanGorseller.clear();
+          fbOkunanGorseller.set(gAnahtar, ocrMetin ?? null);
+        }
+        if (ocrMetin) {
+          metin = metin ? `${metin}\n${ocrMetin}` : ocrMetin;
+        }
+      }
+
+      // Komisyoncu profil/sayfa adında telefon yazıp gönderi gövdesine numara yazmadıysa ("Özkan Lojistik 0532...")
+      // şehir adı halüsinasyonu üretmemek için yalnız telefon numarasını "İrtibat:" olarak ekle!
+      if (cepTelefonlariCikar(metin).length === 0) {
+        const baslikTeller = cepTelefonlariCikar(k.baslik);
+        if (baslikTeller.length > 0) {
+          metin = metin ? `${metin}\nİrtibat: ${baslikTeller[0]}` : `İrtibat: ${baslikTeller[0]}`;
+        }
+      }
+
+      if (metin.length < 15) continue;
+      toplanan.set(anahtar, { metin, anahtar, tazeMi, bayatMi });
     }
     await sayfa.mouse.wheel(0, rastgele(2000, 2800));
     await bekle(rastgele(2000, 3200));

@@ -263,11 +263,11 @@ const KATILIM_RED_TERIMLER = [
   "yuksek ihtisas", "egitim",
   // Spam
   "bahis", "escort", "kripto", "forex", "bitcoin",
-  "evden eve", "ceyiz", "kurye", "motokurye", "moto kurye",
-  // Yurtdışı hat (koridor dışı)
+  "evden eve", "ceyiz tasima", "motokurye", "moto kurye",
+  // Yurtdışı hat (koridor dışı; "avrupa" ayrı aşağıda Anadolu/Gebze istisnasıyla kontrol edilir!)
   "iran", "irak", "iraq", "azerbaycan", "azerbaijan",
   "gurcistan", "kazakistan", "ozbekistan", "turkmenistan",
-  "rusya", "russia", "avrupa", "almanya", "germany",
+  "rusya", "russia", "almanya", "germany",
 ];
 
 /** Başlıkta geçince öncelik puanı (katılım sırası). Avrupa semt yok. */
@@ -313,6 +313,22 @@ function kirilVarMi(metin: string): boolean {
   return /[\u0400-\u04FF]/.test(metin);
 }
 
+function baslikTerimVarMi(sade: string, terim: string): boolean {
+  const k = sadelestir(terim);
+  if (!k) return false;
+  // Kelime sınırı: "dizi" -> "Karadeniz Yıldızı", "iran" -> "Kıran", "irak" -> "Çırak" yanlış eşleşmesin;
+  // ayrıca "(REKLAM YASAK / SOHBETSİZ / EVDEN EVE YOK)" kural uyarıları grubu reddettirmesin!
+  const re = new RegExp(`(?:^|\\s)(${k})(?:lar|ler|si|su|i|u)?(?=\\s|$)`, "g");
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(sade)) !== null) {
+    const sonrasi = sade.slice(m.index + m[0].length, m.index + m[0].length + 20);
+    if (!/^\s*(yasak\w*|yok\w*|olmaz|degil|haric)/.test(sonrasi)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Katılım öncesi eleme. Sebep dönerse RED — katılma / ADAY oluşturma.
  */
@@ -323,39 +339,42 @@ export function katilimRedSebebi(baslik: string): string | null {
 
   const sade = sadelestir(ham);
 
-  // borsa — ama "yük borsası" serbest
+  // borsa — "yük borsası", "nakliye borsası", "lojistik borsası", "tır/kamyon borsası" serbest; finans/hisse borsası RED
   if (
-    sade.includes("borsa") &&
-    !sade.includes("yuk borsa") &&
+    /\bborsa\w*/.test(sade) &&
+    !/\b(yuk|nakliye|nakliyat|lojistik|tir|kamyon|navlun)\s*borsa/.test(sade) &&
     !sade.includes("yukborsa")
   ) {
     return "borsa";
   }
 
   for (const t of KATILIM_RED_TERIMLER) {
-    const k = sadelestir(t);
-    if (k && sade.includes(k)) return t;
+    if (baslikTerimVarMi(sade, t)) return t;
   }
 
   for (const t of ISTENMEYEN_TERIMLER) {
-    const k = sadelestir(t);
-    if (k && sade.includes(k)) return t;
+    if (t === "sohbet" && /\bsohbetsiz\b/.test(sade)) continue;
+    if (baslikTerimVarMi(sade, t)) return t;
   }
 
-  for (const il of KATILIM_DISI_IL_KELIMELER) {
-    if (sade.includes(il)) return `koridor dışı il: ${il}`;
+  // Yalnız koridor dışı yerel grupları reddet; "Ankara - Trabzon" gibi çapraz hat gruplarını (koridor ili de varsa) koru
+  const koridorPuani = koridorBaslikOnceligi(ham);
+  if (koridorPuani === 0) {
+    for (const il of KATILIM_DISI_IL_KELIMELER) {
+      if (baslikTerimVarMi(sade, il)) return `koridor dışı il: ${il}`;
+    }
   }
 
   // Avrupa yakası / Hadımköy grubu — koridor Anadolu+Gebze hattı değilse RED
   const avrupaIm = [
     "avrupa yakasi", "avrupa yakası", "hadimkoy", "hadımkoy",
     "ikitelli", "esenyurt", "ambarli", "beylikduzu", "silivri",
-  ].some((k) => sade.includes(sadelestir(k)));
+  ].some((k) => baslikTerimVarMi(sade, k));
   if (avrupaIm) {
     const hatIm = [
       "anadolu", "gebze", "kocaeli", "ankara", "bolu", "tuzla",
       "pendik", "dilovasi", "cayirova", "sakarya", "duzce",
-    ].some((k) => sade.includes(sadelestir(k)));
+    ].some((k) => baslikTerimVarMi(sade, k));
     if (!hatIm) return "avrupa yakası / köprü hattı";
   }
 

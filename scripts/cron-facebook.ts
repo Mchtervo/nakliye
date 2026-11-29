@@ -8,7 +8,7 @@
  *   npm run ts -- scripts/cron-facebook.ts
  */
 import { prisma } from "@/lib/prisma";
-import { katilimRedSebebi } from "@/lib/bolgeler";
+import { katilimRedSebebi, koridorBaslikOnceligi } from "@/lib/bolgeler";
 import { hasatLinkleriniKaydet, linkleriHasatEt } from "@/lib/kaynaklar/linkHasat";
 import { mesajlariKuyrugaAl } from "@/lib/kaynaklar/telegramUye";
 import {
@@ -32,7 +32,7 @@ import {
 } from "@/lib/kaynaklar/facebook";
 import { sessizKaynaklar } from "@/lib/kaynaklar/verimsizKaynak";
 
-const TUR_BASINA_GRUP = Number(process.env.FB_TUR_GRUP) || 6;
+const TUR_BASINA_GRUP = Number(process.env.FB_TUR_GRUP) || 10;
 const LISTE_YENILE_MS = 2 * 60 * 60 * 1000;
 const KESIF_ARA_MS = 3 * 3600e3;
 const AKTIF_ACIK_TAVAN = 55;
@@ -51,6 +51,8 @@ export function fbYukGrubuUygunMu(ad: string): boolean {
   if (!ad || ad.trim().length < 4) return false;
   if (alakasizGrupAdiMi(ad)) return false;
   if (katilimRedSebebi(ad)) return false;
+  // Sadece boş araç paylaşan şoför gruplarını atla ("Yük ve Boş Araç" ise kalsın)
+  if (/bo[şs]\s*ara[çc]/i.test(ad) && !/y[üu]k/i.test(ad)) return false;
   return (
     yukGrubuAdiMi(ad) ||
     /nakliy|y[üu]k|lojistik|t[ıi]r|kamyon|sevkiyat|ta[şs][ıi]ma|garaj|ambar|koop/i.test(ad)
@@ -79,17 +81,23 @@ async function listeYenile(sayfa: Parameters<typeof katilinanGruplar>[0]): Promi
   const gruplar = await katilinanGruplar(sayfa);
   const mevcutlar = await prisma.ilanKaynagi.findMany({
     where: { tur: FACEBOOK_GRUP, hedef: { in: gruplar.map((g) => g.id) } },
-    select: { hedef: true, aktif: true, durum: true },
+    select: { hedef: true, aktif: true, durum: true, hasatKaynak: true, sonHata: true },
   });
   const mevcutHarita = new Map(mevcutlar.map((m) => [m.hedef, m]));
 
   let yuk = 0;
   for (const g of gruplar) {
     const uygun = fbYukGrubuUygunMu(g.ad);
+    const oncelik = 80 + koridorBaslikOnceligi(g.ad) * 15;
     if (uygun) yuk += 1;
     const varOlan = mevcutHarita.get(g.id);
-    // Yöneticinin Ayarlar'dan elle duraklattığı (PASIF) grubu yeniden zorla açma
-    const elleDuraklatilmis = varOlan?.durum === "PASIF" && varOlan.aktif === false;
+    // Yöneticinin Ayarlar'dan elle duraklattığı grubu yeniden zorla açma;
+    // ANCAK katılım isteği onaylanmış ("FB istek gönderildi") grupları mutlaka AKTIF yap!
+    const istekBekliyordu =
+      varOlan?.hasatKaynak === "FB istek gönderildi" ||
+      /istek gönderildi|üyelik sorusu|katıl butonu/i.test(varOlan?.sonHata || "");
+    const elleDuraklatilmis =
+      varOlan?.durum === "PASIF" && varOlan.aktif === false && !istekBekliyordu;
     await prisma.ilanKaynagi.upsert({
       where: { tur_hedef: { tur: FACEBOOK_GRUP, hedef: g.id } },
       create: {
@@ -98,7 +106,7 @@ async function listeYenile(sayfa: Parameters<typeof katilinanGruplar>[0]): Promi
         ad: g.ad.slice(0, 120),
         aktif: uygun,
         durum: uygun ? "AKTIF" : "PASIF",
-        oncelik: 80,
+        oncelik,
         hasatKaynak: "FB üye",
       },
       update: elleDuraklatilmis
@@ -107,7 +115,7 @@ async function listeYenile(sayfa: Parameters<typeof katilinanGruplar>[0]): Promi
             ad: g.ad.slice(0, 120),
             aktif: uygun,
             durum: uygun ? "AKTIF" : "PASIF",
-            oncelik: 80,
+            oncelik,
             hasatKaynak: "FB üye",
             sonHata: null,
           },
@@ -294,9 +302,10 @@ async function guvenliKatilimYap(sayfa: Parameters<typeof fbGrubaGuvenliKatil>[0
           : "Katıl butonu görünmedi",
     },
   });
+  // SORULU_ATLANDI durumunda pencere gönderilmeden kapatıldığı için günlük 5 katılım kotasını yakma;
+  // yalnız art arda tıklama olmaması için zaman damgasını güncelle.
   if (sonuc === "SORULU_ATLANDI") {
-    // Katıl tıklaması Facebook'a gittiği için 65 dk bekleme ve günlük kota sayılır
-    await ayarKaydet(KATILIM_SAYAC_ANAHTAR, `${gun}:${sayac.adet + 1}:${Date.now()}`);
+    await ayarKaydet(KATILIM_SAYAC_ANAHTAR, `${gun}:${sayac.adet}:${Date.now()}`);
   }
 }
 
@@ -382,7 +391,9 @@ async function main() {
         }
       }
 
-      const adayGonderiler = ilkKez ? taze.filter((g) => g.tazeMi) : taze;
+      const adayGonderiler = ilkKez
+        ? taze.filter((g) => g.tazeMi)
+        : taze.filter((g) => !g.bayatMi);
       if (adayGonderiler.length === 0) {
         console.log(
           `[facebook] ${k.ad.slice(0, 40)}: ${gonderiler.length} gönderi${

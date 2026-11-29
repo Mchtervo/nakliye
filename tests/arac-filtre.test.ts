@@ -3,9 +3,12 @@ import assert from "node:assert/strict";
 import {
   aracKoduBul,
   aracMetniUyuyorMu,
+  aracYerAdiMi,
   standartTirGenislet,
+  tirUzunlukMetre,
   type AracTipiKodu,
 } from "../lib/arac.ts";
+import { parcaYukMu } from "../lib/kaynaklar/parcaYuk.ts";
 import { aracKosulu } from "../lib/kaynaklar/filtre.ts";
 import type { AiTercihleri } from "../lib/ayarlar.ts";
 
@@ -85,4 +88,32 @@ test("aracKosulu: DB sorgusu üçlüyü ve kodsuz (düz tır) ilanları kapsar",
   assert.ok(inKodlar.includes("KAPALI_KASA"));
   assert.ok(inKodlar.includes("TENTELI"));
   assert.deepEqual(kosul.OR[0], { aracTipiKod: null });
+});
+
+test("aracYerAdiMi, konteyner aktarma, kısa dorse olmaz ve hafif komple 13.60 tır kuralları gerçek yükleri elemez", () => {
+  assert.equal(aracYerAdiMi("kırkayak"), true);
+  assert.equal(aracYerAdiMi("10 teker kırkayak"), true);
+  assert.equal(aracYerAdiMi("Mersin Konteyner Limanı"), false);
+  assert.equal(aracYerAdiMi("Ankara Kamyon Garajı"), false);
+  assert.equal(aracYerAdiMi("İstanbul Kapalıçarşı"), false);
+
+  assert.equal(tirUzunlukMetre("13.60 kapalı"), 13.6);
+  assert.equal(aracMetniUyuyorMu("konteynerden aktarma 13.60 tenteli", null, ["TENTELI"]), true);
+  assert.equal(aracMetniUyuyorMu("13.60 açık kasa (kısa dorse olmaz)", null, ["TENTELI"]), true);
+
+  // Kapak açmalı hafif komple 13.60 tır ve 1000 kg bigbag birim ağırlığı parça yük sayılmaz
+  assert.equal(
+    parcaYukMu(
+      { yukTipi: "Paletli plastik", tonaj: 2, nereden: "Ankara", nereye: "Bursa" },
+      "ANKARA -> BURSA 13.60 KAPAK AÇMALI KOMPLE TIR 2 TON\n0532 111 22 33"
+    ),
+    false
+  );
+  assert.equal(
+    parcaYukMu(
+      { yukTipi: "1000 kg bigbag gübre", tonaj: null, nereden: "Mersin", nereye: "Konya" },
+      "MERSİN -> KONYA 1000 KG BİGBAG KOMPLE TIR\n0532 111 22 33"
+    ),
+    false
+  );
 });
