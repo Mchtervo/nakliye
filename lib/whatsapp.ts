@@ -1,16 +1,18 @@
 /** Client-safe WhatsApp yardımcılar (AI/prisma yok). */
 
-/** 0532 394 41 04 → 905323944104 */
+/** 0532 394 41 04 / +90 532... / 090532... / 0090532... → 905323944104 */
 export function telefonWaMe(telefon: string | null | undefined): string | null {
   if (!telefon) return null;
-  const rakam = telefon.replace(/\D/g, "");
+  let rakam = telefon.replace(/\D/g, "");
+  if (rakam.startsWith("0090") && rakam.length >= 14) rakam = rakam.slice(2);
+  else if (rakam.startsWith("090") && rakam.length >= 13) rakam = rakam.slice(1);
   if (rakam.length < 10) return null;
   const e164 = rakam.startsWith("90")
     ? rakam.slice(0, 12)
     : rakam.startsWith("0")
       ? `90${rakam.slice(1, 11)}`
       : `90${rakam.slice(0, 10)}`;
-  if (e164.length < 12) return null;
+  if (!/^905\d{9}$/.test(e164)) return null;
   return e164;
 }
 

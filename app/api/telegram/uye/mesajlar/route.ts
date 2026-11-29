@@ -1,3 +1,4 @@
+import { sistemAdinaCalistir } from "@/lib/baglam";
 import { cronKontrol } from "@/lib/cronGuvenlik";
 import { mesajlariKuyrugaAl, type GelenGrup } from "@/lib/kaynaklar/telegramUye";
 
@@ -52,7 +53,9 @@ export async function POST(request: Request) {
   }
 
   try {
-    const rapor = await mesajlariKuyrugaAl(gruplariAyikla(govde));
+    const rapor = await sistemAdinaCalistir(() =>
+      mesajlariKuyrugaAl(gruplariAyikla(govde))
+    );
     return Response.json(rapor);
   } catch (hata) {
     const mesaj = hata instanceof Error ? hata.message : "Mesajlar alınamadı.";

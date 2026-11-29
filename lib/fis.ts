@@ -86,6 +86,9 @@ export async function fisKaydet(
   const buffer = Buffer.from(await dosya.arrayBuffer());
 
   const b = await aktifBaglam();
+  if (b.rol === "anonim") {
+    return { hata: "Oturum gerekli." };
+  }
   if (b.uyeId !== null) {
     const klasor = uyeDosyaKlasoru(b.uyeId);
     await mkdir(klasor, { recursive: true });

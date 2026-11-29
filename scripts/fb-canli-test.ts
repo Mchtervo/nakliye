@@ -1,7 +1,7 @@
 /**
- * Ayarlar > Facebook canlı test & 12 grupluk anlık koridor yük taraması.
+ * Ayarlar > Facebook canlı test & 10 grupluk anlık koridor yük taraması.
  * - Normal kip: 1 grubu hızlıca okuyup bağlantıyı doğrular (~20 sn).
- * - `--tam` kipi: Arka planda 12 aktif yük grubunu gezer, ilerlemeyi Ayar tablosuna yazar,
+ * - `--tam` kipi: Arka planda 10 aktif yük grubunu gezer, ilerlemeyi Ayar tablosuna yazar,
  *   gece saatinde bile (testModu: true) AI kuyruğunu çalıştırıp koridor ilanlarını Yük Bul'a düşürür.
  */
 import { prisma } from "@/lib/prisma";
@@ -13,7 +13,10 @@ import {
   fbDurumOku,
   fbGruplariAra,
   fbHazirMi,
+  fbKilitAl,
   fbOturumAc,
+  gorulenOku,
+  gorulenYaz,
   grupGonderileri,
   katilinanGruplar,
 } from "@/lib/kaynaklar/facebook";
@@ -57,14 +60,28 @@ async function tamKoridorTaramasiYap(): Promise<void> {
     return;
   }
 
+  const kilitBirak = fbKilitAl("fb-canli-test-tam");
+  if (!kilitBirak) {
+    await durumYaz({
+      durum: "hata",
+      mesaj: "Şu an arka planda otomatik Facebook taraması çalışıyor. 1–2 dakika sonra tekrar başlatabilirsin.",
+      guncellemeMs: Date.now(),
+    });
+    return;
+  }
+
   await durumYaz({
     durum: "calisiyor",
     mesaj: "Facebook açılıyor ve koridor yük grupları seçiliyor...",
     guncellemeMs: Date.now(),
   });
 
-  const { sayfa, kapat } = await fbOturumAc();
+  let kapat: (() => Promise<void>) | null = null;
   try {
+    const oturum = await fbOturumAc();
+    const { sayfa } = oturum;
+    kapat = oturum.kapat;
+
     // Son 30 dk içinde üye listesi eşitlenmediyse elle girilen grupları da al
     const sonListe = await prisma.ayar.findUnique({ where: { anahtar: "fb_grup_liste_zaman" } });
     if (!sonListe || Date.now() - Number(sonListe.deger) > 30 * 60 * 1000) {
@@ -74,12 +91,20 @@ async function tamKoridorTaramasiYap(): Promise<void> {
         guncellemeMs: Date.now(),
       });
       const uyeGruplari = await katilinanGruplar(sayfa);
+      const mevcutlar = await prisma.ilanKaynagi.findMany({
+        where: { tur: FACEBOOK_GRUP, hedef: { in: uyeGruplari.map((g) => g.id) } },
+        select: { hedef: true, aktif: true, durum: true },
+      });
+      const mevcutHarita = new Map(mevcutlar.map((m) => [m.hedef, m]));
+
       for (const g of uyeGruplari) {
         const uygun =
           !alakasizGrupAdiMi(g.ad) &&
           !katilimRedSebebi(g.ad) &&
           (yukGrubuAdiMi(g.ad) ||
             /nakliy|y[üu]k|lojistik|t[ıi]r|kamyon|sevkiyat|ta[şs][ıi]ma|garaj|ambar|koop/i.test(g.ad));
+        const varOlan = mevcutHarita.get(g.id);
+        const elleDuraklatilmis = varOlan?.durum === "PASIF" && varOlan.aktif === false;
         await prisma.ilanKaynagi.upsert({
           where: { tur_hedef: { tur: FACEBOOK_GRUP, hedef: g.id } },
           create: {
@@ -91,14 +116,16 @@ async function tamKoridorTaramasiYap(): Promise<void> {
             oncelik: 80,
             hasatKaynak: "FB üye",
           },
-          update: {
-            ad: g.ad.slice(0, 120),
-            aktif: uygun,
-            durum: uygun ? "AKTIF" : "PASIF",
-            oncelik: 80,
-            hasatKaynak: "FB üye",
-            sonHata: null,
-          },
+          update: elleDuraklatilmis
+            ? { ad: g.ad.slice(0, 120) }
+            : {
+                ad: g.ad.slice(0, 120),
+                aktif: uygun,
+                durum: uygun ? "AKTIF" : "PASIF",
+                oncelik: 80,
+                hasatKaynak: "FB üye",
+                sonHata: null,
+              },
         });
       }
       await prisma.ayar.upsert({
@@ -128,6 +155,7 @@ async function tamKoridorTaramasiYap(): Promise<void> {
       return (a.sonTarama?.getTime() ?? 0) - (b.sonTarama?.getTime() ?? 0);
     });
 
+    const gorulen = gorulenOku();
     const hedefSayi = 10;
     let okunanGrup = 0;
     let toplamGonderi = 0;
@@ -157,7 +185,12 @@ async function tamKoridorTaramasiYap(): Promise<void> {
       okunanGrup += 1;
       toplamGonderi += gonderiler.length;
 
-      for (const p of gonderiler) {
+      const onceki = new Set(gorulen[g.hedef] ?? []);
+      const ilkKez = !(g.hedef in gorulen);
+      const taze = gonderiler.filter((p) => !onceki.has(p.anahtar));
+      gorulen[g.hedef] = [...(gorulen[g.hedef] ?? []), ...taze.map((p) => p.anahtar)];
+
+      for (const p of taze) {
         const h = await whatsappDavetleriniHasatEt(p.metin, `FB: ${g.ad.slice(0, 35)}`).catch(
           () => ({ yeni: 0, mevcut: 0 })
         );
@@ -168,18 +201,23 @@ async function tamKoridorTaramasiYap(): Promise<void> {
         }
       }
 
-      const rapor = await mesajlariKuyrugaAl([
-        {
-          id: g.id,
-          mesajlar: gonderiler.slice(0, 30).map((p) => ({
-            mesajId: null,
-            metin: p.metin,
-            gonderenUserId: null,
-            zaman: new Date(),
-          })),
-        },
-      ]);
-      toplamKuyruk += rapor.kuyruga;
+      // İlk kez okunan grupta günler önceki bayat gönderileri bugünün tarihiyle kuyruğa basma;
+      // yalnız son 2 saatin taze gönderilerini (p.tazeMi) al.
+      const adayGonderiler = ilkKez ? taze.filter((p) => p.tazeMi) : taze;
+      if (adayGonderiler.length > 0) {
+        const rapor = await mesajlariKuyrugaAl([
+          {
+            id: g.id,
+            mesajlar: adayGonderiler.slice(0, 30).map((p) => ({
+              mesajId: null,
+              metin: p.metin,
+              gonderenUserId: null,
+              zaman: new Date(),
+            })),
+          },
+        ]);
+        toplamKuyruk += rapor.kuyruga;
+      }
 
       await prisma.ilanKaynagi.update({
         where: { id: g.id },
@@ -188,6 +226,8 @@ async function tamKoridorTaramasiYap(): Promise<void> {
 
       await new Promise((c) => setTimeout(c, 2200 + Math.random() * 2000));
     }
+
+    gorulenYaz(gorulen);
 
     let uretilenIlan = 0;
     let dedupYenilenen = 0;
@@ -257,7 +297,7 @@ async function tamKoridorTaramasiYap(): Promise<void> {
       yeniIlan: uretilenIlan,
       mesaj:
         `Tarama tamamlandı! ${okunanGrup} Facebook grubundan ${toplamGonderi} gönderi okundu, ` +
-        `${toplamKuyruk} aday incelendi → Senin güzergâhlarında ${uretilenIlan} yeni tır ilanı Yük Bul ekranına eklendi` +
+        `${toplamKuyruk} taze yük adayı incelendi → Senin güzergâhlarında ${uretilenIlan} yeni tır ilanı Yük Bul ekranına eklendi` +
         `${dedupYenilenen > 0 ? ` (${dedupYenilenen} mevcut ilan güncellendi)` : ""}` +
         `${elemeDetay ? ` (Elenen: ${elemeDetay})` : ""}` +
         `${toplamWaDavet > 0 ? `, ayrıca ${toplamWaDavet} yeni WhatsApp grubu yakalandı` : ""}!`,
@@ -270,7 +310,8 @@ async function tamKoridorTaramasiYap(): Promise<void> {
       guncellemeMs: Date.now(),
     });
   } finally {
-    await kapat();
+    if (kapat) await kapat();
+    kilitBirak();
     await prisma.$disconnect();
   }
 }
@@ -284,13 +325,26 @@ async function hizliTestYap() {
   if (!durum.oturumKayitli || !fbHazirMi()) {
     yazdir({
       ok: false,
-      hata: "Facebook oturum dosyası bulunamadı. Çerezi tekrar yapıştırıp kaydet.",
+      hata: "Facebook oturum dosyası bulunamadı veya eksik. Çerezi tekrar yapıştırıp kaydet.",
     });
     return;
   }
 
-  const { sayfa, kapat } = await fbOturumAc();
+  const kilitBirak = fbKilitAl("fb-canli-test-hizli");
+  if (!kilitBirak) {
+    yazdir({
+      ok: false,
+      hata: "Şu an arka planda başka bir Facebook taraması çalışıyor. 1–2 dakika sonra tekrar dene.",
+    });
+    return;
+  }
+
+  let kapat: (() => Promise<void>) | null = null;
   try {
+    const oturum = await fbOturumAc();
+    const { sayfa } = oturum;
+    kapat = oturum.kapat;
+
     const adayGruplar = await prisma.ilanKaynagi.findMany({
       where: {
         tur: FACEBOOK_GRUP,
@@ -303,29 +357,41 @@ async function hizliTestYap() {
       select: { id: true, ad: true, hedef: true },
     });
 
+    const gorulen = gorulenOku();
     for (const g of adayGruplar) {
       const gonderiler = await grupGonderileri(sayfa, g.hedef, 1);
       if (gonderiler.length === 0) continue;
 
+      const onceki = new Set(gorulen[g.hedef] ?? []);
+      const ilkKez = !(g.hedef in gorulen);
+      const taze = gonderiler.filter((p) => !onceki.has(p.anahtar));
+      gorulen[g.hedef] = [...(gorulen[g.hedef] ?? []), ...taze.map((p) => p.anahtar)];
+      gorulenYaz(gorulen);
+
       let toplamWaDavet = 0;
-      for (const p of gonderiler) {
+      for (const p of taze) {
         const h = await whatsappDavetleriniHasatEt(p.metin, `FB: ${g.ad.slice(0, 35)}`).catch(
           () => ({ yeni: 0, mevcut: 0 })
         );
         toplamWaDavet += h.yeni;
       }
 
-      const rapor = await mesajlariKuyrugaAl([
-        {
-          id: g.id,
-          mesajlar: gonderiler.slice(0, 15).map((p) => ({
-            mesajId: null,
-            metin: p.metin,
-            gonderenUserId: null,
-            zaman: new Date(),
-          })),
-        },
-      ]);
+      const adayGonderiler = ilkKez ? taze.filter((p) => p.tazeMi) : taze;
+      let kuyruga = 0;
+      if (adayGonderiler.length > 0) {
+        const rapor = await mesajlariKuyrugaAl([
+          {
+            id: g.id,
+            mesajlar: adayGonderiler.slice(0, 15).map((p) => ({
+              mesajId: null,
+              metin: p.metin,
+              gonderenUserId: null,
+              zaman: new Date(),
+            })),
+          },
+        ]);
+        kuyruga = rapor.kuyruga;
+      }
 
       await prisma.ilanKaynagi.update({
         where: { id: g.id },
@@ -333,9 +399,21 @@ async function hizliTestYap() {
       });
 
       let uretilenIlan = 0;
-      if (rapor.kuyruga > 0) {
-        const aiRapor = await kuyrugunuCoz(8, { testModu: true }).catch(() => null);
-        uretilenIlan = aiRapor?.yeniIlan ?? 0;
+      if (kuyruga > 0) {
+        const fbBekleyen = await prisma.hamMesaj.findMany({
+          where: { islendi: false, kaynakId: g.id },
+          orderBy: { id: "desc" },
+          take: 8,
+          select: { id: true },
+        });
+        const idler = fbBekleyen.map((m) => m.id);
+        if (idler.length > 0) {
+          const aiRapor = await kuyrugunuCoz(idler.length, {
+            testModu: true,
+            mesajIdler: idler,
+          }).catch(() => null);
+          uretilenIlan = aiRapor?.yeniIlan ?? 0;
+        }
       }
 
       const ornekMetin = gonderiler[0].metin.replace(/\s+/g, " ").slice(0, 130);
@@ -343,7 +421,7 @@ async function hizliTestYap() {
         ok: true,
         mesaj:
           `Bağlantı süper çalışıyor! «${g.ad}» grubundan ${gonderiler.length} gönderi okundu, ` +
-          `${rapor.kuyruga} yük adayı işlendi → ${uretilenIlan} yeni ilan Yük Bul ekranına eklendi` +
+          `${kuyruga} taze yük adayı işlendi → ${uretilenIlan} yeni ilan Yük Bul ekranına eklendi` +
           `${toplamWaDavet > 0 ? `, ${toplamWaDavet} yeni WhatsApp grubu sıraya alındı` : ""}. ` +
           `Örnek: "${ornekMetin}…"`,
       });
@@ -365,15 +443,20 @@ async function hizliTestYap() {
       hata: e instanceof Error ? e.message : "Facebook testi sırasında beklenmeyen hata.",
     });
   } finally {
-    await kapat();
+    if (kapat) await kapat();
+    kilitBirak();
     await prisma.$disconnect();
   }
 }
 
 const tamMi = process.argv.includes("--tam");
-(tamMi ? tamKoridorTaramasiYap() : hizliTestYap()).catch((e) => {
-  if (!tamMi) {
-    yazdir({ ok: false, hata: e instanceof Error ? e.message : String(e) });
+(tamMi ? tamKoridorTaramasiYap() : hizliTestYap()).catch(async (e) => {
+  const hataMesaji = e instanceof Error ? e.message : String(e);
+  if (tamMi) {
+    await durumYaz({ durum: "hata", mesaj: hataMesaji, guncellemeMs: Date.now() }).catch(() => null);
+  } else {
+    yazdir({ ok: false, hata: hataMesaji });
   }
+  await prisma.$disconnect().catch(() => null);
   process.exit(0);
 });

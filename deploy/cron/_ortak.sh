@@ -59,5 +59,5 @@ cron_calistir() {
     ( cd "$REPO" && npm run ts -- scripts/cron-uyari.ts \
       "Cron HATA: ${ad} (exit ${kod}). ${ozet}" ) >>"$log" 2>&1 || true
     exit "$kod"
-  ) 9>"$lock"
+  ) 9>>"$lock"
 }

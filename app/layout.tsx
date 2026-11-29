@@ -56,7 +56,7 @@ export default async function RootLayout({
     unstable_rethrow(e); // kapanmış oturum: giriş ekranına yönlendirme yutulmasın
     return null;
   });
-  const rol = b === null || b.uyeId !== null ? "uye" : "admin";
+  const rol = b?.rol === "admin" ? "admin" : "uye";
   // Üye "Yük bul"u kapattıysa menüde görünmez
   const yukler = b !== null && b.uyeId !== null ? await yuklerAcikMi() : true;
   return (

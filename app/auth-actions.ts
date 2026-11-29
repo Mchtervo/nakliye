@@ -126,6 +126,7 @@ export async function cikisYap(): Promise<void> {
 /** Bu cihaz dışındaki tüm oturumları kapatır (bu cihaz yeni çerezle açık kalır). */
 export async function tumCihazlardanCik(): Promise<FormSonuc> {
   const b = await aktifBaglam();
+  if (b.rol === "anonim" || b.rol === "sistem") return { hata: "Oturum gerekli." };
   if (b.yoneticiGoruyor) return { hata: "Üye görünümünde kullanılamaz." };
   if (b.uyeId !== null) {
     const u = await anaPrisma.uye.update({ where: { id: b.uyeId }, data: { oturumSurum: { increment: 1 } } });
@@ -152,6 +153,7 @@ export async function sifreDegistir(_onceki: FormSonuc, formData: FormData): Pro
   const yeni2 = String(formData.get("yeni2") || "");
 
   const b = await aktifBaglam();
+  if (b.rol === "anonim" || b.rol === "sistem") return { hata: "Oturum gerekli." };
   const enAz = b.uyeId !== null ? SIFRE_EN_AZ : 4;
   if (yeni.length < enAz) return { hata: `Yeni şifre en az ${enAz} karakter olmalı.` };
   if (yeni !== yeni2) return { hata: "Yeni şifreler eşleşmiyor." };

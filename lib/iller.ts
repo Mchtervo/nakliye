@@ -227,14 +227,16 @@ const TAKMA_ADLAR: Record<string, string> = {
   tefenni: "Burdur",
 
   // --- Karadeniz ---
-  bafra: "Samsun", çarşamba: "Samsun", terme: "Samsun", havza: "Samsun",
+  // Not: tek başına "çarşamba" ve "perşembe" haftanın günü olarak her ilanda geçtiği için
+  // yanlışlıkla Samsun/Ordu (koridor dışı!) sanılıp gerçek koridor yüklerini eliyordu.
+  bafra: "Samsun", "samsun çarşamba": "Samsun", terme: "Samsun", havza: "Samsun",
   vezirköprü: "Samsun", ladik: "Samsun", alaçam: "Samsun",
   tekkeköy: "Samsun", atakum: "Samsun", ilkadım: "Samsun",
   canik: "Samsun", kavak: "Samsun",
   akçaabat: "Trabzon", vakfıkebir: "Trabzon", araklı: "Trabzon",
   sürmene: "Trabzon", arsin: "Trabzon", yomra: "Trabzon",
   beşikdüzü: "Trabzon", maçka: "Trabzon", çarşıbaşı: "Trabzon",
-  fatsa: "Ordu", ünye: "Ordu", perşembe: "Ordu", kumru: "Ordu",
+  fatsa: "Ordu", ünye: "Ordu", "ordu perşembe": "Ordu", kumru: "Ordu",
   gölköy: "Ordu", altınordu: "Ordu",
   bulancak: "Giresun", görele: "Giresun", tirebolu: "Giresun",
   espiye: "Giresun", şebinkarahisar: "Giresun", dereli: "Giresun",
@@ -281,7 +283,8 @@ const TAKMA_ADLAR: Record<string, string> = {
   bağlar: "Diyarbakır",
   kızıltepe: "Mardin", nusaybin: "Mardin", midyat: "Mardin",
   derik: "Mardin", savur: "Mardin", mazıdağı: "Mardin",
-  artuklu: "Mardin", ömerli: "Mardin", dargeçit: "Mardin",
+  // "ömerli" tek başına İstanbul Çekmeköy Ömerli sanayi/lojistik bölgesiyle çakıştığı için Mardin sayılmaz
+  artuklu: "Mardin", "mardin ömerli": "Mardin", "çekmeköy ömerli": "İstanbul", "istanbul ömerli": "İstanbul", dargeçit: "Mardin",
   kozluk: "Batman", beşiri: "Batman", sason: "Batman",
   gercüş: "Batman",
   kurtalan: "Siirt", pervari: "Siirt", baykan: "Siirt", şirvan: "Siirt",

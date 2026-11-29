@@ -1,11 +1,11 @@
-import { prisma } from "@/lib/prisma";
+import { sistemAdinaCalistir } from "@/lib/baglam";
+import { anaPrisma } from "@/lib/prismaAna";
 import { gunlukButceUsd, mikrodolarYaz } from "@/lib/ai/maliyet";
 import { telegramGonder, telegramKullanilabilir } from "@/lib/bildirim/telegram";
-import { aiTercihleriOku } from "@/lib/ayarlar";
 
 /** Claude (Anthropic kredisi) bugünkü harcama, mikrodolar. */
 export async function claudeBugunHarcamaMikro(): Promise<number> {
-  const sonuc = await prisma.aiCagri.aggregate({
+  const sonuc = await anaPrisma.aiCagri.aggregate({
     where: { zaman: { gte: trGunBaslangici() }, model: { startsWith: "claude:" } },
     _sum: { maliyetMikro: true },
   });
@@ -27,25 +27,32 @@ export const GUNLUK_LIMIT_ANAHTAR = "ai_gunluk_limit_usd";
 const VARSAYILAN_LIMIT_USD = 2;
 
 export async function gunlukLimitUsd(): Promise<number> {
-  const k = await prisma.ayar.findUnique({ where: { anahtar: GUNLUK_LIMIT_ANAHTAR } }).catch(() => null);
+  const k = await anaPrisma.ayar.findUnique({ where: { anahtar: GUNLUK_LIMIT_ANAHTAR } }).catch(() => null);
   const db = Number(k?.deger);
   if (Number.isFinite(db) && db > 0) return db;
   return Math.max(gunlukButceUsd(), VARSAYILAN_LIMIT_USD);
 }
 
 async function bayrakOku(): Promise<string | null> {
-  const k = await prisma.ayar.findUnique({
+  const k = await anaPrisma.ayar.findUnique({
     where: { anahtar: BUTCE_KESIM_ANAHTAR },
   });
   return k?.deger ?? null;
 }
 
 async function bayrakYaz(deger: string): Promise<void> {
-  await prisma.ayar.upsert({
+  await anaPrisma.ayar.upsert({
     where: { anahtar: BUTCE_KESIM_ANAHTAR },
     create: { anahtar: BUTCE_KESIM_ANAHTAR, deger },
     update: { deger },
   });
+}
+
+async function yoneticiTelegramChatIdOku(): Promise<string | null> {
+  const k = await anaPrisma.ayar
+    .findUnique({ where: { anahtar: "telegram_chat_id" } })
+    .catch(() => null);
+  return k?.deger?.trim() || null;
 }
 
 /** TR gününün başlangıcı (00:00 Europe/Istanbul). */
@@ -63,7 +70,7 @@ export function trGunAnahtari(tarih = new Date()): string {
 
 export async function bugunHarcamaMikro(): Promise<number> {
   const bas = trGunBaslangici();
-  const sonuc = await prisma.aiCagri.aggregate({
+  const sonuc = await anaPrisma.aiCagri.aggregate({
     // Claude ayrı cüzdan (Anthropic kredisi): OpenAI günlük limitinden düşmez
     where: { zaman: { gte: bas }, NOT: { model: { startsWith: "claude:" } } },
     _sum: { maliyetMikro: true },
@@ -110,9 +117,9 @@ export async function butceyiKes(harcamaMikro: number): Promise<void> {
   console.error("[butce]", `limit=$${limit} harcama=${mikrodolarYaz(harcamaMikro)}`);
 
   if (!telegramKullanilabilir()) return;
-  const tercih = await aiTercihleriOku();
-  if (tercih.telegramChatId) {
-    await telegramGonder(tercih.telegramChatId, metin);
+  const chatId = await yoneticiTelegramChatIdOku();
+  if (chatId) {
+    await sistemAdinaCalistir(() => telegramGonder(chatId, metin));
   }
 }
 
@@ -144,12 +151,12 @@ export async function butceKesiminiAc(): Promise<void> {
  */
 export async function butceKesikHatirlat(kalanMesaj: number): Promise<boolean> {
   const gun = trGunAnahtari();
-  const onceki = await prisma.ayar.findUnique({
+  const onceki = await anaPrisma.ayar.findUnique({
     where: { anahtar: BUTCE_HATIRLAT_ANAHTAR },
   });
   if (onceki?.deger === gun) return false;
 
-  await prisma.ayar.upsert({
+  await anaPrisma.ayar.upsert({
     where: { anahtar: BUTCE_HATIRLAT_ANAHTAR },
     create: { anahtar: BUTCE_HATIRLAT_ANAHTAR, deger: gun },
     update: { deger: gun },
@@ -167,9 +174,9 @@ export async function butceKesikHatirlat(kalanMesaj: number): Promise<boolean> {
   );
 
   if (telegramKullanilabilir()) {
-    const tercih = await aiTercihleriOku();
-    if (tercih.telegramChatId) {
-      await telegramGonder(tercih.telegramChatId, metin);
+    const chatId = await yoneticiTelegramChatIdOku();
+    if (chatId) {
+      await sistemAdinaCalistir(() => telegramGonder(chatId, metin));
     }
   }
   return true;

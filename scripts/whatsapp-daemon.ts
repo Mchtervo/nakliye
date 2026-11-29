@@ -193,6 +193,7 @@ function kanalJidMi(id?: string | null): id is string {
 
 async function kanalKaydet(jid: string, ad?: string | null, aciklama?: string | null): Promise<void> {
   const id = await whatsappKanaliKaydet(jid, ad);
+  if (id <= 0) return;
   gruplar.set(jid, id);
   const temiz = (ad || "").trim();
   if (temiz) kanalAdlari.set(jid, temiz);
@@ -429,41 +430,57 @@ async function kanallariTaraTur(sock: WASocket): Promise<void> {
   log(`Kanal taraması: hesapta=${bulunan} yük=${yukKanali} mesaj=${cekilen}`);
 }
 
-/** Hasattan gelen kanal linkine günde az sayıda kendini ekler. */
+/** Hasattan gelen kanal linkine tur başına en çok 3 kanal takip eder; bozuk/zaten takipteki linkleri geçer. */
 async function kanallaraGir(sock: WASocket): Promise<void> {
-  if (!(await katilimHakkiVarMi("kanal"))) return;
-  const aday = await siradakiKanalDavet();
-  if (!aday) return;
-  try {
-    const meta = await sock.newsletterMetadata("invite", aday.kod);
-    const ad = (meta?.name || "").trim();
-    const aciklama = typeof (meta as { description?: unknown })?.description === "string"
-      ? ((meta as { description: string }).description || "").trim()
-      : "";
-    if (!meta?.id) {
-      await davetKapat(aday.id, ad || "WA kanal", "Kanal bulunamadı");
-      return;
+  let takipEdilen = 0;
+  for (let deneme = 0; deneme < 6 && takipEdilen < 3; deneme += 1) {
+    if (!(await katilimHakkiVarMi("kanal"))) return;
+    const aday = await siradakiKanalDavet();
+    if (!aday) return;
+    try {
+      const meta = await sock.newsletterMetadata("invite", aday.kod);
+      const ad = (meta?.name || "").trim();
+      const aciklama = typeof (meta as { description?: unknown })?.description === "string"
+        ? ((meta as { description: string }).description || "").trim()
+        : "";
+      if (!meta?.id) {
+        await davetKapat(aday.id, ad || "WA kanal", "Kanal bulunamadı");
+        continue;
+      }
+      if (gruplar.has(meta.id)) {
+        await davetKapat(aday.id, ad || "WA kanal", "Zaten takipte");
+        continue;
+      }
+      if (!aday.elle && (await waPasifGrupMu(meta.id))) {
+        await davetKapat(aday.id, ad || "WA kanal", "Daha önce kapatılmış kanal — takip edilmedi");
+        continue;
+      }
+      if (!aday.elle && ad && !yukGrubuAdiMi(ad) && !yukGrubuAdiMi(aciklama)) {
+        await davetKapat(aday.id, ad, "Yük kanalı değil — takip edilmedi");
+        log(`Kanal atlandı (yük değil): ${ad}`);
+        continue;
+      }
+      await sock.newsletterFollow(meta.id);
+      await katilimHakkiKullan("kanal");
+      await kanalKaydet(meta.id, ad || meta.id, aciklama || null);
+      await sock.subscribeNewsletterUpdates(meta.id).catch(() => null);
+      await davetKapat(aday.id, ad || "WA kanal", "Takip edildi");
+      log(`Kanal takip: ${ad || meta.id}`);
+      takipEdilen += 1;
+    } catch (e) {
+      const mesaj = e instanceof Error ? e.message : String(e);
+      if (hizSiniriHatasiMi(mesaj)) {
+        await katilimiBugunDurdur("kanal");
+        uyari("WhatsApp hız sınırı — bugün kanal takibi durdu:", mesaj.slice(0, 160));
+        return;
+      }
+      if (/timed?\s*out|connection\s*closed|socket/i.test(mesaj)) {
+        uyari("Kanal takibinde geçici bağlantı hatası (davet korundu):", mesaj.slice(0, 160));
+        return;
+      }
+      await davetKapat(aday.id, "WA kanal", `Takip edilemedi: ${mesaj}`);
+      uyari("Kanal takip edilemedi:", mesaj.slice(0, 160));
     }
-    if (!aday.elle && ad && !yukGrubuAdiMi(ad) && !yukGrubuAdiMi(aciklama)) {
-      await davetKapat(aday.id, ad, "Yük kanalı değil — takip edilmedi");
-      log(`Kanal atlandı (yük değil): ${ad}`);
-      return;
-    }
-    await sock.newsletterFollow(meta.id);
-    await katilimHakkiKullan("kanal");
-    await kanalKaydet(meta.id, ad || meta.id, aciklama || null);
-    await sock.subscribeNewsletterUpdates(meta.id).catch(() => null);
-    await davetKapat(aday.id, ad || "WA kanal", "Takip edildi");
-    log(`Kanal takip: ${ad || meta.id}`);
-  } catch (e) {
-    const mesaj = e instanceof Error ? e.message : String(e);
-    if (hizSiniriHatasiMi(mesaj)) {
-      await katilimiBugunDurdur("kanal");
-      uyari("WhatsApp hız sınırı — bugün kanal takibi durdu:", mesaj.slice(0, 160));
-      return;
-    }
-    await davetKapat(aday.id, "WA kanal", `Takip edilemedi: ${mesaj}`);
-    uyari("Kanal takip edilemedi:", mesaj.slice(0, 160));
   }
 }
 
@@ -511,8 +528,17 @@ async function davetlereGir(sock: WASocket) {
     try {
       const bilgi = await sock.groupGetInviteInfo(aday.kod);
       const ad = (bilgi.subject || "").trim();
+      if (bilgi.id && gruplar.has(bilgi.id)) {
+        await davetKapat(aday.id, ad || "WA grup", "Zaten üye olunan grup");
+        continue;
+      }
       if (!aday.elle && bilgi.id && (await waPasifGrupMu(bilgi.id))) {
         await davetKapat(aday.id, ad || "adsız grup", "Daha önce çıkılmış grup — girilmedi");
+        continue;
+      }
+      if ((bilgi.size ?? 0) >= 1024) {
+        await davetKapat(aday.id, ad || "WA grup", "Grup dolu (1024 üye) — girilmedi");
+        log(`Atlandı (grup dolu): ${ad || aday.kod}`);
         continue;
       }
       // Sahte (yem) ilan şebekesinin grupları: günlük katılma hakkını harcamasın
@@ -532,10 +558,20 @@ async function davetlereGir(sock: WASocket) {
       girilen += 1;
     } catch (e) {
       const mesaj = e instanceof Error ? e.message : String(e);
+      if (/resource[-_\s]?limit|participant[-_\s]?limit/i.test(mesaj)) {
+        await davetKapat(aday.id, "WA grup", "Grup dolu — girilmedi");
+        uyari("Grup dolu (sıradakine geçiliyor):", mesaj.slice(0, 120));
+        continue;
+      }
       // Hız sınırı: davet bozuk değil, sırada kalsın; bugün başka gruba girme
       if (hizSiniriHatasiMi(mesaj)) {
         await katilimiBugunDurdur("grup");
         uyari("WhatsApp hız sınırı — bugün grup katılımı durdu:", mesaj.slice(0, 160));
+        if (girilen > 0) await gruplariEsitle(sock);
+        return;
+      }
+      if (/timed?\s*out|connection\s*closed|socket/i.test(mesaj)) {
+        uyari("Grup katılımında geçici bağlantı hatası (davet korundu):", mesaj.slice(0, 160));
         if (girilen > 0) await gruplariEsitle(sock);
         return;
       }

@@ -84,7 +84,7 @@ export function dedupHashUret(ilan: CozulmusIlan, _hamMetin?: string): string {
 /** 48 saat içinde aynı tel+rota (fiyat fark etmez; ilçe→il sonrası). */
 async function mevcutRota48s(
   ilan: CozulmusIlan
-): Promise<{ id: number } | null> {
+): Promise<{ id: number; durum: string } | null> {
   const n = ilaniRotaNormalize(ilan);
   if (!n.cikisIl || !n.varisIl) return null;
   const sinir = new Date(Date.now() - DEDUP_PENCERE_MS);
@@ -98,21 +98,21 @@ async function mevcutRota48s(
     const ayniTel = await prisma.yukIlani.findFirst({
       where: { ...rota, telefon: n.telefon },
       orderBy: { sonGorulme: "desc" },
-      select: { id: true },
+      select: { id: true, durum: true },
     });
     if (ayniTel) return ayniTel;
     // Daha önce telefonsuz kaydedilmiş aynı rota
     return prisma.yukIlani.findFirst({
       where: { ...rota, telefon: null },
       orderBy: { sonGorulme: "desc" },
-      select: { id: true },
+      select: { id: true, durum: true },
     });
   }
 
   return prisma.yukIlani.findFirst({
-    where: rota,
+    where: { ...rota, telefon: null },
     orderBy: { sonGorulme: "desc" },
-    select: { id: true },
+    select: { id: true, durum: true },
   });
 }
 
@@ -369,26 +369,29 @@ export async function ilanlariKaydet(
 
     const ayniHash = await prisma.yukIlani.findUnique({
       where: { dedupHash },
-      select: { id: true },
+      select: { id: true, durum: true },
     });
     if (ayniHash) {
       if (elendiMi) {
-        await prisma.yukIlani.update({
-          where: { id: ayniHash.id },
-          data: {
-            durum: "ELENDI",
-            bildirildi: true,
-            sonGorulme: new Date(),
-            tonaj: ilan.tonaj ?? undefined,
-            hamMetin: guvenliKirp(
-              (hamMetin.startsWith("[")
-                ? hamMetin
-                : `[elendi] ${hamMetin}`
-              ).slice(0, 4000),
-              4000
-            ),
-          },
-        });
+        // Canlı tır ilanını (YENI / ILETISIME_GECILDI / ALINDI) sonradan gelen kamyonet/parça ilanı ezmesin!
+        if (ayniHash.durum === "ELENDI" || ayniHash.durum === "ARSIV") {
+          await prisma.yukIlani.update({
+            where: { id: ayniHash.id },
+            data: {
+              durum: "ELENDI",
+              bildirildi: true,
+              sonGorulme: new Date(),
+              tonaj: ilan.tonaj ?? undefined,
+              hamMetin: guvenliKirp(
+                (hamMetin.startsWith("[")
+                  ? hamMetin
+                  : `[elendi] ${hamMetin}`
+                ).slice(0, 4000),
+                4000
+              ),
+            },
+          });
+        }
       } else {
         await yenileVeBelkiBildir(
           ayniHash.id,
@@ -406,22 +409,24 @@ export async function ilanlariKaydet(
     const yakin = await mevcutRota48s(ilan);
     if (yakin) {
       if (elendiMi) {
-        await prisma.yukIlani.update({
-          where: { id: yakin.id },
-          data: {
-            durum: "ELENDI",
-            bildirildi: true,
-            sonGorulme: new Date(),
-            tonaj: ilan.tonaj ?? undefined,
-            hamMetin: guvenliKirp(
-              (hamMetin.startsWith("[")
-                ? hamMetin
-                : `[elendi] ${hamMetin}`
-              ).slice(0, 4000),
-              4000
-            ),
-          },
-        });
+        if (yakin.durum === "ELENDI" || yakin.durum === "ARSIV") {
+          await prisma.yukIlani.update({
+            where: { id: yakin.id },
+            data: {
+              durum: "ELENDI",
+              bildirildi: true,
+              sonGorulme: new Date(),
+              tonaj: ilan.tonaj ?? undefined,
+              hamMetin: guvenliKirp(
+                (hamMetin.startsWith("[")
+                  ? hamMetin
+                  : `[elendi] ${hamMetin}`
+                ).slice(0, 4000),
+                4000
+              ),
+            },
+          });
+        }
       } else {
         await yenileVeBelkiBildir(
           yakin.id,
@@ -535,19 +540,21 @@ export async function ilanlariKaydet(
     } catch (e) {
       const yarisan = await prisma.yukIlani.findUnique({
         where: { dedupHash },
-        select: { id: true },
+        select: { id: true, durum: true },
       });
       if (yarisan) {
         dedupAtlanan += 1;
         if (elendiMi) {
-          await prisma.yukIlani.update({
-            where: { id: yarisan.id },
-            data: {
-              durum: "ELENDI",
-              bildirildi: true,
-              sonGorulme: new Date(),
-            },
-          });
+          if (yarisan.durum === "ELENDI" || yarisan.durum === "ARSIV") {
+            await prisma.yukIlani.update({
+              where: { id: yarisan.id },
+              data: {
+                durum: "ELENDI",
+                bildirildi: true,
+                sonGorulme: new Date(),
+              },
+            });
+          }
         } else {
           await yenileVeBelkiBildir(
             yarisan.id,

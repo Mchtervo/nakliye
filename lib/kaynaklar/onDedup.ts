@@ -17,10 +17,10 @@ export type HamRota = {
   satir: string;
 };
 
-/** Metindeki cep telefonlarını 05xxxxxxxxx biçimine çevirir. */
+/** Metindeki cep telefonlarını 05xxxxxxxxx biçimine çevirir ("532 111 22 33" başında 0 olmasa da dahil). */
 export function telefonlariCikar(metin: string): string[] {
   const eslesmeler = [
-    ...(metin.match(/(\+?90|0)\s*5\d{2}[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}/g) ||
+    ...(metin.match(/(?:^|\D)((?:\+?90|0)?\s*5\d{2}[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2})(?=\D|$)/g) ||
       []),
     // Kanal ilanı: "0507 8 14 20 97"
     ...(metin.match(/(?:\+?90|0)(?:[\s.-]*\d){10}/g) || []),
@@ -135,7 +135,7 @@ export function satirYonuSec(
   ilkIl: string,
   sonIl: string
 ): { cikisIl: string; varisIl: string } {
-  if (/[→➡➜▶️►]|->|=>/.test(satir)) {
+  if (/[→➡➜▶►👉]|->|=>/u.test(satir)) {
     return { cikisIl: ilkIl, varisIl: sonIl };
   }
   const sade = sadelestir(satir);
@@ -171,7 +171,7 @@ export function acikYonBul(metin: string): { cikisIl: string; varisIl: string } 
   if (iller.length !== 2 || iller[0] === iller[1]) return null;
   const [ilkIl, sonIl] = iller;
 
-  const okEs = metin.match(/^([\s\S]*?)(?:[→➡➜▶️►]|->|=>)([\s\S]*)$/);
+  const okEs = metin.match(/^([\s\S]*?)(?:\u25B6\uFE0F?|[→➡➜►👉]|->|=>)([\s\S]*)$/u);
   if (okEs) {
     const sol = illeriBul(okEs[1]);
     const sag = illeriBul(okEs[2]);
@@ -255,17 +255,21 @@ async function rotaKayitliMi(
   telefonlar: string[],
   sinir: Date
 ): Promise<{ id: number } | null> {
+  // Mesajda telefon çıkarılamadıysa rastgele başka bir komisyoncunun ilanıyla eşleştirip yutma!
+  if (telefonlar.length === 0) return null;
+
   const telFiltre =
     telefonlar.length === 1
       ? { telefon: telefonlar[0] }
-      : telefonlar.length > 1
-        ? { telefon: { in: telefonlar } }
-        : {};
+      : { telefon: { in: telefonlar } };
 
   return prisma.yukIlani.findFirst({
     where: {
       cikisIl,
       varisIl,
+      // Daha önce kamyonet/parça/tonaj yüzünden ELENDI yazılmış bir kayıt, aynı komisyoncunun
+      // sonradan attığı gerçek 13.60 tır yükünü AI öncesi yutmasın!
+      durum: { not: "ELENDI" },
       sonGorulme: { gte: sinir },
       ...telFiltre,
     },

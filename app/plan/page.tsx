@@ -23,6 +23,7 @@ export default async function PlanSayfasi({
 
   const adaylar = await planAdaylariniGetir({
     maxTonaj: tercih.maliyet.tonaj,
+    tercih,
   });
   const planlar =
     baslangic != null

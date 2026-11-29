@@ -23,12 +23,14 @@ import {
   fbGrubaGuvenliKatil,
   fbGruplariAra,
   fbHazirMi,
+  fbKilitAl,
   fbOturumAc,
   gorulenOku,
   gorulenYaz,
   grupGonderileri,
   katilinanGruplar,
 } from "@/lib/kaynaklar/facebook";
+import { sessizKaynaklar } from "@/lib/kaynaklar/verimsizKaynak";
 
 const TUR_BASINA_GRUP = Number(process.env.FB_TUR_GRUP) || 6;
 const LISTE_YENILE_MS = 2 * 60 * 60 * 1000;
@@ -75,10 +77,19 @@ async function listeYenile(sayfa: Parameters<typeof katilinanGruplar>[0]): Promi
   const son = await prisma.ayar.findUnique({ where: { anahtar: LISTE_ANAHTAR } });
   if (son && Date.now() - Number(son.deger) < LISTE_YENILE_MS && process.env.FB_LISTE_YENILE !== "1") return;
   const gruplar = await katilinanGruplar(sayfa);
+  const mevcutlar = await prisma.ilanKaynagi.findMany({
+    where: { tur: FACEBOOK_GRUP, hedef: { in: gruplar.map((g) => g.id) } },
+    select: { hedef: true, aktif: true, durum: true },
+  });
+  const mevcutHarita = new Map(mevcutlar.map((m) => [m.hedef, m]));
+
   let yuk = 0;
   for (const g of gruplar) {
     const uygun = fbYukGrubuUygunMu(g.ad);
     if (uygun) yuk += 1;
+    const varOlan = mevcutHarita.get(g.id);
+    // Yöneticinin Ayarlar'dan elle duraklattığı (PASIF) grubu yeniden zorla açma
+    const elleDuraklatilmis = varOlan?.durum === "PASIF" && varOlan.aktif === false;
     await prisma.ilanKaynagi.upsert({
       where: { tur_hedef: { tur: FACEBOOK_GRUP, hedef: g.id } },
       create: {
@@ -90,14 +101,16 @@ async function listeYenile(sayfa: Parameters<typeof katilinanGruplar>[0]): Promi
         oncelik: 80,
         hasatKaynak: "FB üye",
       },
-      update: {
-        ad: g.ad.slice(0, 120),
-        aktif: uygun,
-        durum: uygun ? "AKTIF" : "PASIF",
-        oncelik: 80,
-        hasatKaynak: "FB üye",
-        sonHata: null,
-      },
+      update: elleDuraklatilmis
+        ? { ad: g.ad.slice(0, 120) }
+        : {
+            ad: g.ad.slice(0, 120),
+            aktif: uygun,
+            durum: uygun ? "AKTIF" : "PASIF",
+            oncelik: 80,
+            hasatKaynak: "FB üye",
+            sonHata: null,
+          },
     });
   }
   // Yeni bağımsız hesaba geçildiğinde veritabanındaki eski hazır 61 yük grubu linkini çöpe atma:
@@ -277,10 +290,14 @@ async function guvenliKatilimYap(sayfa: Parameters<typeof fbGrubaGuvenliKatil>[0
       durum: "PASIF",
       sonHata:
         sonuc === "SORULU_ATLANDI"
-          ? "Yazılı üyelik sorusu var — spam olmaması için atlandı"
+          ? "Üyelik sorusu var — spam olmaması için atlandı"
           : "Katıl butonu görünmedi",
     },
   });
+  if (sonuc === "SORULU_ATLANDI") {
+    // Katıl tıklaması Facebook'a gittiği için 65 dk bekleme ve günlük kota sayılır
+    await ayarKaydet(KATILIM_SAYAC_ANAHTAR, `${gun}:${sayac.adet + 1}:${Date.now()}`);
+  }
 }
 
 async function oturumUyarisi(mesaj: string): Promise<void> {
@@ -302,18 +319,28 @@ async function main() {
     console.log("[facebook] kurulu değil / kapalı — atlandı");
     return;
   }
-  const { sayfa, kapat } = await fbOturumAc();
+  const kilitBirak = fbKilitAl("cron-facebook");
+  if (!kilitBirak) {
+    console.log("[facebook] başka bir Facebook taraması çalışıyor — bu tur atlandı");
+    return;
+  }
+  let kapat: (() => Promise<void>) | null = null;
   try {
+    const oturum = await fbOturumAc();
+    const { sayfa } = oturum;
+    kapat = oturum.kapat;
     await listeYenile(sayfa);
     await kesifYap(sayfa);
     await guvenliKatilimYap(sayfa);
 
+    const sessizIdler = (await sessizKaynaklar()).map((s) => s.id);
     const kaynaklar = await prisma.ilanKaynagi.findMany({
       where: {
         tur: FACEBOOK_GRUP,
         aktif: true,
         durum: "AKTIF",
         NOT: { hedef: { startsWith: "n8n:" } },
+        ...(sessizIdler.length > 0 ? { id: { notIn: sessizIdler } } : {}),
       },
       orderBy: [{ sonTarama: { sort: "asc", nulls: "first" } }, { oncelik: "desc" }],
       take: TUR_BASINA_GRUP,
@@ -387,7 +414,8 @@ async function main() {
     if (e instanceof FbOturumHatasi) await oturumUyarisi(e.message);
     else throw e;
   } finally {
-    await kapat();
+    if (kapat) await kapat();
+    kilitBirak();
     await prisma.$disconnect();
   }
 }

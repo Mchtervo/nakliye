@@ -6,11 +6,14 @@ import { anaPrisma } from "@/lib/prismaAna";
 export type Baglam =
   /** Yönetici veya istek dışı sistem işi (cron, daemon, script): ana şema */
   | { rol: "admin" | "sistem"; uyeId: null; yoneticiGoruyor: false }
+  /** Doğrulanmış çerezi olmayan açık sayfa / dış istek: veritabanı (prisma) ve yetkili aksiyonlara kapalı */
+  | { rol: "anonim"; uyeId: null; yoneticiGoruyor: false }
   /** Üye (veya üye görünümündeki yönetici): yalnız üyenin şeması */
   | { rol: "uye"; uyeId: number; yoneticiGoruyor: boolean };
 
 const ADMIN: Baglam = { rol: "admin", uyeId: null, yoneticiGoruyor: false };
 const SISTEM: Baglam = { rol: "sistem", uyeId: null, yoneticiGoruyor: false };
+const ANONIM: Baglam = { rol: "anonim", uyeId: null, yoneticiGoruyor: false };
 
 type Kavanoz = Awaited<ReturnType<typeof cookies>>;
 
@@ -67,7 +70,7 @@ async function uyeOturumBilgisi(uyeId: number, beklenenSurum: number | null): Pr
 
 async function hesapla(jar: Kavanoz): Promise<Baglam> {
   const o = await etkinOturum(jar.get(OTURUM_COOKIE)?.value, jar.get(GORUNUM_COOKIE)?.value);
-  if (!o) return ADMIN; // oturumsuz: yalnız middleware'in açık bıraktığı uçlar (giriş, makine uçları)
+  if (!o) return ANONIM; // oturumsuz: yalnız açık sayfalar; makine uçları sistemAdinaCalistir kullanır
   if (o.rol === "admin") {
     // "Tüm cihazlardan çık" / şifre değişimi sonrası eski yönetici çerezleri geçmez
     if (!(await yoneticiSurumuUyuyor(o.surum))) return oturumKapandi();
@@ -88,6 +91,11 @@ const gorevBaglami = new AsyncLocalStorage<Baglam>();
 export function uyeAdinaCalistir<T>(uyeId: number, fn: () => Promise<T>): Promise<T> {
   if (!Number.isInteger(uyeId) || uyeId <= 0) return Promise.reject(new Error("Geçersiz üye."));
   return gorevBaglami.run({ rol: "uye", uyeId, yoneticiGoruyor: false }, fn);
+}
+
+/** Gizli anahtarla doğrulanan makine uçları (cron, webhook, n8n): ana şemada sistem adına çalışır. */
+export function sistemAdinaCalistir<T>(fn: () => Promise<T>): Promise<T> {
+  return gorevBaglami.run(SISTEM, fn);
 }
 
 /** Bu istek kim adına (istek başına bir kez hesaplanır). */

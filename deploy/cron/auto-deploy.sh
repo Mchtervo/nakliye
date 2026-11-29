@@ -38,8 +38,8 @@ eski_kilit_temizle "$LOCKDIR/auto-deploy.lock"
 eski_kilit_temizle "$LOCK"
 
 # --- TEK flock bloğu: git / npm ci / prisma / build / restart tamamı ---
-# Kilit tutulamıyorsa sessiz çık (cron her dakika; log şişmesin)
-exec 9>"$LOCK"
+# Kilit tutulamıyorsa sessiz çık (9>> mtime'ı sıfırlamaz; >2s takılı kilit tespiti çalışır)
+exec 9>>"$LOCK"
 if ! flock -n 9; then
   echo "$(date -Is) zaten deploy çalışıyor — atlandı" >>"$LOG"
   exit 0
@@ -255,7 +255,7 @@ mv .next-yeni .next
 daemon_etkilendi() {
   local eski="$1" yeni="$2"
   git diff --name-only "$eski" "$yeni" | grep -E \
-    '^(scripts/telegram-daemon\.ts|scripts/ts-kayit\.mjs|scripts/ts-cozucu\.mjs|scripts/cron-katil\.ts|scripts/cron-grup-cik\.ts|lib/kaynaklar/(telegram|tdm|eleme|grupOkuma|filtre|kaydet|daemonNabiz|onFiltre|onDedup)|lib/iller.ts|lib/ayarlar\.ts|lib/prisma\.ts|lib/bildirim/|lib/ai/|package(-lock)?\.json|prisma/|deploy/yukavci-telegram\.service)' \
+    '^(scripts/telegram-daemon\.ts|scripts/ts-kayit\.mjs|scripts/ts-cozucu\.mjs|scripts/cron-katil\.ts|scripts/cron-grup-cik\.ts|lib/kaynaklar/(telegram|tdm|eleme|grupOkuma|filtre|kaydet|daemonNabiz|onFiltre|onDedup|linkHasat|verimsizKaynak|whatsapp)|lib/(iller|bolgeler|koridor|arac|ayarlar|prisma|prismaAna|baglam)\.ts|lib/bildirim/|lib/ai/|package(-lock)?\.json|prisma/|deploy/yukavci-telegram\.service)' \
     >/dev/null
 }
 
@@ -271,14 +271,14 @@ set +e
 pm2 restart yukavci --update-env >>"$LOG" 2>&1 || pm2 start yukavci --update-env >>"$LOG" 2>&1
 pm2 save >>"$LOG" 2>&1
 if [ "$DAEMON_RESTART" -eq 1 ]; then
-  sudo /bin/systemctl restart yukavci-telegram >>"$LOG" 2>&1
+  sudo -n /bin/systemctl restart yukavci-telegram >>"$LOG" 2>&1 || log "yukavci-telegram restart yetkisi yok (sudoers)"
 fi
 # WhatsApp okuyucu kuruluysa: aynı kuyruk kodu veya kendi dosyaları değişince
 if systemctl is-enabled yukavci-whatsapp >/dev/null 2>&1; then
   # Her yeniden bağlanış telefonda "senkronizasyon tamamlandı" bildirimi çıkarır:
   # yalnız okuyucunun kendi kodu / kuyruk yazımı / şema / paket değişince.
   if git diff --name-only "$OLD_SHA" HEAD | grep -E \
-    '^(scripts/whatsapp-daemon\.ts|lib/kaynaklar/(whatsapp|waGorusme|waTemizlik|onDedup|onFiltre|fotoOku|daemonNabiz|telegramUye)|lib/ai/nvidia.ts|lib/iller.ts|prisma/|package-lock\.json|deploy/yukavci-whatsapp\.service)' >/dev/null; then
+    '^(scripts/whatsapp-daemon\.ts|scripts/ts-kayit\.mjs|scripts/ts-cozucu\.mjs|lib/kaynaklar/(whatsapp|waGorusme|waTemizlik|onDedup|onFiltre|fotoOku|daemonNabiz|telegramUye|kaydet|filtre|verimsizKaynak)|lib/ai/nvidia\.ts|lib/(iller|bolgeler|koridor|arac|ayarlar|prisma|prismaAna|baglam)\.ts|prisma/|package(-lock)?\.json|deploy/yukavci-whatsapp\.service)' >/dev/null; then
     log "whatsapp daemon kodu değişti → yukavci-whatsapp restart"
     sudo -n /bin/systemctl restart yukavci-whatsapp >>"$LOG" 2>&1 || log "yukavci-whatsapp restart yetkisi yok (sudoers)"
   fi
@@ -312,7 +312,7 @@ if [ "$HATA" -ne 0 ]; then
   set +e
   pm2 restart yukavci --update-env >>"$LOG" 2>&1
   # Geri alınca daemon da eski koda dönsün
-  sudo /bin/systemctl restart yukavci-telegram >>"$LOG" 2>&1
+  sudo -n /bin/systemctl restart yukavci-telegram >>"$LOG" 2>&1 || true
   set -e
   bildir "❌ Deploy hatası (doğrulama): $SHORT — $MSG (eski sürüme dönüldü)"
   exit 1
@@ -335,7 +335,7 @@ if git diff --name-only "$OLD_SHA" "HEAD" | grep -E \
     DAEMON_RESTART=1
     log "hasat/katil değişti → daemon restart"
     set +e
-    sudo /bin/systemctl restart yukavci-telegram >>"$LOG" 2>&1
+    sudo -n /bin/systemctl restart yukavci-telegram >>"$LOG" 2>&1 || true
     set -e
   fi
 fi

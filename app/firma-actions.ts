@@ -86,7 +86,8 @@ export async function firmaGuncelle(_o: FirmaSonuc, f: FormData): Promise<FirmaS
  */
 export async function firmaBirlestir(
   kaynakId: number,
-  hedefId: number
+  hedefId: number,
+  detaySayfasi = false
 ): Promise<{ hata: string | null; tamam: boolean; hedefId?: number }> {
   try {
     if (!Number.isInteger(kaynakId) || !Number.isInteger(hedefId) || kaynakId === hedefId) {
@@ -110,8 +111,10 @@ export async function firmaBirlestir(
     }
     await prisma.firma.delete({ where: { id: kaynakId } }).catch(() => null);
 
-    // Silinen kaynakId için revalidate çağrılmaz (detay sayfasında anlık 404/hata üretmesin)
-    yenile(hedefId);
+    // Detay sayfasında herhangi bir revalidatePath çağrısı Next.js'in silinen /firmalar/[kaynakId]
+    // sayfasını yeniden render edip notFound() fırlatmasına yol açar; tüm sayfalar force-dynamic
+    // olduğundan detay sayfasında yönlendirmeyi doğrudan router.replace üstlenir.
+    if (!detaySayfasi) yenile(hedefId);
     return { hata: null, tamam: true, hedefId };
   } catch (e) {
     console.error("[firmaBirlestir]", e);
@@ -121,7 +124,8 @@ export async function firmaBirlestir(
 
 /** Hiç seferi olmayan firmayı siler (seferi varsa veri kaybını önlemek için birleştirme ister). */
 export async function firmaSil(
-  firmaId: number
+  firmaId: number,
+  detaySayfasi = false
 ): Promise<{ hata: string | null; tamam: boolean }> {
   try {
     if (!Number.isInteger(firmaId) || firmaId <= 0) {
@@ -130,7 +134,7 @@ export async function firmaSil(
     const firma = await prisma.firma.findUnique({ where: { id: firmaId }, select: { id: true } });
     if (!firma) {
       // Zaten silinmişse sessizce başarılı dön (çift dokunma hataya düşmesin)
-      yenile();
+      if (!detaySayfasi) yenile();
       return { hata: null, tamam: true };
     }
     const seferSayisi = await prisma.yuk.count({ where: { firmaId } });
@@ -141,9 +145,8 @@ export async function firmaSil(
       };
     }
 
-    await prisma.firma.delete({ where: { id: firmaId } }).catch(() => null);
-    // Silinen firmanın kendi detay yolu yenilenmez; istemci /firmalar'a geçer
-    yenile();
+    await prisma.firma.deleteMany({ where: { id: firmaId, yukler: { none: {} } } });
+    if (!detaySayfasi) yenile();
     return { hata: null, tamam: true };
   } catch (e) {
     console.error("[firmaSil]", e);
@@ -151,7 +154,7 @@ export async function firmaSil(
   }
 }
 
-/** Seçilen boş firmaları (0 sefer) topluca siler; seferi olanlara asla dokunmaz. */
+/** Seçilen boş firmaları (0 sefer) tek sorguda topluca siler; seferi olanlara asla dokunmaz. */
 export async function firmaTopluSil(
   ids: number[]
 ): Promise<{ hata: string | null; silinen: number; atlanan: number }> {
@@ -161,15 +164,13 @@ export async function firmaTopluSil(
       return { hata: "Silinecek firma seçilmedi.", silinen: 0, atlanan: 0 };
     }
 
-    const silinecek: number[] = [];
-    let atlanan = 0;
-    for (const id of temiz) {
-      const sefer = await prisma.yuk.count({ where: { firmaId: id } });
-      if (sefer === 0) silinecek.push(id);
-      else atlanan += 1;
-    }
+    const mevcutSayi = await prisma.firma.count({ where: { id: { in: temiz } } });
+    const sonuc = await prisma.firma.deleteMany({
+      where: { id: { in: temiz }, yukler: { none: {} } },
+    });
+    const atlanan = Math.max(0, mevcutSayi - sonuc.count);
 
-    if (silinecek.length === 0) {
+    if (sonuc.count === 0 && atlanan > 0) {
       return {
         hata: "Seçilen firmalarda kayıtlı sefer var. Önce seferlerini başka firmaya aktar.",
         silinen: 0,
@@ -177,7 +178,6 @@ export async function firmaTopluSil(
       };
     }
 
-    const sonuc = await prisma.firma.deleteMany({ where: { id: { in: silinecek } } });
     yenile();
     return { hata: null, silinen: sonuc.count, atlanan };
   } catch (e) {

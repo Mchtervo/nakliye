@@ -1,5 +1,6 @@
+import { sistemAdinaCalistir } from "@/lib/baglam";
 import { cronKontrol } from "@/lib/cronGuvenlik";
-import { prisma } from "@/lib/prisma";
+import { anaPrisma } from "@/lib/prismaAna";
 import { FACEBOOK_GRUP } from "@/lib/kaynaklar/facebook";
 import { mesajlariKuyrugaAl } from "@/lib/kaynaklar/telegramUye";
 import { whatsappDavetleriniHasatEt } from "@/lib/kaynaklar/whatsapp";
@@ -50,54 +51,60 @@ export async function POST(request: Request) {
   const ad =
     (typeof govde.kaynakAd === "string" && govde.kaynakAd.trim().slice(0, 120)) ||
     "n8n Dış Kaynak";
-  const hedef =
-    (typeof govde.hedef === "string" && govde.hedef.trim().slice(0, 200)) ||
-    `n8n:${ad.toLocaleLowerCase("tr-TR").replace(/\s+/g, "-")}`;
+  const hamHedef =
+    (typeof govde.hedef === "string" && govde.hedef.trim().slice(0, 190)) ||
+    ad.toLocaleLowerCase("tr-TR").replace(/\s+/g, "-");
+  // cron-facebook tarayıcısı yalnız n8n: ile başlamayan gerçek Facebook grup kimliklerini açar
+  const hedef = hamHedef.startsWith("n8n:") ? hamHedef : `n8n:${hamHedef}`;
 
-  const kaynak = await prisma.ilanKaynagi.upsert({
-    where: { tur_hedef: { tur: FACEBOOK_GRUP, hedef } },
-    create: {
-      tur: FACEBOOK_GRUP,
-      hedef,
-      ad,
-      aktif: true,
-      durum: "AKTIF",
-      sonTarama: new Date(),
-    },
-    update: {
-      ad,
-      sonTarama: new Date(),
-    },
-    select: { id: true, aktif: true },
-  });
+  return sistemAdinaCalistir(async () => {
+    const kaynak = await anaPrisma.ilanKaynagi.upsert({
+      where: { tur_hedef: { tur: FACEBOOK_GRUP, hedef } },
+      create: {
+        tur: FACEBOOK_GRUP,
+        hedef,
+        ad,
+        aktif: true,
+        durum: "AKTIF",
+        hasatKaynak: "n8n",
+        sonTarama: new Date(),
+      },
+      update: {
+        ad,
+        hasatKaynak: "n8n",
+        sonTarama: new Date(),
+      },
+      select: { id: true, aktif: true },
+    });
 
-  if (!kaynak.aktif) {
-    return Response.json({ atlandi: true, sebep: "Kaynak panelden duraklatılmış." });
-  }
+    if (!kaynak.aktif) {
+      return Response.json({ atlandi: true, sebep: "Kaynak panelden duraklatılmış." });
+    }
 
-  let yeniDavet = 0;
-  for (const m of hamListe.slice(0, 100)) {
-    const h = await whatsappDavetleriniHasatEt(m, ad).catch(() => ({ yeni: 0, mevcut: 0 }));
-    yeniDavet += h.yeni;
-  }
+    let yeniDavet = 0;
+    for (const m of hamListe.slice(0, 100)) {
+      const h = await whatsappDavetleriniHasatEt(m, ad).catch(() => ({ yeni: 0, mevcut: 0 }));
+      yeniDavet += h.yeni;
+    }
 
-  const rapor = await mesajlariKuyrugaAl([
-    {
-      id: kaynak.id,
-      mesajlar: hamListe.slice(0, 100).map((metin) => ({
-        mesajId: null,
-        metin,
-        gonderenUserId: null,
-        zaman: new Date(),
-      })),
-    },
-  ]);
+    const rapor = await mesajlariKuyrugaAl([
+      {
+        id: kaynak.id,
+        mesajlar: hamListe.slice(0, 100).map((metin) => ({
+          mesajId: null,
+          metin,
+          gonderenUserId: null,
+          zaman: new Date(),
+        })),
+      },
+    ]);
 
-  return Response.json({
-    ok: true,
-    kaynakId: kaynak.id,
-    alinan: rapor.alinan,
-    kuyruga: rapor.kuyruga,
-    yeniWhatsappDaveti: yeniDavet,
+    return Response.json({
+      ok: true,
+      kaynakId: kaynak.id,
+      alinan: rapor.alinan,
+      kuyruga: rapor.kuyruga,
+      yeniWhatsappDaveti: yeniDavet,
+    });
   });
 }

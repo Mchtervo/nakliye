@@ -38,7 +38,7 @@ export function gucluYukMu(sade: string): boolean {
 
 /** İlan sinyali: rota / fiyat / telefon / araç tipi. */
 const ROTA_ISARETI =
-  /[→➡➜—–▶️►\->]|(\b(den|dan|ten|tan|nereye|nereden)\b)|(\/\s*[a-zçğıöşü])/i;
+  /[→➡➜—–▶►👉\->]|(\b(den|dan|ten|tan|nereye|nereden)\b)|(\/\s*[a-zçğıöşü])/iu;
 const FIYAT_ISARETI =
   /(\d{3,})\s*(\+|tl|₺|kdv)|(\/\s*ton)|(\b(komple|navlun|bin)\b)/i;
 const TELEFON_ISARETI =
@@ -72,9 +72,26 @@ export function metinHashUret(metin: string, zaman = new Date()): string {
     .slice(0, 32);
 }
 
-/** Tek satırın tekrarını yakalamak için. */
-export function satirHashUret(satir: string): string {
-  return createHash("sha1").update(sadelestir(satir)).digest("hex").slice(0, 32);
+/** Tek satırın tekrarını yakalamak için (telefon ve tek-illi satırlarda ortak çıkış ili dahil). */
+export function satirHashUret(satir: string, ekBaglam = ""): string {
+  const temel = ekBaglam ? `${ekBaglam}|${sadelestir(satir)}` : sadelestir(satir);
+  return createHash("sha1").update(temel).digest("hex").slice(0, 32);
+}
+
+function telefonAnahtarlariCikar(metin: string): string[] {
+  const eslesmeler = [
+    ...(metin.match(/(?:\+?90|0)?\s*5\d{2}[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}/g) || []),
+    ...(metin.match(/(?:\+?90|0)(?:[\s.-]*\d){10}/g) || []),
+  ];
+  const kume = new Set<string>();
+  for (const h of eslesmeler) {
+    let r = h.replace(/\D/g, "");
+    if (r.startsWith("90") && r.length >= 12) r = `0${r.slice(2)}`;
+    else if (r.startsWith("090") && r.length === 13) r = `0${r.slice(3)}`;
+    else if (r.length === 10 && r.startsWith("5")) r = `0${r}`;
+    if (r.length >= 11 && r.startsWith("05")) kume.add(r.slice(0, 11));
+  }
+  return [...kume].sort();
 }
 
 /**
@@ -167,15 +184,29 @@ export function elemeSebebi(metin: string, hedefIller: Set<string>): ElemeSebebi
 
 /**
  * Mesajı satırlara böler. Emoji/bullet ile başlayan parçalar da satır sayılır.
- * Boş ve çok kısa satırlar atılır.
+ * Yön okları (▶️, 👉) satır içi ayırıcı değildir ("BOLU ▶️ İSTANBUL" bölünürse "BOLU" <6 kar diye silinir!).
+ * Pipe (|) ise yalnız tüm dilimler >=6 karakterse alt satıra bölünür.
  */
 export function satirlaraBol(metin: string): string[] {
-  // Satır sonu yoksa emoji/bullet/pipe başlarını da ayırıcı say.
-  // "ANKARA YÜKLEME | GEBZE YÜKLEME | …" tek satırda kalmasın.
-  const parcalar = metin
-    .replace(/\|/g, "\n")
-    .replace(/([📍🚛🚚⛔✨⭐🟡🔴🏀✈️▶️👉•●▪✅🔸])/g, "\n$1")
+  const hamSatirlar = metin
+    .replace(/(📍|🚛|🚚|⛔|✨|⭐|🟡|🔴|🏀|✈️|•|●|▪|✅|🔸)/gu, "\n$1")
     .split("\n");
+  const parcalar: string[] = [];
+  for (const ham of hamSatirlar) {
+    if (!ham.includes("|")) {
+      parcalar.push(ham);
+      continue;
+    }
+    const dilimler = ham
+      .split("|")
+      .map((d) => d.trim())
+      .filter(Boolean);
+    if (dilimler.length >= 2 && dilimler.every((d) => d.length >= 6)) {
+      parcalar.push(...dilimler);
+    } else {
+      parcalar.push(ham);
+    }
+  }
   return parcalar.map((s) => s.trim()).filter((s) => s.length >= 6);
 }
 
@@ -201,7 +232,7 @@ export function rotaSatiriMi(satir: string): boolean {
   if (sade.length < 6) return false;
   // Fiyat + yer veya ok işareti içeren satırlar rota adayıdır.
   if (FIYAT_ISARETI.test(satir) && illeriBul(satir).length > 0) return true;
-  if (/[→➡➜▶️►]/.test(satir) && illeriBul(satir).length > 0) return true;
+  if (/[→➡➜▶►👉]/u.test(satir) && illeriBul(satir).length > 0) return true;
   // "VAN 2400+" gibi kısa fiyat satırları. Telefon (05xx...) yakalanmasın
   // diye sayı 3-4 hane ve satır sonunda (veya + ile) bitmeli.
   if (
@@ -241,27 +272,27 @@ export function rotaSatirSayisi(metin: string): number {
  */
 export function ortakBaglamSatirlari(metin: string): string[] {
   const satirlar = satirlaraBol(metin);
-  const baglam: string[] = [];
+  const hamBaglam: string[] = [];
   for (const satir of satirlar) {
     if (rotaSatiriMi(satir)) continue;
-    baglam.push(satir);
+    hamBaglam.push(satir);
   }
 
-  // Telefondan satır kaçmışsa (emoji satırı vs.) regex ile zorla ekle.
-  const telefonlar = metin.match(
-    /(\+?90|0)\s*5\d{2}[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}/g
-  );
-  if (telefonlar) {
-    for (const t of telefonlar) {
-      const sade = t.replace(/\D/g, "").slice(-10);
-      if (!baglam.some((b) => b.replace(/\D/g, "").includes(sade))) {
-        baglam.push(t.trim());
-      }
+  // Önce metin bağlamını 8 satırla sınırla, ardından altta kalmış telefonları ZORUNLU ekle
+  // (aksi halde uzun üst başlıklarda en alttaki telefon satırı .slice(0, 10) ile kesiliyordu!).
+  const baglam = hamBaglam.slice(0, 8);
+  const telefonlar = [
+    ...(metin.match(/(?:\+?90|0)\s*5\d{2}[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}/g) || []),
+    ...(metin.match(/(?:\+?90|0)(?:[\s.-]*\d){10}/g) || []),
+  ];
+  for (const t of telefonlar) {
+    const sade = t.replace(/\D/g, "").slice(-10);
+    if (sade.length === 10 && !baglam.some((b) => b.replace(/\D/g, "").includes(sade))) {
+      baglam.push(t.trim());
     }
   }
 
-  // En fazla 10 bağlam satırı — başlık + firma + tel + tarih yeter.
-  return baglam.slice(0, 10);
+  return baglam.slice(0, 12);
 }
 
 /**
@@ -302,17 +333,37 @@ export function mesajiAiParcalarinaBol(
   return parcalar;
 }
 
+function mesajRotaSatirHashleri(metin: string): { satir: string; hash: string }[] {
+  const satirlar = satirlaraBol(metin);
+  if (satirlar.length === 0) return [];
+  const mesajTel = telefonAnahtarlariCikar(metin).join(",");
+  const baglamMetin = satirlar.filter((s) => !rotaSatiriMi(s)).join("\n");
+  const ilkBaglamIl = illeriBul(baglamMetin)[0] || "";
+
+  let aktifYuklemeIl = "";
+  const sonuc: { satir: string; hash: string }[] = [];
+  for (const satir of satirlar) {
+    if (!rotaSatiriMi(satir)) {
+      if (yuklemeIfadesiVarMi(satir)) {
+        const baslikIl = illeriBul(satir)[0];
+        if (baslikIl) aktifYuklemeIl = baslikIl;
+      }
+      continue;
+    }
+    const satirTel = telefonAnahtarlariCikar(satir).join(",") || mesajTel;
+    const satirIller = [...new Set(illeriBul(satir))];
+    const baglamIl = satirIller.length < 2 ? aktifYuklemeIl || ilkBaglamIl : "";
+    const ekBaglam = [satirTel, sadelestir(baglamIl)].filter(Boolean).join("|");
+    sonuc.push({ satir, hash: satirHashUret(satir, ekBaglam) });
+  }
+  return sonuc;
+}
+
 /** Mesajdaki rota satırlarının hash listesi (DB sorgusu için). */
 export function rotaHashleri(metin: string): string[] {
-  const sonuc: string[] = [];
-  let rotaVar = false;
-  for (const satir of satirlaraBol(metin)) {
-    if (!rotaSatiriMi(satir)) continue;
-    rotaVar = true;
-    sonuc.push(satirHashUret(satir));
-  }
-  if (!rotaVar) sonuc.push(metinHashUret(metin));
-  return [...new Set(sonuc)];
+  const rotaListesi = mesajRotaSatirHashleri(metin);
+  if (rotaListesi.length === 0) return [metinHashUret(metin)];
+  return [...new Set(rotaListesi.map((r) => r.hash))];
 }
 
 /**
@@ -329,13 +380,12 @@ export function yeniSatirlariSec(
     return { metin: metin.trim(), yeniHashler: [], atlanan: 0 };
   }
 
+  const rotaListesi = mesajRotaSatirHashleri(metin);
   const yeniRotalar: string[] = [];
   const yeniHashler: string[] = [];
   let atlanan = 0;
 
-  for (const satir of satirlar) {
-    if (!rotaSatiriMi(satir)) continue;
-    const hash = satirHashUret(satir);
+  for (const { satir, hash } of rotaListesi) {
     if (bilinenHashler.has(hash)) {
       atlanan += 1;
       continue;

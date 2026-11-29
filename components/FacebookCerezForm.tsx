@@ -18,6 +18,24 @@ export default function FacebookCerezForm({ oturumVar }: { oturumVar: boolean })
   const [bulunanIlanSayisi, setBulunanIlanSayisi] = useState<number | null>(null);
 
   useEffect(() => {
+    if (!oturumVar) return;
+    let iptal = false;
+    fetch("/api/ai/fb-test", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { durum?: string; mesaj?: string } | null) => {
+        if (iptal || !j) return;
+        if (j.durum === "calisiyor") {
+          setTamIlerleme(j.mesaj || "Arka plan taraması devam ediyor...");
+          setTamTaraniyor(true);
+        }
+      })
+      .catch(() => null);
+    return () => {
+      iptal = true;
+    };
+  }, [oturumVar]);
+
+  useEffect(() => {
     if (!tamTaraniyor) return;
     const aralik = setInterval(async () => {
       try {

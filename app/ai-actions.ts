@@ -188,6 +188,8 @@ export async function ilanDurumGuncelle(
 ): Promise<void> {
   if (!Number.isInteger(id) || id <= 0) return;
   if (!ILAN_DURUMLARI.includes(durum)) return;
+  const { aktifBaglam } = await import("@/lib/baglam");
+  if ((await aktifBaglam()).rol === "anonim") return;
 
   // Üye: durum kendi defterine; yöneticinin ilan durumu değişmez
   if (await uyeMi()) {
@@ -244,6 +246,10 @@ export async function ilanBilgiSor(id: number): Promise<
 > {
   if (!Number.isInteger(id) || id <= 0) {
     return { ok: false, mesaj: "Geçersiz ilan." };
+  }
+  const { aktifBaglam } = await import("@/lib/baglam");
+  if ((await aktifBaglam()).rol === "anonim") {
+    return { ok: false, mesaj: "Oturum gerekli." };
   }
   // Üye: yöneticinin Telegram hesabı kullanılmaz; üyenin kendi WhatsApp'ı açılır
   if (await uyeMi()) {
@@ -315,6 +321,8 @@ export async function ilanTelegramDmGonder(
 /** WhatsApp açıldı / kopyalandı → ILETISIME_GECILDI */
 export async function ilanIletisimeGecildi(id: number): Promise<void> {
   if (!Number.isInteger(id) || id <= 0) return;
+  const { aktifBaglam } = await import("@/lib/baglam");
+  if ((await aktifBaglam()).rol === "anonim") return;
   if (await uyeMi()) {
     if (await ortakIlanVar(id)) await uyeIlanDurumYaz(id, "ILETISIME_GECILDI");
     revalidatePath("/ai/yukler");
@@ -337,16 +345,17 @@ export async function ilanYanlisNumara(id: number): Promise<{ genele: boolean }>
   const { aktifBaglam } = await import("@/lib/baglam");
   const { anaPrisma } = await import("@/lib/prismaAna");
   const b = await aktifBaglam();
+  if (b.rol === "anonim") return { genele: false };
   const ilan = await anaPrisma.yukIlani.findUnique({ where: { id }, select: { telefon: true } });
   if (!ilan?.telefon) return { genele: false };
   const yn = await import("@/lib/kaynaklar/yanlisNumara");
-  if (b.uyeId === null) {
+  if (b.rol === "admin" || b.rol === "sistem") {
     await yn.yanlisNumaraIsaretle(ilan.telefon);
     revalidatePath("/ai/yukler");
     revalidatePath("/ayarlar");
     return { genele: true };
   }
-  if (b.yoneticiGoruyor) return { genele: false };
+  if (b.yoneticiGoruyor || b.uyeId === null) return { genele: false };
   const r = await yn.uyeNumaraEngelle(b.uyeId, ilan.telefon);
   // Yönetici şikâyetler ekranında görsün
   await anaPrisma.ilanSikayet
@@ -367,9 +376,10 @@ export async function ilanYanlisNumara(id: number): Promise<{ genele: boolean }>
 export async function numaraEngelKaldir(numara: string): Promise<void> {
   const { aktifBaglam } = await import("@/lib/baglam");
   const b = await aktifBaglam();
+  if (b.rol === "anonim") return;
   const yn = await import("@/lib/kaynaklar/yanlisNumara");
-  if (b.uyeId === null) await yn.yanlisNumaraKaldir(numara);
-  else if (!b.yoneticiGoruyor) await yn.uyeNumaraEngelKaldir(b.uyeId, numara);
+  if (b.rol === "admin" || b.rol === "sistem") await yn.yanlisNumaraKaldir(numara);
+  else if (!b.yoneticiGoruyor && b.uyeId !== null) await yn.uyeNumaraEngelKaldir(b.uyeId, numara);
   revalidatePath("/ai/yukler");
   revalidatePath("/profil");
   revalidatePath("/ayarlar");
@@ -377,6 +387,8 @@ export async function numaraEngelKaldir(numara: string): Promise<void> {
 
 export async function ilanSil(id: number): Promise<void> {
   if (!Number.isInteger(id) || id <= 0) return;
+  const { aktifBaglam } = await import("@/lib/baglam");
+  if ((await aktifBaglam()).rol === "anonim") return;
   // Üye ortak ilanı silemez; yalnız kendi listesinden gizler
   if (await uyeMi()) {
     if (await ortakIlanVar(id)) await uyeIlanDurumYaz(id, "ELENDI");
@@ -451,7 +463,7 @@ export async function waDavetEkle(
   formData: FormData
 ): Promise<AiSonuc> {
   await yoneticiIslemi();
-  const { whatsappLinkleri, whatsappDavetiniKaydet } = await import(
+  const { ELLE_ONCELIK, KATILIM_GUNLUK, whatsappLinkleri, whatsappDavetiniKaydet } = await import(
     "@/lib/kaynaklar/whatsapp"
   );
   const metin = String(formData.get("linkler") ?? "");
@@ -463,7 +475,7 @@ export async function waDavetEkle(
   let mevcut = 0;
   for (const l of linkler) {
     try {
-      const s = await whatsappDavetiniKaydet(l.kod, "Elle eklendi", l.tip, 50);
+      const s = await whatsappDavetiniKaydet(l.kod, "Elle eklendi", l.tip, ELLE_ONCELIK);
       if (s === "yeni") yeni += 1;
       else mevcut += 1;
     } catch {
@@ -472,7 +484,7 @@ export async function waDavetEkle(
   }
   revalidatePath("/ayarlar");
   return {
-    bilgi: `${yeni} yeni link sıraya alındı${mevcut ? `, ${mevcut} tanesi zaten vardı` : ""}. Numara günde en fazla 8 gruba girer, 25 kanal takip eder; elle eklenenler önce.`,
+    bilgi: `${yeni} yeni link sıraya alındı${mevcut ? `, ${mevcut} tanesi zaten vardı (önceliği öne alındı)` : ""}. Numara günde en fazla ${KATILIM_GUNLUK.grup} gruba girer, ${KATILIM_GUNLUK.kanal} kanal takip eder; elle eklenenler önce.`,
   };
 }
 
@@ -854,9 +866,9 @@ export async function aiTercihKaydet(
   ];
 
   try {
-    await prisma.$transaction(
+    await anaPrisma.$transaction(
       kayitlar.map((k) =>
-        prisma.ayar.upsert({
+        anaPrisma.ayar.upsert({
           where: { anahtar: k.anahtar },
           create: { anahtar: k.anahtar, deger: k.deger },
           update: { deger: k.deger },
@@ -927,11 +939,16 @@ export async function adayFirmayiCariyeEkle(id: number): Promise<void> {
   const aday = await prisma.adayFirma.findUnique({ where: { id } });
   if (!aday) return;
 
-  const mevcut = await prisma.firma.findUnique({ where: { ad: aday.ad } });
-  if (!mevcut) {
-    await prisma.firma.create({
-      data: { ad: aday.ad, telefon: aday.telefon },
-    });
+  const temizAd = aday.ad.replace(/\s+/g, " ").trim().slice(0, 120);
+  const kucuk = temizAd.toLocaleLowerCase("tr");
+  const hepsi = await prisma.firma.findMany({ select: { id: true, ad: true } });
+  const mevcut = hepsi.find((f) => f.ad.toLocaleLowerCase("tr") === kucuk);
+  if (!mevcut && temizAd) {
+    await prisma.firma
+      .create({
+        data: { ad: temizAd, telefon: aday.telefon },
+      })
+      .catch(() => null);
   }
 
   await prisma.adayFirma.update({

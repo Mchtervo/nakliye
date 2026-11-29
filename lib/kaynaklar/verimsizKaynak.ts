@@ -97,10 +97,11 @@ export async function sessizKaynaklar(simdi = new Date()): Promise<SessizKaynak[
   }
 }
 
-/** Adı koridor dışını anlatıyor mu (il adı var ama hiçbiri koridorda değil)? */
+/** Adı koridor dışını anlatıyor mu (açık il adı var ama hiçbiri koridorda değil)? */
 function adKoridorDisiMi(ad: string, koridor: Set<string>): boolean {
   if (DIS_BOLGE.test(sadelestir(ad))) return true;
-  const iller = [...new Set(illeriBul(ad))];
+  // sadeceIlAdi: "Çınar Lojistik" Diyarbakır'ın Çınar ilçesi sanılıp susturulmasın
+  const iller = [...new Set(illeriBul(ad, { sadeceIlAdi: true }))];
   return iller.length > 0 && !iller.some((il) => koridor.has(il));
 }
 
@@ -134,11 +135,19 @@ export async function verimsizKaynaklariGuncelle(simdi = new Date()): Promise<Se
   for (const i of ilanMesaj) ilanSay.set(i.kaynakId, Math.max(ilanSay.get(i.kaynakId) ?? 0, i._count));
   // Eski (hatalı sayımla) susturulanlar bir kez bırakılır; gerçekten verimsizse yeniden susturulur
   const mevcut = son?.deger?.endsWith(":aday3") ? mevcutHam : mevcutHam.filter((s) => !s.sebep.startsWith("7 günde"));
-  const kaynaklar = await prisma.ilanKaynagi.findMany({
-    where: { aktif: true, durum: "AKTIF", tur: { in: ["WHATSAPP_GRUP", "TELEGRAM_UYE", "TELEGRAM"] } },
-    select: { id: true, ad: true },
-  }).then((l) => l.filter((k) => !ist.has(k.id)));
+  const korumaSinir = new Date(simdi.getTime() - 3 * GUN_MS);
+  const kaynaklar = await prisma.ilanKaynagi
+    .findMany({
+      where: {
+        aktif: true,
+        durum: "AKTIF",
+        tur: { in: ["WHATSAPP_GRUP", "TELEGRAM_UYE", "TELEGRAM", "FACEBOOK_GRUP"] },
+      },
+      select: { id: true, ad: true, createdAt: true },
+    })
+    .then((l) => l.filter((k) => !ist.has(k.id)));
   const ad = new Map(kaynaklar.map((k) => [k.id, k.ad]));
+  const yeniKaynakSet = new Set(kaynaklar.filter((k) => k.createdAt > korumaSinir).map((k) => k.id));
   const bitis = new Date(simdi.getTime() + SURE_GUN * GUN_MS).toISOString();
   const oranlar = await adayOranlari([...new Set([...kaynaklar.map((k) => k.id), ...mevcut.map((m) => m.id)])], bas, koridor);
   // Verimsiz diye susturulmuş ama yük adayı yüksek gruplar hemen açılır (koridor dışı adlılar kalır)
@@ -150,7 +159,7 @@ export async function verimsizKaynaklariGuncelle(simdi = new Date()): Promise<Se
     }
   }
   for (const a of aiye) {
-    if (!a.kaynakId || !ad.has(a.kaynakId) || yeni.has(a.kaynakId)) continue;
+    if (!a.kaynakId || !ad.has(a.kaynakId) || yeni.has(a.kaynakId) || yeniKaynakSet.has(a.kaynakId)) continue;
     const ilan = ilanSay.get(a.kaynakId) ?? 0;
     const mesaj = a._count;
     if (adayYuksek(oranlar.get(a.kaynakId))) continue;

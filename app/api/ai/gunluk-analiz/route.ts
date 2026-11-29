@@ -1,5 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { aiKapaliMi } from "@/lib/ai/istemci";
+import { sistemAdinaCalistir } from "@/lib/baglam";
 import { cronAnahtariGecerliMi, cronAnahtariVarMi } from "@/lib/cronGuvenlik";
 import { bilgiBildir } from "@/lib/bildirim/gonder";
 import { gunlukAnaliziUret } from "@/lib/ai/gunlukAnaliz";
@@ -24,8 +25,11 @@ export async function POST(request: Request) {
   }
 
   try {
-    const analiz = await gunlukAnaliziUret(false);
-    await bilgiBildir(analiz.baslik, analiz.metin, "/ai/analiz");
+    const analiz = await sistemAdinaCalistir(async () => {
+      const a = await gunlukAnaliziUret(false);
+      await bilgiBildir(a.baslik, a.metin, "/ai/analiz");
+      return a;
+    });
     revalidatePath("/ai/analiz");
     return Response.json({ baslik: analiz.baslik, uzunluk: analiz.metin.length });
   } catch (hata) {

@@ -89,9 +89,9 @@ export function linkleriHasatEt(metin: string): HasatLink[] {
     sonuc.push(l);
   };
 
-  // t.me / telegram.me / telegram.dog + joinchat / +hash
+  // t.me / telegram.me / telegram.dog + s/ + joinchat / +hash
   const tmeRe =
-    /(?:https?:\/\/)?(?:t\.me|telegram\.me|telegram\.dog)\/(?:(joinchat\/|\+))?([A-Za-z0-9_\-]+)/gi;
+    /(?:https?:\/\/)?(?:t\.me|telegram\.me|telegram\.dog)\/(?:s\/)?(?:(joinchat\/|\+))?([A-Za-z0-9_\-]+)/gi;
   let m: RegExpExecArray | null;
   while ((m = tmeRe.exec(metin)) !== null) {
     const onEk = (m[1] || "").toLowerCase();
@@ -145,11 +145,11 @@ export function linkleriHasatEt(metin: string): HasatLink[] {
   }
 
   const waRe =
-    /(?:https?:\/\/)?(?:www\.)?(chat\.whatsapp\.com|whatsapp\.com\/channel)\/([A-Za-z0-9_\-]+)/gi;
+    /(?:https?:\/\/)?(?:www\.)?(chat\.whatsapp\.com\/(?:invite\/)?|(?:whatsapp\.com|wa\.me)\/channel\/)([A-Za-z0-9_-]{16,})(?![A-Za-z0-9_-]|…|\.{3})/gi;
   while ((m = waRe.exec(metin)) !== null) {
     const yol = m[1] || "";
     const kod = m[2];
-    if (!kod) continue;
+    if (!kod || /^(?:invite|channel)$/i.test(kod)) continue;
     const kanal = /channel/i.test(yol) || kod.startsWith("0029");
     ekle({
       tur: "WHATSAPP",

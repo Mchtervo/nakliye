@@ -19,8 +19,9 @@ const PARCA_TON = 3;
 /** Bu tonajın üstü parça sayılmaz (listede başka satırın paleti karışmasın). */
 const TAM_TON = 10;
 
-function kucukKg(metin: string): boolean {
-  for (const m of metin.matchAll(KG)) {
+function kucukKg(hamMetin: string): boolean {
+  const kucuk = hamMetin.toLocaleLowerCase("tr-TR");
+  for (const m of kucuk.matchAll(KG)) {
     const kg = Number(m[1].replace(/[.,]/g, ""));
     if (kg > 0 && kg < 5000) return true;
   }
@@ -29,7 +30,8 @@ function kucukKg(metin: string): boolean {
 
 function metinParcaMi(ham: string): boolean {
   const s = sadelestir(ham);
-  return PARCA.test(s) || PALET.test(s) || YER.test(s) || kucukKg(s);
+  // kucukKg ham metinde çalışır: sadelestir("24.500 kg") -> "24 500 kg" yapıp "500 kg" sanıyordu!
+  return PARCA.test(s) || PALET.test(s) || YER.test(s) || kucukKg(ham);
 }
 
 export function parcaYukMu(

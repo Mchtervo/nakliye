@@ -72,7 +72,7 @@ function Form({
     setIslemHata(null);
     islemBaslat(async () => {
       try {
-        const r = await firmaBirlestir(firma.id, hedef.id);
+        const r = await firmaBirlestir(firma.id, hedef.id, detaySayfasi);
         if (r?.hata) {
           setIslemHata(r.hata);
         } else if (r?.tamam) {
@@ -97,7 +97,7 @@ function Form({
     setIslemHata(null);
     islemBaslat(async () => {
       try {
-        const r = await firmaSil(firma.id);
+        const r = await firmaSil(firma.id, detaySayfasi);
         if (r?.hata) {
           setIslemHata(r.hata);
         } else if (r?.tamam) {

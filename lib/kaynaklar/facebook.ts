@@ -18,6 +18,8 @@ export const FACEBOOK_GRUP = "FACEBOOK_GRUP";
 export const FB_DIZIN = process.env.FB_TARAYICI_DIR || "/home/yukavci/fbtest";
 export const FB_OTURUM = process.env.FB_OTURUM || `${FB_DIZIN}/oturum.json`;
 const GORULEN_DOSYA = `${FB_DIZIN}/gorulen.json`;
+const KILIT_DOSYA = `${FB_DIZIN}/facebook.lock`;
+const KILIT_ZAMAN_ASIMI_MS = 8 * 60 * 1000;
 
 export type PlaywrightCerez = {
   name: string;
@@ -40,6 +42,44 @@ export type FbDurum = {
 /** Kullanıcının şahsi/reklam ana hesabı: yanlışlıkla yapıştırılsa bile sunucu ASLA kullanmaz, otomatik siler. */
 const KORUNAN_ANA_HESAP_IDLER = new Set(["100003068602627"]);
 
+function atomikYaz(hedefYol: string, icerik: string, mode?: number): void {
+  fs.mkdirSync(path.dirname(hedefYol), { recursive: true });
+  const gecici = `${hedefYol}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(gecici, icerik, mode ? { encoding: "utf8", mode } : { encoding: "utf8" });
+  fs.renameSync(gecici, hedefYol);
+}
+
+function cerezListesiGecerliMi(
+  liste: { name?: string; value?: string }[]
+): { gecerli: boolean; korunan: boolean; cUser: string } {
+  const cUsers = liste.filter((c) => c.name === "c_user" && c.value).map((c) => String(c.value));
+  const xsVar = liste.some((c) => c.name === "xs" && Boolean(c.value));
+  const ekProfilVar = liste.some((c) => c.name === "i_user" && Boolean(c.value));
+  const anaHesapVar = cUsers.some((id) => KORUNAN_ANA_HESAP_IDLER.has(id));
+  if (anaHesapVar || ekProfilVar) {
+    return { gecerli: false, korunan: true, cUser: cUsers[0] || "" };
+  }
+  return { gecerli: cUsers.length > 0 && xsVar, korunan: false, cUser: cUsers[0] || "" };
+}
+
+function disktekiOturumuOku(): { gecerli: boolean; cUser: string; mtime: Date | null } {
+  try {
+    if (!fs.existsSync(FB_OTURUM)) return { gecerli: false, cUser: "", mtime: null };
+    const st = fs.statSync(FB_OTURUM);
+    const icerik = fs.readFileSync(FB_OTURUM, "utf8");
+    const parsed = JSON.parse(icerik) as { cookies?: { name?: string; value?: string }[] };
+    const liste = Array.isArray(parsed?.cookies) ? parsed.cookies : [];
+    const kontrol = cerezListesiGecerliMi(liste);
+    if (kontrol.korunan) {
+      fs.unlinkSync(FB_OTURUM);
+      return { gecerli: false, cUser: "", mtime: null };
+    }
+    return { gecerli: kontrol.gecerli, cUser: kontrol.cUser, mtime: st.mtime };
+  } catch {
+    return { gecerli: false, cUser: "", mtime: null };
+  }
+}
+
 /**
  * Diskteki oturum dosyasında ana şahsi hesap veya ana hesaba bağlı "Ek Profil" (i_user)
  * varsa dosyayı anında siler (şahsi hesap ban yemesin).
@@ -50,9 +90,7 @@ export function korunanHesapVarsaTemizle(): boolean {
     const icerik = fs.readFileSync(FB_OTURUM, "utf8");
     const parsed = JSON.parse(icerik) as { cookies?: { name?: string; value?: string }[] };
     const liste = Array.isArray(parsed?.cookies) ? parsed.cookies : [];
-    const cUser = liste.find((c) => c.name === "c_user")?.value || "";
-    const ekProfilVar = liste.some((c) => c.name === "i_user");
-    if (KORUNAN_ANA_HESAP_IDLER.has(cUser) || ekProfilVar) {
+    if (cerezListesiGecerliMi(liste).korunan) {
       fs.unlinkSync(FB_OTURUM);
       return true;
     }
@@ -71,21 +109,76 @@ export function fbOturumSil(): void {
 }
 
 export function fbDurumOku(): FbDurum {
-  korunanHesapVarsaTemizle();
   const kapali = process.env.FB_ZORLA_KAPALI === "1";
   const tarayiciKurulu = fs.existsSync(`${FB_DIZIN}/node_modules/playwright`);
-  let oturumKayitli = false;
-  let oturumTarihi: Date | null = null;
+  const disk = disktekiOturumuOku();
+  return {
+    kapali,
+    tarayiciKurulu,
+    oturumKayitli: disk.gecerli,
+    oturumTarihi: disk.gecerli ? disk.mtime : null,
+  };
+}
+
+/**
+ * Aynı anda iki Chromium'un (cron-facebook + canlı test) aynı yedek Facebook hesabına
+ * girip güvenlik uyarısı tetiklemesini önleyen süreçler arası kilit.
+ */
+export function fbKilitAl(kaynak: string): (() => void) | null {
   try {
-    if (fs.existsSync(FB_OTURUM)) {
-      const st = fs.statSync(FB_OTURUM);
-      oturumKayitli = st.size > 20;
-      oturumTarihi = st.mtime;
-    }
+    fs.mkdirSync(path.dirname(KILIT_DOSYA), { recursive: true });
   } catch {
-    oturumKayitli = false;
+    /* klasör oluşturulamazsa aşağıda yakalanır */
   }
-  return { kapali, tarayiciKurulu, oturumKayitli, oturumTarihi };
+
+  for (let deneme = 0; deneme < 2; deneme++) {
+    try {
+      const fd = fs.openSync(KILIT_DOSYA, "wx", 0o600);
+      fs.writeFileSync(fd, JSON.stringify({ pid: process.pid, baslangicMs: Date.now(), kaynak }), "utf8");
+      fs.closeSync(fd);
+      return () => {
+        try {
+          const mevcut = JSON.parse(fs.readFileSync(KILIT_DOSYA, "utf8")) as { pid?: number };
+          if (mevcut?.pid === process.pid) fs.unlinkSync(KILIT_DOSYA);
+        } catch {
+          /* kilit zaten kalkmış */
+        }
+      };
+    } catch (e) {
+      const kod = (e as NodeJS.ErrnoException)?.code;
+      if (kod !== "EEXIST" || deneme > 0) return null;
+      try {
+        const mevcut = JSON.parse(fs.readFileSync(KILIT_DOSYA, "utf8")) as {
+          pid?: number;
+          baslangicMs?: number;
+        };
+        const suresiDoldu =
+          !mevcut?.baslangicMs || Date.now() - mevcut.baslangicMs > KILIT_ZAMAN_ASIMI_MS;
+        let surecYasiyor = false;
+        if (mevcut?.pid && mevcut.pid > 0) {
+          try {
+            process.kill(mevcut.pid, 0);
+            surecYasiyor = true;
+          } catch (killErr) {
+            surecYasiyor = (killErr as NodeJS.ErrnoException)?.code === "EPERM";
+          }
+        }
+        if (!surecYasiyor || suresiDoldu) {
+          fs.unlinkSync(KILIT_DOSYA);
+          continue;
+        }
+      } catch {
+        try {
+          fs.unlinkSync(KILIT_DOSYA);
+          continue;
+        } catch {
+          return null;
+        }
+      }
+      return null;
+    }
+  }
+  return null;
 }
 
 function sameSiteCevir(ham: unknown): "Strict" | "Lax" | "None" {
@@ -148,15 +241,17 @@ export function cookieEditoruPlaywrightaCevir(hamMetin: string): {
     const name = String(c.name || "").trim();
     const value = String(c.value ?? "").trim();
     if (!name || !value) continue;
-    const domainHam = String(c.domain || ".facebook.com").trim();
-    if (!/facebook\.com$/i.test(domainHam.replace(/^\./, ""))) continue;
+    const domainHam = String(c.domain || ".facebook.com").trim().toLowerCase();
+    const sadeDomain = domainHam.replace(/^\./, "");
+    if (!/^(?:[a-z0-9-]+\.)*facebook\.com$/i.test(sadeDomain)) continue;
     const sameSite = sameSiteCevir(c.sameSite);
     const hamExp = Number(c.expirationDate ?? c.expires ?? -1);
     const expires = Number.isFinite(hamExp) && hamExp > 0 ? Math.floor(hamExp) : -1;
     cookies.push({
       name,
       value,
-      domain: domainHam.startsWith(".") || domainHam === "facebook.com" ? domainHam : `.${domainHam}`,
+      // "facebook.com" noktasız bırakılırsa Playwright hostOnly sayar ve www.facebook.com'a göndermez
+      domain: domainHam.startsWith(".") ? domainHam : `.${sadeDomain}`,
       path: String(c.path || "/"),
       expires,
       httpOnly: Boolean(c.httpOnly),
@@ -166,33 +261,29 @@ export function cookieEditoruPlaywrightaCevir(hamMetin: string): {
     });
   }
 
-  const cUser = cookies.find((c) => c.name === "c_user");
-  const xs = cookies.find((c) => c.name === "xs");
-  if (!cUser || !xs) {
-    throw new Error(
-      "Facebook giriş çerezleri (c_user ve xs) bulunamadı. Önce tarayıcıda yedek Facebook hesabına giriş yap, sonra Cookie-Editor'den kopyala."
-    );
-  }
-
-  const iUser = cookies.find((c) => c.name === "i_user");
-  if (KORUNAN_ANA_HESAP_IDLER.has(cUser.value) || iUser) {
+  const kontrol = cerezListesiGecerliMi(cookies);
+  if (kontrol.korunan) {
     throw new Error(
       "Güvenlik kilidi: Bu çerez senin hakiki ana hesabına (veya ana hesabının içinden açılmış Ek Profil'e) ait! Ana hesabının zarar görmemesi için kaydedilmedi. Lütfen Gizli Sekme (Ctrl+Shift+N) açıp tamamen ayrı bir e-postayla sıfırdan bağımsız bir Facebook hesabı oluşturup onun çerezini yapıştır."
+    );
+  }
+  if (!kontrol.gecerli) {
+    throw new Error(
+      "Facebook giriş çerezleri (c_user ve xs) bulunamadı. Önce tarayıcıda yedek Facebook hesabına giriş yap, sonra Cookie-Editor'den kopyala."
     );
   }
 
   return {
     storageState: { cookies, origins: [] },
     cerezSayisi: cookies.length,
-    kullaniciId: cUser.value,
+    kullaniciId: kontrol.cUser,
   };
 }
 
-/** Doğrulanmış Facebook çerezlerini sunucudaki oturum dosyasına yazar. */
+/** Doğrulanmış Facebook çerezlerini sunucudaki oturum dosyasına atomik yazar. */
 export function fbOturumKaydet(hamMetin: string): { cerezSayisi: number; kullaniciId: string } {
   const { storageState, cerezSayisi, kullaniciId } = cookieEditoruPlaywrightaCevir(hamMetin);
-  fs.mkdirSync(path.dirname(FB_OTURUM), { recursive: true });
-  fs.writeFileSync(FB_OTURUM, JSON.stringify(storageState, null, 2), { encoding: "utf8", mode: 0o600 });
+  atomikYaz(FB_OTURUM, JSON.stringify(storageState, null, 2), 0o600);
   return { cerezSayisi, kullaniciId };
 }
 
@@ -207,13 +298,13 @@ export function fbGonderiTazeMi(kartBasi: string): boolean {
   const s = (kartBasi || "").slice(0, 240);
   if (!s) return false;
   if (
-    /\b([3-9]|1\d|2[0-4])\s*(saat|sa\.?|h)\b|\b(dün|yesterday|\d+\s*(gün|hafta|ay|yıl|d|w))\b/i.test(
+    /(?:^|[\s·•])(?:([3-9]|1\d|2[0-4])\s*(?:saat|sa\.?|h)|d[üu]n|yesterday|\d+\s*(?:g[üu]n|hafta|ay|y[ıi]l|d|w))(?=$|[\s·•.,])/iu.test(
       s
     )
   ) {
     return false;
   }
-  return /\b(az\s*önce|şimdi|just\s*now|\d{1,2}\s*(dk\.?|dakika|d|m|min)|[12]\s*(saat|sa\.?|h))\b/i.test(
+  return /(?:^|[\s·•])(?:az\s*[öo]nce|[şs]imdi|just\s*now|\d{1,2}\s*(?:dk\.?|dakika|d|m|min)|[12]\s*(?:saat|sa\.?|h))(?=$|[\s·•.,])/iu.test(
     s
   );
 }
@@ -230,12 +321,12 @@ async function playwright(): Promise<any> {
 }
 
 export function fbHazirMi(): boolean {
-  korunanHesapVarsaTemizle();
+  const disk = disktekiOturumuOku();
   // Ayarlar'dan oturum kaydedilmişse eski .env FB_KAPALI=1 kalıntısı engellemesin;
   // durdurmak için Ayarlar'daki "Oturumu Kaldır / Durdur" kullanılır.
   return (
     process.env.FB_ZORLA_KAPALI !== "1" &&
-    fs.existsSync(FB_OTURUM) &&
+    disk.gecerli &&
     fs.existsSync(`${FB_DIZIN}/node_modules/playwright`)
   );
 }
@@ -258,71 +349,97 @@ export function gorulenOku(): Record<string, string[]> {
 }
 export function gorulenYaz(g: Record<string, string[]>): void {
   for (const k of Object.keys(g)) g[k] = g[k].slice(-400);
-  fs.writeFileSync(GORULEN_DOSYA, JSON.stringify(g));
+  atomikYaz(GORULEN_DOSYA, JSON.stringify(g));
 }
 
 export async function fbOturumAc(): Promise<{ sayfa: Sayfa; kapat: () => Promise<void> }> {
-  if (korunanHesapVarsaTemizle()) {
-    throw new FbOturumHatasi("Ana şahsi hesap koruması devreye girdi — oturum silindi.");
+  const baslangicOturum = disktekiOturumuOku();
+  if (!baslangicOturum.gecerli) {
+    throw new FbOturumHatasi("Geçerli Facebook oturumu bulunamadı.");
   }
   const { chromium } = await playwright();
   const tarayici = await chromium.launch({
     headless: true,
     args: ["--disable-blink-features=AutomationControlled", "--no-sandbox"],
   });
-  const surum = String(tarayici.version?.() || "131.0.6778.85");
-  const anaSurum = surum.split(".")[0] || "131";
-  const linuxMu = process.platform === "linux";
-  // Windows UA + Linux çekirdeği çakışması ve HeadlessChrome başlığı checkpoint tetikler;
-  // sunucunun gerçek işletim sistemi ve tarayıcı sürümüyle birebir tutarlı kimlik kullan.
-  const isletim = linuxMu ? "X11; Linux x86_64" : "Windows NT 10.0; Win64; x64";
-  const platformAd = linuxMu ? "Linux" : "Windows";
-  const ua = `Mozilla/5.0 (${isletim}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${surum} Safari/537.36`;
+  try {
+    const surum = String(tarayici.version?.() || "131.0.6778.85");
+    const anaSurum = surum.split(".")[0] || "131";
+    const linuxMu = process.platform === "linux";
+    // Windows UA + Linux çekirdeği çakışması ve HeadlessChrome başlığı checkpoint tetikler;
+    // sunucunun gerçek işletim sistemi ve tarayıcı sürümüyle birebir tutarlı kimlik kullan.
+    const isletim = linuxMu ? "X11; Linux x86_64" : "Windows NT 10.0; Win64; x64";
+    const platformAd = linuxMu ? "Linux" : "Windows";
+    const ua = `Mozilla/5.0 (${isletim}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${surum} Safari/537.36`;
 
-  const bag = await tarayici.newContext({
-    storageState: FB_OTURUM,
-    locale: "tr-TR",
-    timezoneId: "Europe/Istanbul",
-    userAgent: ua,
-    viewport: { width: 1366, height: 900 },
-    extraHTTPHeaders: {
-      "Accept-Language": "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
-      "Sec-CH-UA": `"Google Chrome";v="${anaSurum}", "Chromium";v="${anaSurum}", "Not_A Brand";v="24"`,
-      "Sec-CH-UA-Mobile": "?0",
-      "Sec-CH-UA-Platform": `"${platformAd}"`,
-    },
-  });
-  await bag.addInitScript(
-    ({ p, v }: { p: string; v: string }) => {
-      Object.defineProperty(navigator, "webdriver", { get: () => false });
-      const uad = (navigator as any).userAgentData;
-      if (uad) {
-        Object.defineProperty(navigator, "userAgentData", {
-          get: () => ({
-            brands: [
-              { brand: "Google Chrome", version: v },
-              { brand: "Chromium", version: v },
-              { brand: "Not_A Brand", version: "24" },
-            ],
-            mobile: false,
-            platform: p,
-          }),
-        });
+    const bag = await tarayici.newContext({
+      storageState: FB_OTURUM,
+      locale: "tr-TR",
+      timezoneId: "Europe/Istanbul",
+      userAgent: ua,
+      viewport: { width: 1366, height: 900 },
+      extraHTTPHeaders: {
+        "Accept-Language": "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
+        "Sec-CH-UA": `"Google Chrome";v="${anaSurum}", "Chromium";v="${anaSurum}", "Not_A Brand";v="24"`,
+        "Sec-CH-UA-Mobile": "?0",
+        "Sec-CH-UA-Platform": `"${platformAd}"`,
+      },
+    });
+    await bag.addInitScript(
+      ({ p, v }: { p: string; v: string }) => {
+        Object.defineProperty(navigator, "webdriver", { get: () => false });
+        const uad = (navigator as any).userAgentData;
+        if (uad) {
+          Object.defineProperty(navigator, "userAgentData", {
+            get: () => ({
+              brands: [
+                { brand: "Google Chrome", version: v },
+                { brand: "Chromium", version: v },
+                { brand: "Not_A Brand", version: "24" },
+              ],
+              mobile: false,
+              platform: p,
+            }),
+          });
+        }
+      },
+      { p: platformAd, v: anaSurum }
+    );
+    const sayfa = await bag.newPage();
+    sayfa.__oturumBozuldu = false;
+    const kapat = async () => {
+      try {
+        // Yalnız oturum düşmediyse, kullanıcı bu sırada oturumu silmediyse / başka hesaba geçmediyse
+        // ve tarayıcıda hâlâ geçerli c_user + xs çerezleri varsa taze çerezi atomik yaz.
+        if (!sayfa.__oturumBozuldu && fs.existsSync(FB_OTURUM)) {
+          const guncelDisk = disktekiOturumuOku();
+          if (guncelDisk.gecerli && guncelDisk.cUser === baslangicOturum.cUser) {
+            const state = await bag.storageState().catch(() => null);
+            if (state && Array.isArray(state.cookies)) {
+              const kontrol = cerezListesiGecerliMi(state.cookies);
+              if (kontrol.gecerli && !kontrol.korunan) {
+                atomikYaz(FB_OTURUM, JSON.stringify(state, null, 2), 0o600);
+              }
+            }
+          }
+        }
+      } catch {
+        /* kapanış hatası yutulur */
+      } finally {
+        await tarayici.close().catch(() => null);
       }
-    },
-    { p: platformAd, v: anaSurum }
-  );
-  const sayfa = await bag.newPage();
-  const kapat = async () => {
-    await bag.storageState({ path: FB_OTURUM }).catch(() => null);
+    };
+    return { sayfa, kapat };
+  } catch (e) {
     await tarayici.close().catch(() => null);
-  };
-  return { sayfa, kapat };
+    throw e;
+  }
 }
 
 function oturumKontrol(sayfa: Sayfa): void {
   const url = sayfa.url();
   if (/\/login|checkpoint|two_step_verification|\/recover/.test(url)) {
+    sayfa.__oturumBozuldu = true;
     throw new FbOturumHatasi(`Facebook giriş / doğrulama istiyor (${url.split("?")[0]})`);
   }
 }
@@ -360,17 +477,20 @@ export function fbDisBaglantiCoz(href: string): string | null {
   let hedef = href.trim();
   try {
     const u = new URL(hedef);
-    if (/facebook\.com$/i.test(u.hostname) && u.pathname === "/l.php") {
+    if (
+      /^(?:[a-z0-9-]+\.)*facebook\.com$/i.test(u.hostname) &&
+      (u.pathname === "/l.php" || u.pathname.startsWith("/flx/warn"))
+    ) {
       const asil = u.searchParams.get("u");
       if (asil) hedef = asil.trim();
     }
   } catch {
     /* geçersiz URL ise ham metne bak */
   }
-  if (/(?:chat\.whatsapp\.com|whatsapp\.com\/channel|t\.me|telegram\.me)\/[A-Za-z0-9_+\-]+/i.test(hedef)) {
-    return hedef.split("&fbclid=")[0].split("?fbclid=")[0];
-  }
-  return null;
+  const m = hedef.match(
+    /https?:\/\/(?:www\.)?(?:chat\.whatsapp\.com\/(?:invite\/)?[A-Za-z0-9_-]{16,}|(?:whatsapp\.com|wa\.me)\/channel\/[A-Za-z0-9_-]{16,}|(?:t\.me|telegram\.me|telegram\.dog)\/(?:joinchat\/|\+)?[A-Za-z0-9_-]{4,})/i
+  );
+  return m ? m[0] : null;
 }
 
 /** Grubun en yeni gönderileri (kronolojik sırayla; renkli arka plan kartları + WhatsApp link kartları dahil). */
@@ -419,9 +539,15 @@ export async function grupGonderileri(sayfa: Sayfa, grupId: string, kaydirma = 5
               .map((a) => String(a?.href || ""))
               .filter(Boolean);
 
+            // Zaman damgası: gövdedeki "13.60 m" veya "3 saat içinde" metni başlığa karışmasın
+            const tamIcMetin = String(x?.innerText || "");
+            const ilkMesajYeri = metin ? tamIcMetin.indexOf(metin.slice(0, 25)) : -1;
+            const ustKisim =
+              ilkMesajYeri > 0 ? tamIcMetin.slice(0, ilkMesajYeri) : tamIcMetin.slice(0, 140);
+
             return {
               metin,
-              baslik: String(x?.innerText || "").slice(0, 240),
+              baslik: ustKisim.slice(0, 200),
               linkler,
             };
           })
@@ -531,11 +657,17 @@ export async function fbGruplariAra(sayfa: Sayfa, sorgu: string): Promise<FbBulu
           const href = String(a.href || "").split("?")[0].split("#")[0];
           const ad = String(a.textContent || "").trim();
           let kapsayici: any = a;
-          for (let i = 0; i < 6 && kapsayici?.parentElement; i++) {
+          for (let i = 0; i < 8 && kapsayici?.parentElement; i++) {
             kapsayici = kapsayici.parentElement;
             if (kapsayici.getAttribute?.("role") === "article") break;
             const yazi = String(kapsayici.innerText || "");
-            if (yazi.length >= 40 && yazi.length <= 700) break;
+            if (
+              yazi.length >= 45 &&
+              yazi.length <= 900 &&
+              /Herkese|Özel|Public|Private|üye|uye|members/i.test(yazi)
+            ) {
+              break;
+            }
           }
           return {
             href,
@@ -633,13 +765,19 @@ export async function fbGrubaGuvenliKatil(sayfa: Sayfa, grupId: string): Promise
   // Üyelik soruları penceresi açıldı mı?
   const dialog = sayfa.locator("div[role=dialog]").first();
   if ((await dialog.count()) > 0) {
-    const yaziAlanSayisi = await dialog.locator("textarea, input[type=text]").count();
-    if (yaziAlanSayisi > 0) {
-      // Yazılı soru soran gruba rastgele/sahte metin gönderme -> yönetici spam bildirir!
-      const kapatBtn = dialog
-        .locator("div[aria-label='Kapat'], div[aria-label='Close'], div[role=button]")
-        .first();
-      await kapatBtn.click({ timeout: 2000 }).catch(() => null);
+    const soruAlanSayisi = await dialog
+      .locator(
+        "textarea, input[type=text], div[role=textbox], div[contenteditable='true'], div[role=radio], input[type=radio]"
+      )
+      .count();
+    if (soruAlanSayisi > 0) {
+      // Soru soran gruba rastgele/eksik cevap gönderme -> yönetici spam bildirir!
+      const kapatBtn = dialog.locator("div[aria-label='Kapat'], div[aria-label='Close']").first();
+      if ((await kapatBtn.count()) > 0) {
+        await kapatBtn.click({ timeout: 2000 }).catch(() => null);
+      } else {
+        await sayfa.keyboard?.press?.("Escape").catch(() => null);
+      }
       return "SORULU_ATLANDI";
     }
     // Sadece grup kuralları onay kutusu varsa işaretle ve gönder

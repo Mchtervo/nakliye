@@ -32,6 +32,7 @@ export const prisma = anaPrisma.$extends({
     $allModels: {
       async $allOperations({ model, operation, args, query }) {
         const b = await aktifBaglam();
+        if (b.rol === "anonim") throw new Error("Oturum gerekli.");
         if (b.uyeId === null) return tekrarDene(() => query(args));
         if (model === "Uye") throw new Error("Bu bilgi üyelere kapalı.");
         await uyeSemasiHazirla(b.uyeId);

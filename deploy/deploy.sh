@@ -29,7 +29,7 @@ eski_kilit_temizle "$LOCK"
 
 # --- TEK flock: git / npm ci / prisma / build / restart tamamı ---
 # Cron auto-deploy ile paylaşılan kilit; tutulamazsa çık
-exec 9>"$LOCK"
+exec 9>>"$LOCK"
 if ! flock -n 9; then
   echo "$(date -Is) zaten deploy çalışıyor — çıkılıyor"
   echo "$(date -Is) zaten deploy çalışıyor — atlandı (manuel)" >>"$LOGDIR/auto-deploy.log"
@@ -206,7 +206,7 @@ pm2 save
 daemon_etkilendi() {
   local eski="$1" yeni="$2"
   git diff --name-only "$eski" "$yeni" | grep -E \
-    '^(scripts/telegram-daemon\.ts|scripts/ts-kayit\.mjs|scripts/ts-cozucu\.mjs|scripts/cron-katil\.ts|scripts/cron-grup-cik\.ts|lib/kaynaklar/(telegram|tdm|eleme|grupOkuma|filtre|kaydet|daemonNabiz)|lib/ayarlar\.ts|lib/prisma\.ts|lib/bildirim/|lib/ai/|package(-lock)?\.json|prisma/|deploy/yukavci-telegram\.service)' \
+    '^(scripts/telegram-daemon\.ts|scripts/ts-kayit\.mjs|scripts/ts-cozucu\.mjs|scripts/cron-katil\.ts|scripts/cron-grup-cik\.ts|lib/kaynaklar/(telegram|tdm|eleme|grupOkuma|filtre|kaydet|daemonNabiz|onFiltre|onDedup|linkHasat|verimsizKaynak|whatsapp)|lib/(iller|bolgeler|koridor|arac|ayarlar|prisma|prismaAna|baglam)\.ts|lib/bildirim/|lib/ai/|package(-lock)?\.json|prisma/|deploy/yukavci-telegram\.service)' \
     >/dev/null
 }
 
@@ -229,7 +229,7 @@ fi
 # WhatsApp okuyucu ayrı servis; restart edilmezse yeni kod hiç devreye girmez.
 wa_etkilendi() {
   git diff --name-only "$1" "$2" | grep -E \
-    '^(scripts/whatsapp-daemon\.ts|lib/kaynaklar/(whatsapp|waGorusme|waTemizlik|onDedup|daemonNabiz|telegramUye)|prisma/|package-lock\.json|deploy/yukavci-whatsapp\.service)' \
+    '^(scripts/whatsapp-daemon\.ts|scripts/ts-kayit\.mjs|scripts/ts-cozucu\.mjs|lib/kaynaklar/(whatsapp|waGorusme|waTemizlik|onDedup|onFiltre|fotoOku|daemonNabiz|telegramUye|kaydet|filtre|verimsizKaynak)|lib/ai/nvidia\.ts|lib/(iller|bolgeler|koridor|arac|ayarlar|prisma|prismaAna|baglam)\.ts|prisma/|package(-lock)?\.json|deploy/yukavci-whatsapp\.service)' \
     >/dev/null
 }
 

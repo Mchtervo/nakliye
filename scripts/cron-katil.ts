@@ -439,6 +439,8 @@ async function main() {
         await prisma.ilanKaynagi.update({
           where: { id: aday.id },
           data: {
+            aktif: false,
+            durum: "PASIF",
             sonHata: "Katılım isteği gönderildi (onay bekliyor)",
             sonTarama: new Date(),
           },
@@ -480,12 +482,52 @@ async function main() {
               data: { durum: "AKTIF", aktif: true, sonHata: null },
             });
           }
+        } else if (aday.davetHash) {
+          try {
+            const kontrol = await client.invoke(
+              new Api.messages.CheckChatInvite({ hash: aday.davetHash })
+            );
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const ch = (kontrol as any)?.chat;
+            if (ch && (ch instanceof Api.Channel || ch instanceof Api.Chat)) {
+              const chatId = String(utils.getPeerId(ch));
+              const baslik = (ch.title || aday.ad).slice(0, 120);
+              const red = katilimRedSebebi(baslik);
+              if (red || !yukBasligiMi(baslik)) {
+                await prisma.ilanKaynagi.update({
+                  where: { id: aday.id },
+                  data: {
+                    aktif: false,
+                    durum: "PASIF",
+                    ad: baslik,
+                    sonHata: `Zaten üye ama başlık uygunsuz: ${red || "yük değil"}`.slice(0, 300),
+                  },
+                });
+              } else {
+                await aktifYap(aday.id, chatId, baslik);
+              }
+            } else {
+              await prisma.ilanKaynagi.update({
+                where: { id: aday.id },
+                data: { aktif: false, durum: "PASIF", sonHata: "Zaten üye (davet çözülemedi)" },
+              });
+            }
+          } catch {
+            await prisma.ilanKaynagi.update({
+              where: { id: aday.id },
+              data: { aktif: false, durum: "PASIF", sonHata: "Zaten üye (kontrol hatası)" },
+            });
+          }
         }
-        console.log("[cron-katil] zaten üye → AKTİF", aday.ad);
+        console.log("[cron-katil] zaten üye → işlendi", aday.ad);
         return;
       }
 
-      if (/INVITE_HASH_EXPIRED|INVITE_HASH_INVALID/i.test(mesaj)) {
+      if (
+        /INVITE_HASH_EXPIRED|INVITE_HASH_INVALID|USERNAME_NOT_OCCUPIED|USERNAME_INVALID|CHANNEL_PRIVATE|USER_BANNED_IN_CHANNEL|CHAT_INVALID|USERS_TOO_MUCH/i.test(
+          mesaj
+        )
+      ) {
         await prisma.ilanKaynagi.update({
           where: { id: aday.id },
           data: {
@@ -494,7 +536,7 @@ async function main() {
             sonHata: mesaj.slice(0, 300),
           },
         });
-        console.log("[cron-katil] davet geçersiz → PASIF", aday.id);
+        console.log("[cron-katil] kalıcı katılım hatası → PASIF", aday.id, mesaj.slice(0, 80));
         return;
       }
 

@@ -5,7 +5,7 @@ import {
 } from "@/lib/ai/modeller";
 import { butceMusaitMi } from "@/lib/ai/butce";
 import { maliyetHesapla, tahminiCagriMikro } from "@/lib/ai/maliyet";
-import { prisma } from "@/lib/prisma";
+import { anaPrisma } from "@/lib/prismaAna";
 import { CLAUDE_ONEK, ClaudeHttpHatasi, claudeAnahtariVar, claudeIstek } from "@/lib/ai/claude";
 import { NVIDIA_ONEK, NvidiaHatasi, nvidiaAnahtariVar, nvidiaIstek } from "@/lib/ai/nvidia";
 
@@ -30,6 +30,8 @@ export function aiSertDurdurma(hata: unknown): boolean {
     (hata.kod === "TEST_TAVAN" ||
       hata.kod === "BUTCE_DOLDU" ||
       hata.kod === "KREDI_BITTI" ||
+      hata.kod === "ANAHTAR_YOK" ||
+      hata.kod === "ANAHTAR_GECERSIZ" ||
       hata.kod === "AI_KAPALI" ||
       hata.kod === "TEST_IZIN_YOK")
   );
@@ -198,7 +200,8 @@ async function cagriLogla(kayit: {
   sureMs: number;
 }): Promise<void> {
   try {
-    await prisma.aiCagri.create({ data: kayit });
+    // Ortak API anahtarı harcaması (üye fiş okuma dahil) her zaman ana şemaya yazılır
+    await anaPrisma.aiCagri.create({ data: kayit });
   } catch (e) {
     console.error("[ai-cagri-log]", e instanceof Error ? e.message : e);
   }

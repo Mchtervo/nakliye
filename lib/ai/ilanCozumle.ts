@@ -1,7 +1,7 @@
 import { AiHatasi, aiJson, aiSertDurdurma } from "@/lib/ai/istemci";
 import { claudeAnahtariVar } from "@/lib/ai/claude";
 import { NVIDIA_ILAN_MODELI, nvidiaAnahtariVar } from "@/lib/ai/nvidia";
-import { prisma } from "@/lib/prisma";
+import { anaPrisma } from "@/lib/prismaAna";
 import { AI_MAX_CIKTI, AI_MAX_DENEME } from "@/lib/ai/modeller";
 import { MODEL_HIZLI } from "@/lib/ai/modeller";
 import {
@@ -581,7 +581,7 @@ let kuyrukYasOnbellek: { dk: number; zaman: number } | null = null;
 /** İşlenebilir (deneme hakkı olan) en eski bekleyen mesajın yaşı, dakika. */
 async function kuyrukYasiDk(): Promise<number> {
   if (kuyrukYasOnbellek && Date.now() - kuyrukYasOnbellek.zaman < 20_000) return kuyrukYasOnbellek.dk;
-  const e = await prisma.hamMesaj
+  const e = await anaPrisma.hamMesaj
     .findFirst({ where: { islendi: false, denemeSayisi: { lt: AI_MAX_DENEME } }, orderBy: { createdAt: "asc" }, select: { createdAt: true } })
     .catch(() => null);
   const dk = e ? (Date.now() - e.createdAt.getTime()) / 60_000 : 0;
@@ -603,7 +603,7 @@ export function ilanModeliOnbellekSifirla(): void {
 async function ilanModeli(): Promise<string | null> {
   if (process.env.AI_ILAN_MODELI) return process.env.AI_ILAN_MODELI;
   if (ilanModeliOnbellek && Date.now() - ilanModeliOnbellek.zaman < 60_000) return ilanModeliOnbellek.deger;
-  const k = await prisma.ayar.findUnique({ where: { anahtar: ILAN_MODELI_ANAHTAR } }).catch(() => null);
+  const k = await anaPrisma.ayar.findUnique({ where: { anahtar: ILAN_MODELI_ANAHTAR } }).catch(() => null);
   const ham = k?.deger?.trim() || null;
   // Claude bağlıyken OpenAI döneminden kalan eski "evren:gemma-4-31b" ayarı Claude'u ezmesin;
   // yalnız panelden açıkça "evren_zorla:" seçilirse EVREN öne geçer.
@@ -644,11 +644,22 @@ async function ilanJson<T>(
   if (model.startsWith("claude:")) {
     const bugun = trGunStr();
     const claudeMusait = !claudeKaliciDevreDisi && claudeButceDolduGun !== bugun;
+    let sonClaudeHata: unknown = null;
     if (claudeMusait) {
       try {
         return await aiJson<T>({ ...secenek, model });
       } catch (e) {
         const kod = e instanceof AiHatasi ? e.kod : "";
+        // KESILDI durumunda yedek modele geçme — üst katman (paketKesilmeyeDiren) paketi ikiye bölsün!
+        if (
+          kod === "KESILDI" ||
+          kod === "TEST_TAVAN" ||
+          kod === "AI_KAPALI" ||
+          kod === "TEST_IZIN_YOK"
+        ) {
+          throw e;
+        }
+        sonClaudeHata = e;
         if (kod === "KREDI_BITTI" || kod === "ANAHTAR_GECERSIZ" || kod === "ANAHTAR_YOK") {
           claudeKaliciDevreDisi = true;
         } else if (kod === "BUTCE_DOLDU") {
@@ -657,12 +668,12 @@ async function ilanJson<T>(
         console.warn(`[ilanCozumle] Claude olmadı (${e instanceof Error ? e.message.slice(0, 80) : e}) → yedek`);
       }
     }
-    // Ücretsiz yedekler: önce NVIDIA, sonra EVREN, en son varsa OpenAI
+    // Ücretsiz yedekler: önce NVIDIA, sonra EVREN, en son geçerli OpenAI anahtarı varsa nano
     if (nvidiaAnahtariVar()) {
       try {
         return await aiJson<T>({ ...secenek, model: NVIDIA_ILAN_MODELI, zamanAsimiMs: 45_000 });
       } catch (e) {
-        if (aiSertDurdurma(e)) throw e;
+        if (aiSertDurdurma(e) || (e instanceof AiHatasi && e.kod === "KESILDI")) throw e;
         console.warn(`[ilanCozumle] NVIDIA olmadı (${e instanceof Error ? e.message.slice(0, 80) : e}) → yedek`);
       }
     }
@@ -670,11 +681,24 @@ async function ilanJson<T>(
       try {
         return await aiJson<T>({ ...secenek, model: "evren:gemma-4-31b", zamanAsimiMs: EVREN_ZAMAN_ASIMI_MS });
       } catch (e) {
-        if (aiSertDurdurma(e)) throw e;
+        if (aiSertDurdurma(e) || (e instanceof AiHatasi && e.kod === "KESILDI")) throw e;
         console.warn(`[ilanCozumle] EVREN yedek olmadı (${e instanceof Error ? e.message.slice(0, 80) : e})`);
       }
     }
-    return aiJson<T>({ ...secenek, model: "gpt-5.4-nano" });
+    if (!process.env.OPENAI_API_KEY) {
+      if (sonClaudeHata) throw sonClaudeHata;
+      throw new AiHatasi("Kullanılabilir yedek AI anahtarı yok.", "ANAHTAR_YOK");
+    }
+    try {
+      return await aiJson<T>({ ...secenek, model: "gpt-5.4-nano" });
+    } catch (e) {
+      // Claude sadece geçici ağ/429 hatası verdiyse ve eski OpenAI anahtarının kredisi bitikse,
+      // KREDI_BITTI fırlatıp tüm kuyruğu 15 dk dondurmak yerine Claude'un geçici hatasını döndür.
+      if (sonClaudeHata && !claudeKaliciDevreDisi && e instanceof AiHatasi && e.kod === "KREDI_BITTI") {
+        throw sonClaudeHata;
+      }
+      throw e;
+    }
   }
   if (!model.startsWith("evren:")) return aiJson<T>({ ...secenek, model });
   // Kuyruk geride kaldıysa EVREN'i bekleme: doğrudan nano
@@ -688,7 +712,7 @@ async function ilanJson<T>(
   try {
     evrenCevap = await aiJson<T>({ ...secenek, model, zamanAsimiMs: EVREN_ZAMAN_ASIMI_MS });
   } catch (e) {
-    if (aiSertDurdurma(e)) throw e;
+    if (aiSertDurdurma(e) || (e instanceof AiHatasi && e.kod === "KESILDI")) throw e;
     console.warn(`[ilanCozumle] EVREN olmadı (${e instanceof Error ? e.message.slice(0, 80) : e}) → ${MODEL_HIZLI}`);
     return aiJson<T>({ ...secenek, model: MODEL_HIZLI });
   }
@@ -822,6 +846,36 @@ async function tekParcaCozumle(
   return { ilanlar: rotaNormDedup(sonuc), ele };
 }
 
+async function tekParcaKesilmeyeDiren(
+  parca: string,
+  kapsamIlleri: string[],
+  kaynak: string,
+  filtre: CozumFiltre
+): Promise<CozulmusIlan[]> {
+  try {
+    const r = await tekParcaCozumle(parca, kapsamIlleri, kaynak, filtre);
+    return r.ilanlar;
+  } catch (e) {
+    if (!(e instanceof AiHatasi) || e.kod !== "KESILDI") throw e;
+    const satirlar = parca.split("\n").filter((s) => s.trim().length > 0);
+    if (satirlar.length < 4) throw e;
+    const orta = Math.ceil(satirlar.length / 2);
+    const sol = await tekParcaKesilmeyeDiren(
+      satirlar.slice(0, orta).join("\n"),
+      kapsamIlleri,
+      `${kaynak}.a`,
+      filtre
+    );
+    const sag = await tekParcaKesilmeyeDiren(
+      satirlar.slice(orta).join("\n"),
+      kapsamIlleri,
+      `${kaynak}.b`,
+      filtre
+    );
+    return rotaNormDedup([...sol, ...sag]);
+  }
+}
+
 /** Serbest metinden yük ilanlarını çıkarır. Uzun listeler 5'er rota parçalanır. */
 export async function ilanlariCozumle(
   hamMetin: string,
@@ -834,24 +888,23 @@ export async function ilanlariCozumle(
 
   const parcalar = mesajiAiParcalarinaBol(metin, AI_MAX_ROTA_PARCA);
   if (parcalar.length <= 1) {
-    const r = await tekParcaCozumle(
+    return tekParcaKesilmeyeDiren(
       metin,
       kapsamIlleri,
       `${onek}ilanCozumle.tek`,
       filtre
     );
-    return r.ilanlar;
   }
 
   const sonuc: CozulmusIlan[] = [];
   for (let i = 0; i < parcalar.length; i++) {
-    const dilim = await tekParcaCozumle(
+    const dilim = await tekParcaKesilmeyeDiren(
       parcalar[i],
       kapsamIlleri,
       `${onek}ilanCozumle.tek.p${i + 1}`,
       filtre
     );
-    sonuc.push(...dilim.ilanlar);
+    sonuc.push(...dilim);
   }
   return sonuc;
 }
@@ -1160,7 +1213,7 @@ export function altAltaRota(
   if (/\b(romanya|gurcistan|bulgaristan|azerbaycan|rusya|iran|irak|suriye|yunanistan|yurtdisi|ihracat|is ilan\w*)\b/.test(sadelestir(metin))) return null;
   const satirlar = metin
     .replace(/\|/g, "\n")
-    .replace(/([📍🚛🚚⛔✨⭐🟡🔴🏀✈️▶️👉•●▪✅🔸])/gu, "\n$1")
+    .replace(/(📍|🚛|🚚|⛔|✨|⭐|🟡|🔴|🏀|✈️|•|●|▪|✅|🔸)/gu, "\n$1")
     .split("\n")
     .map((s) => s.trim())
     .filter(Boolean);

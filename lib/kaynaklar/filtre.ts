@@ -75,23 +75,10 @@ export function araciUyuyorMu(
  * Koridor TAM: HEM çıkış HEM varış listede.
  */
 export function ilgiliMi(ilan: KaydedilenIlan, tercih: AiTercihleri): boolean {
-  if (ilan.donusTalebiId) return true;
   // Dönüş koridor (sadece varış) — panelde var, push yok
   if (ilan.koridorTipi === "VARIS") return false;
   if (ilan.guvenSkoru < SUPHE_SINIRI) return false;
-  if (!araciUyuyorMu(ilan, tercih)) return false;
-
-  const komple = ilan.ucret;
-  if (tercih.minUcret && komple !== null && komple < tercih.minUcret) {
-    return false;
-  }
-
-  if (
-    !koridoraUyuyorMu(tercih.koridorIller, ilan.cikisIl, ilan.varisIl)
-  ) {
-    return false;
-  }
-
+  if (!araciUyuyorMu(ilan, tercih, ilan.hamMetin)) return false;
   if (
     !yakaKaydaUygunMu(
       {
@@ -102,6 +89,18 @@ export function ilgiliMi(ilan: KaydedilenIlan, tercih: AiTercihleri): boolean {
       },
       tercih.koridorIller
     )
+  ) {
+    return false;
+  }
+  if (ilan.donusTalebiId) return true;
+
+  const komple = ilan.ucret;
+  if (tercih.minUcret && komple !== null && komple < tercih.minUcret) {
+    return false;
+  }
+
+  if (
+    !koridoraUyuyorMu(tercih.koridorIller, ilan.cikisIl, ilan.varisIl)
   ) {
     return false;
   }

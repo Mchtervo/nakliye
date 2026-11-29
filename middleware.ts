@@ -16,6 +16,8 @@ function uyeyeKapali(yol: string, yoneticiGoruyor: boolean): boolean {
     "/api/ai/kuyruk",
     "/api/ai/gunluk-analiz",
     "/api/ai/test-on",
+    "/api/ai/fb-test",
+    "/api/dis-kaynak",
   ].some((k) => yol === k || yol.startsWith(k + "/"));
 }
 
@@ -39,6 +41,7 @@ export async function middleware(req: NextRequest) {
     pathname.startsWith("/api/ai/tara") ||
     pathname.startsWith("/api/ai/kuyruk") ||
     pathname.startsWith("/api/ai/gunluk-analiz") ||
+    pathname.startsWith("/api/dis-kaynak") ||
     // Sadece commit kodu döner; giriş ekranında da güncelleme fark edilsin.
     pathname === "/api/surum" ||
     pathname === "/manifest.webmanifest" ||

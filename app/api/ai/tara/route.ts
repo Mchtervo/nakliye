@@ -1,4 +1,5 @@
 import { revalidatePath } from "next/cache";
+import { sistemAdinaCalistir } from "@/lib/baglam";
 import { cronAnahtariGecerliMi, cronAnahtariVarMi } from "@/lib/cronGuvenlik";
 import { kaynaklariTara } from "@/lib/kaynaklar/tarama";
 
@@ -19,7 +20,9 @@ async function calistir(request: Request) {
   const limit = Number(new URL(request.url).searchParams.get("limit") || 2);
 
   try {
-    const rapor = await kaynaklariTara(Number.isFinite(limit) ? limit : 2);
+    const rapor = await sistemAdinaCalistir(() =>
+      kaynaklariTara(Number.isFinite(limit) ? limit : 2)
+    );
     if (rapor.yeniIlan > 0) {
       revalidatePath("/ai/yukler");
       revalidatePath("/ai/donus");

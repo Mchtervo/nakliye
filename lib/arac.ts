@@ -112,11 +112,27 @@ export function tirIsaretiVar(sade: string): boolean {
   return /(^|\s)(tir|tira|tirlar\w*|dorse\w*|cekici\w*|treyler\w*|trailer|mega|jumbo|13 ?60|1360|14 ?60|1460)(\s|$)/.test(sade);
 }
 
+const OZEL_DORSE_KODLARI: readonly AracTipiKodu[] = [
+  "FRIGO",
+  "DAMPER",
+  "LOWBED",
+  "DIGER",
+] as const;
+
 /** Serbest metinden araç tipi kodunu çıkarır; anlaşılmazsa null. */
 export function aracKoduBul(metin: string | null | undefined): AracTipiKodu | null {
   if (!metin) return null;
   const sade = sadelestir(metin);
   if (!sade) return null;
+
+  // "13.60 kapalı frigo" veya "açık lowbed" yazıldığında baştaki "kapalı/açık" sıfatı yüzünden
+  // KAPALI_KASA / SAL_DORSE sanılmasın; açıkça "veya/tenteli" demiyorsa özel dorse kodu önceliklidir.
+  const alternatifVar = /\b(veya|yada|ya da)\b/.test(sade) || tipKelimeSkoru(sade, "TENTELI") > 0;
+  if (!alternatifVar) {
+    for (const ozel of OZEL_DORSE_KODLARI) {
+      if (tipKelimeSkoru(sade, ozel) > 0) return ozel;
+    }
+  }
 
   // "tır / kamyon" gibi ilanlarda tır da kabul edildiğinden KAMYON koduyla kilitleme
   const tirDaVar = tirIsaretiVar(sade);
@@ -180,6 +196,17 @@ export function aracMetniUyuyorMu(
   // "Kapalı kamyonet" eskiden "kapalı" kelimesiyle kapalı kasa tır sanılıp geçiyordu.
   if (!etkinKodlar.includes("KAMYON") && kamyonSinifiMi(sade) && !tirIsaretiVar(sade)) {
     return false;
+  }
+
+  // "13.60 kapalı frigo" veya "açık lowbed": buradaki "kapalı/açık" özel dorsenin sıfatıdır;
+  // bizde o özel dorse yoksa ("veya / tenteli" gibi açık alternatif de yoksa) ele.
+  const acikAlternatif = /\b(veya|yada|ya da)\b/.test(sade) || tipKelimeSkoru(sade, "TENTELI") > 0;
+  if (!acikAlternatif) {
+    for (const ozel of OZEL_DORSE_KODLARI) {
+      if (!etkinKodlar.includes(ozel) && tipKelimeSkoru(sade, ozel) > 0) {
+        return false;
+      }
+    }
   }
 
   let kabulSkor = 0;

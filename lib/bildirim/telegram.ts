@@ -41,8 +41,9 @@ export async function telegramGonder(
   if (!telegramKullanilabilir()) {
     return { basarili: false, hata: "TELEGRAM_BOT_TOKEN tanımlı değil." };
   }
-  // Bot yöneticinin sohbetine yazar: üye isteğinden asla gönderilmez
-  if ((await aktifBaglam()).uyeId !== null) {
+  // Bot yöneticinin sohbetine yazar: üye veya oturumsuz istekten asla gönderilmez
+  const baglam = await aktifBaglam();
+  if (baglam.rol !== "admin" && baglam.rol !== "sistem") {
     return { basarili: false, hata: "Üye hesabında Telegram bildirimi kapalı." };
   }
 

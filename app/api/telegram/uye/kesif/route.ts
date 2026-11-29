@@ -1,3 +1,4 @@
+import { sistemAdinaCalistir } from "@/lib/baglam";
 import { cronKontrol } from "@/lib/cronGuvenlik";
 import {
   adaylariDegerlendir,
@@ -14,7 +15,7 @@ export async function GET(request: Request) {
   if (engel) return engel;
 
   try {
-    return Response.json(await kesifGoreviUret());
+    return Response.json(await sistemAdinaCalistir(() => kesifGoreviUret()));
   } catch (hata) {
     const mesaj = hata instanceof Error ? hata.message : "Keşif hazırlanamadı.";
     console.error("[telegram-uye-kesif]", mesaj);
@@ -56,7 +57,9 @@ export async function POST(request: Request) {
   }
 
   try {
-    return Response.json(await adaylariDegerlendir(adaylariAyikla(govde)));
+    return Response.json(
+      await sistemAdinaCalistir(() => adaylariDegerlendir(adaylariAyikla(govde)))
+    );
   } catch (hata) {
     const mesaj =
       hata instanceof Error ? hata.message : "Adaylar değerlendirilemedi.";

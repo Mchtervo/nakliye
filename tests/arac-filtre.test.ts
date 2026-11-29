@@ -58,13 +58,18 @@ test("alakasız araç tipleri elenmeye devam eder", () => {
     assert.equal(aracMetniUyuyorMu("kısadorse", "SAL_DORSE", secim), false);
     assert.equal(aracMetniUyuyorMu("kapalı kamyonet", "KAPALI_KASA", secim), false);
     assert.equal(aracMetniUyuyorMu("10 teker kamyon", "KAMYON", secim), false);
+    assert.equal(aracMetniUyuyorMu("13.60 kapalı frigo", null, secim), false);
+    assert.equal(aracMetniUyuyorMu("açık lowbed", null, secim), false);
   }
+  assert.equal(aracMetniUyuyorMu("tenteli veya frigo tır", null, ["TENTELI"]), true);
 });
 
-test("aracKoduBul: açık tır, kapalı dorse ve tır/kamyon karışımı doğru çözülür", () => {
+test("aracKoduBul: açık tır, kapalı dorse, kapalı frigo ve tır/kamyon karışımı doğru çözülür", () => {
   assert.equal(aracKoduBul("açık tır"), "SAL_DORSE");
   assert.equal(aracKoduBul("kapalı dorse"), "KAPALI_KASA");
   assert.equal(aracKoduBul("kapalı tır"), "KAPALI_KASA");
+  assert.equal(aracKoduBul("13.60 kapalı frigo"), "FRIGO");
+  assert.equal(aracKoduBul("açık lowbed"), "LOWBED");
   assert.equal(aracKoduBul("normal tır"), null);
   assert.equal(aracKoduBul("tır"), null);
   assert.equal(aracKoduBul("tır / kamyon"), null);

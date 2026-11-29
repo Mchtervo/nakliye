@@ -185,6 +185,9 @@ export async function claudeIstek(govde: Record<string, unknown>, zamanAsimiMs: 
     if (e instanceof Anthropic.BadRequestError && /credit balance/i.test(e.message)) {
       throw new ClaudeHttpHatasi("Claude kredisi bitti.", 400, "KREDI_BITTI");
     }
+    if (e instanceof Anthropic.APIConnectionTimeoutError) {
+      throw e;
+    }
     if (e instanceof Anthropic.RateLimitError || e instanceof Anthropic.InternalServerError || e instanceof Anthropic.APIConnectionError) {
       throw new ClaudeHttpHatasi(`Claude geçici hata (${e instanceof Anthropic.APIError ? e.status : "bağlantı"}).`, e instanceof Anthropic.APIError ? (e.status ?? null) : null, "GECICI");
     }

@@ -33,19 +33,28 @@ function telefonOku(ham: string): { telefon: string | null } | { hata: string } 
 
 async function firmaBulVeyaOlustur(
   firmaIdHam: string,
-  yeniFirmaAdi: string,
+  yeniFirmaAdiHam: string,
   /** Sefer formunda yazılan müşteri telefonu: firmaya kaydedilir (boşsa mevcut numara kalır) */
   telefon: string | null = null
 ): Promise<{ id: number } | { hata: string }> {
   if (firmaIdHam === "yeni") {
+    const yeniFirmaAdi = yeniFirmaAdiHam.replace(/\s+/g, " ").trim().slice(0, 120);
     if (!yeniFirmaAdi) return { hata: "Yeni firma adı boş olamaz." };
-    const mevcut = await prisma.firma.findUnique({ where: { ad: yeniFirmaAdi } });
+    const kucuk = yeniFirmaAdi.toLocaleLowerCase("tr");
+    const hepsi = await prisma.firma.findMany({ select: { id: true, ad: true, telefon: true } });
+    const mevcut = hepsi.find((f) => f.ad.toLocaleLowerCase("tr") === kucuk);
     if (mevcut) {
       if (telefon && telefon !== mevcut.telefon) await prisma.firma.update({ where: { id: mevcut.id }, data: { telefon } });
       return { id: mevcut.id };
     }
-    const firma = await prisma.firma.create({ data: { ad: yeniFirmaAdi, telefon } });
-    return { id: firma.id };
+    try {
+      const firma = await prisma.firma.create({ data: { ad: yeniFirmaAdi, telefon } });
+      return { id: firma.id };
+    } catch {
+      const yarisan = await prisma.firma.findUnique({ where: { ad: yeniFirmaAdi }, select: { id: true } });
+      if (yarisan) return { id: yarisan.id };
+      return { hata: "Firma kaydedilemedi, tekrar dene." };
+    }
   }
   const id = Number(firmaIdHam);
   if (!Number.isInteger(id) || id <= 0) return { hata: "Lütfen bir firma seçin." };

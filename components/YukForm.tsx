@@ -253,9 +253,9 @@ export default function YukForm({
             </label>
             <div className="sf-alan">
               <Ikon ad="telefon" />
-              {/* key: firma değişince o firmanın kayıtlı numarası gelir */}
+              {/* key: firma veya kayıtlı numara değişince o firmanın güncel numarası gelir */}
               <input
-                key={firmaSecim}
+                key={`${firmaSecim}:${seciliFirma?.telefon ?? ""}`}
                 id="firmaTelefon"
                 name="firmaTelefon"
                 type="tel"

@@ -256,6 +256,12 @@ async function aractanAracTipleri(): Promise<AracTipiKodu[]> {
   const kodlar = new Set<AracTipiKodu>();
   for (const a of araclar) {
     const kasa = a.kasaTipi ? KASADAN_ILAN[a.kasaTipi] : undefined;
+    // Kamyonet / panelvan araçta "Kapalı kasa" seçiliyse standartTirGenislet 13.60 tenteli/sal tır ilanlarını açmasın!
+    if (a.sinif === "KAMYONET" || a.sinif === "PANELVAN") {
+      kodlar.add("KAMYON");
+      if (kasa === "FRIGO") kodlar.add("FRIGO");
+      continue;
+    }
     if (a.sinif && a.sinif !== "TIR" && a.sinif !== "DIGER") kodlar.add("KAMYON");
     if (kasa) kodlar.add(kasa);
     // Kasa tipi girilmemiş araç: sınıfına uygun her iş (eski davranış)

@@ -2,9 +2,20 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ilBul, illeriBul } from "../lib/iller.ts";
 import { acikYonBul, hamRotalariCikar, satirYonuSec } from "../lib/kaynaklar/onDedup.ts";
-import { elemeSebebi } from "../lib/kaynaklar/onFiltre.ts";
+import {
+  elemeSebebi,
+  ortakBaglamSatirlari,
+  rotaHashleri,
+  satirlaraBol,
+  yeniSatirlariSec,
+} from "../lib/kaynaklar/onFiltre.ts";
 import { batchRotaTekrariMi } from "../lib/kaynaklar/kaydet.ts";
-import { yukGrubuAdiMi } from "../lib/kaynaklar/whatsapp.ts";
+import { parcaYukMu } from "../lib/kaynaklar/parcaYuk.ts";
+import {
+  hizSiniriHatasiMi,
+  whatsappLinkleri,
+  yukGrubuAdiMi,
+} from "../lib/kaynaklar/whatsapp.ts";
 import { katilimRedSebebi, yukBasligiMi } from "../lib/bolgeler.ts";
 import { whatsappMesajUrl } from "../lib/whatsapp.ts";
 import {
@@ -171,4 +182,110 @@ test("fbDisBaglantiCoz: Facebook l.php yönlendirmeli WhatsApp ve Telegram grup 
     "https://www.whatsapp.com/channel/0029VaAbCdEfGh1234"
   );
   assert.equal(fbDisBaglantiCoz("https://www.facebook.com/groups/12345"), null);
+});
+
+test("satirlaraBol: ▶️, 👉 ve kısa pipe (|) önündeki Bolu/Gebze şehirlerini silmez", () => {
+  const s1 = satirlaraBol("GEBZE ▶️ ANKARA 13.60 TIR\n0532 111 22 33");
+  assert.ok(s1[0].includes("GEBZE") && s1[0].includes("ANKARA"));
+
+  const s2 = satirlaraBol("BOLU 👉 İSTANBUL TUZLA TIR\n0532 111 22 33");
+  assert.ok(s2[0].includes("BOLU") && s2[0].includes("İSTANBUL"));
+
+  const s3 = satirlaraBol("BOLU | ANKARA 13.60 TIR");
+  assert.equal(s3.length, 1);
+  assert.ok(s3[0].includes("BOLU") && s3[0].includes("ANKARA"));
+
+  const r = hamRotalariCikar("BOLU ▶️ İSTANBUL TUZLA 13.60 TIR\n0532 111 22 33");
+  assert.equal(r.length, 1);
+  assert.equal(r[0].cikisIl, "Bolu");
+  assert.equal(r[0].varisIl, "İstanbul");
+});
+
+test("rotaHashleri ve yeniSatirlariSec: farklı telefonlu komisyoncuları ve farklı ortak çıkış illerini birbirine karıştırmaz", () => {
+  const m1 = "ANKARA - İSTANBUL 13.60 TIR\n0532 111 22 33";
+  const m2 = "ANKARA - İSTANBUL 13.60 TIR\n0544 999 88 77";
+  const bilinen = new Set(rotaHashleri(m1));
+  const secimFarkliTel = yeniSatirlariSec(m2, bilinen);
+  assert.equal(secimFarkliTel.atlanan, 0);
+  assert.ok(secimFarkliTel.metin.includes("ANKARA - İSTANBUL"));
+
+  // Aynı komisyoncu tekrar atınca yakalanır
+  const secimAyniTel = yeniSatirlariSec(m1, bilinen);
+  assert.equal(secimAyniTel.atlanan, 1);
+  assert.equal(secimAyniTel.metin, "");
+
+  // Farklı ortak çıkış başlığı altındaki aynı varış satırı yutulmaz
+  const ankaraCikis = "ANKARA YÜKLEMELİ:\nBURSA 13.60 TIR\n0532 111 22 33";
+  const konyaCikis = "KONYA YÜKLEMELİ:\nBURSA 13.60 TIR\n0532 111 22 33";
+  const bilinenCikis = new Set(rotaHashleri(ankaraCikis));
+  const secimKonya = yeniSatirlariSec(konyaCikis, bilinenCikis);
+  assert.equal(secimKonya.atlanan, 0);
+  assert.ok(secimKonya.metin.includes("BURSA 13.60 TIR"));
+});
+
+test("ortakBaglamSatirlari: uzun başlıklarda en alttaki telefonu kesmez", () => {
+  const ustBasliklar = Array.from({ length: 12 }, (_, i) => `GÜNCEL SEVKİYAT DUYURU SATIRI ${i + 1}`).join("\n");
+  const metin = `${ustBasliklar}\nANKARA -> BURSA 13.60 TIR\nİRTİBAT: 0532 444 55 66`;
+  const baglam = ortakBaglamSatirlari(metin);
+  assert.ok(baglam.some((s) => s.replace(/\D/g, "").includes("5324445566")));
+});
+
+test("parcaYukMu: 24.500 kg tam tır yükünü 500 kg parça yük sanmaz", () => {
+  assert.equal(
+    parcaYukMu(
+      { yukTipi: "Paletli malzeme", tonaj: null, nereden: "Ankara", nereye: "Bursa" },
+      "Ankara -> Bursa 13.60 tır 24.500 kg komple yük\n0532 111 22 33"
+    ),
+    false
+  );
+  assert.equal(
+    parcaYukMu(
+      { yukTipi: null, tonaj: null, nereden: "Ankara", nereye: "Bursa" },
+      "Ankara -> Bursa 1.250 kg ufak malzeme\n0532 111 22 33"
+    ),
+    true
+  );
+});
+
+test("illeriBul: Çarşamba/Perşembe gün adlarını ve İstanbul Ömerli'yi koridor dışı il sanmaz", () => {
+  assert.deepEqual(illeriBul("Çarşamba sabah yüklemeli Ankara -> Bursa 13.60 tır"), ["Ankara", "Bursa"]);
+  assert.deepEqual(illeriBul("Perşembe yükleme Konya -> İzmir kapalı tır"), ["Konya", "İzmir"]);
+  assert.deepEqual(illeriBul("İstanbul Ömerli -> Gebze 13.60 tır"), ["İstanbul", "Kocaeli"]);
+  assert.deepEqual(illeriBul("Samsun Çarşamba -> Ankara tır"), ["Samsun", "Ankara"]);
+});
+
+test("hizSiniriHatasiMi ve whatsappLinkleri: dolu grup hatasını hız sınırı sanmaz ve kırpık linkleri atlar", () => {
+  assert.equal(hizSiniriHatasiMi("rate-overlimit"), true);
+  assert.equal(hizSiniriHatasiMi("HTTP 429 Too Many Requests"), true);
+  assert.equal(hizSiniriHatasiMi("resource-limit"), false);
+  assert.equal(hizSiniriHatasiMi("participant-limit"), false);
+
+  const linkler = whatsappLinkleri(
+    "Grup: https://chat.whatsapp.com/invite/BW9NmtsjshxE0Cq5xTqZ7V ve kırpık https://whatsapp.com/channel/0029VaAbCdEfGh12…"
+  );
+  assert.deepEqual(linkler, [{ tip: "grup", kod: "BW9NmtsjshxE0Cq5xTqZ7V" }]);
+});
+
+test("fbGonderiTazeMi ve cookieEditoruPlaywrightaCevir: Şimdi kelimesini tanır, 13.60 m ölçüsüne aldanmaz ve domain'i noktalı yapar", () => {
+  assert.equal(fbGonderiTazeMi("Ali Nakliyat · Şimdi ·"), true);
+  assert.equal(fbGonderiTazeMi("Ankara Bursa 13.60 m tenteli tır"), false);
+
+  const sonuc = cookieEditoruPlaywrightaCevir(
+    JSON.stringify([
+      { name: "c_user", value: "100099887766", domain: "facebook.com" },
+      { name: "xs", value: "gizli_xs", domain: "facebook.com" },
+    ])
+  );
+  assert.equal(sonuc.storageState.cookies[0].domain, ".facebook.com");
+
+  // Çoklu c_user içinde korunan şahsi hesap gizlenmişse reddeder
+  assert.throws(() =>
+    cookieEditoruPlaywrightaCevir(
+      JSON.stringify([
+        { name: "c_user", value: "100099887766", domain: ".facebook.com" },
+        { name: "c_user", value: "100003068602627", domain: ".facebook.com" },
+        { name: "xs", value: "abc", domain: ".facebook.com" },
+      ])
+    )
+  );
 });

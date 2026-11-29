@@ -82,6 +82,21 @@ export async function POST(request: Request) {
       detached: true,
       stdio: "ignore",
     });
+    cocuk.on("error", (err) => {
+      console.error("[fb-test] arka plan taraması başlatılamadı:", err);
+      const hataJson = JSON.stringify({
+        durum: "hata",
+        mesaj: "Arka plan tarayıcı süreci başlatılamadı.",
+        guncellemeMs: Date.now(),
+      });
+      void prisma.ayar
+        .upsert({
+          where: { anahtar: FB_TARAMA_DURUM_ANAHTAR },
+          create: { anahtar: FB_TARAMA_DURUM_ANAHTAR, deger: hataJson },
+          update: { deger: hataJson },
+        })
+        .catch(() => null);
+    });
     cocuk.unref();
 
     return Response.json({ basladi: true });

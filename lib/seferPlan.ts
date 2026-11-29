@@ -1,7 +1,10 @@
-import { prisma } from "@/lib/prisma";
+import type { AiTercihleri } from "@/lib/ayarlar";
+import { aktifBaglam } from "@/lib/baglam";
+import { anaPrisma } from "@/lib/prismaAna";
 import { ilBul } from "@/lib/iller";
 import { yaklasikKarayoluKm } from "@/lib/ilMesafe";
-import { SUPHE_SINIRI, webKaynakHaricKosulu } from "@/lib/kaynaklar/filtre";
+import { koridorIlKumesi } from "@/lib/koridor";
+import { aracKosulu, SUPHE_SINIRI, webKaynakHaricKosulu } from "@/lib/kaynaklar/filtre";
 import {
   gelirKurus,
   karHesapla,
@@ -94,20 +97,24 @@ function planOzet(
   };
 }
 
-/** DB'den plan adaylarını çek. */
+/** DB'den plan adaylarını çek (ortak ilan havuzundan; araç + koridor süzgeciyle). */
 export async function planAdaylariniGetir(opts?: {
   maxTonaj?: number | null;
+  tercih?: AiTercihleri | null;
 }): Promise<PlanAdayIlan[]> {
   const sinir = panelTazeSinir();
-  const maxTonaj = opts?.maxTonaj ?? null;
-  const satirlar = await prisma.yukIlani.findMany({
+  const maxTonaj = opts?.maxTonaj ?? opts?.tercih?.maxTonaj ?? null;
+  const tercih = opts?.tercih ?? null;
+  const uyeMi = (await aktifBaglam()).uyeId !== null;
+  const koridorIller = tercih ? koridorIlKumesi(tercih.koridorIller) : [];
+  const satirlar = await anaPrisma.yukIlani.findMany({
     where: {
       durum: {
         in: ["YENI", "ILGILENIYOR", "ILETISIME_GECILDI", "PAZARLIKTA"],
       },
       guvenSkoru: { gte: 40 },
-      cikisIl: { not: null },
-      varisIl: { not: null },
+      cikisIl: koridorIller.length > 0 ? { in: koridorIller } : { not: null },
+      varisIl: koridorIller.length > 0 ? { in: koridorIller } : { not: null },
       AND: [
         {
           OR: [
@@ -116,6 +123,7 @@ export async function planAdaylariniGetir(opts?: {
           ],
         },
         webKaynakHaricKosulu(),
+        ...(tercih && tercih.aracTipleri.length > 0 ? [aracKosulu(tercih)] : []),
         ...(maxTonaj
           ? [{ OR: [{ tonaj: null }, { tonaj: { lte: maxTonaj } }] }]
           : []),
@@ -154,7 +162,7 @@ export async function planAdaylariniGetir(opts?: {
       tonaj: s.tonaj,
       firmaAdi: s.firmaAdi,
       telefon: s.telefon,
-      gonderenUserId: s.gonderenUserId,
+      gonderenUserId: uyeMi ? null : s.gonderenUserId,
       guvenSkoru: s.guvenSkoru,
       yuklemeTarihi: s.yuklemeTarihi,
       createdAt: s.createdAt,
@@ -300,7 +308,8 @@ export async function donusOnerileriBul(
   const hedef = cikisIl ? ilBul(cikisIl) : null;
 
   const sinir = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-  const adaylar = await prisma.yukIlani.findMany({
+  const uyeMi = (await aktifBaglam()).uyeId !== null;
+  const adaylar = await anaPrisma.yukIlani.findMany({
     where: {
       durum: { in: ["YENI", "ILGILENIYOR"] },
       guvenSkoru: { gte: SUPHE_SINIRI },
@@ -349,7 +358,7 @@ export async function donusOnerileriBul(
       tonaj: s.tonaj,
       firmaAdi: s.firmaAdi,
       telefon: s.telefon,
-      gonderenUserId: s.gonderenUserId,
+      gonderenUserId: uyeMi ? null : s.gonderenUserId,
       guvenSkoru: s.guvenSkoru,
       yuklemeTarihi: s.yuklemeTarihi,
       createdAt: s.createdAt,

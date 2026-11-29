@@ -59,7 +59,7 @@ export async function whatsappGruplariniEsitle(gruplar: WhatsappGrubu[]): Promis
 }
 
 const WA_DAVET_KALIP =
-  /(?:https?:\/\/)?(?:www\.)?(chat\.whatsapp\.com|whatsapp\.com\/channel)\/([A-Za-z0-9_\-]+)/gi;
+  /(?:https?:\/\/)?(?:www\.)?(chat\.whatsapp\.com\/(?:invite\/)?|(?:whatsapp\.com|wa\.me)\/channel\/)([A-Za-z0-9_-]{16,})(?![A-Za-z0-9_-]|…|\.{3})/gi;
 
 export type WhatsappLinkTip = "grup" | "kanal";
 
@@ -78,7 +78,7 @@ export function whatsappLinkleri(metin: string): WhatsappLink[] {
   while ((m = re.exec(metin)) !== null) {
     const yol = m[1] || "";
     const kod = m[2];
-    if (!kod || gorulen.has(kod)) continue;
+    if (!kod || /^(?:invite|channel)$/i.test(kod) || gorulen.has(kod)) continue;
     gorulen.add(kod);
     const tip: WhatsappLinkTip =
       /channel/i.test(yol) || kanalKoduMu(kod) ? "kanal" : "grup";
@@ -104,7 +104,6 @@ const BILINEN_DAVETLER = [
   "BW9NmtsjshxE0Cq5xTqZ7V",
   "EWeW56jhh0IHvpADg8bMs8",
   "CKAnkHWFL6rKOd99ZliDmt",
-  "lphp40x2a9jhyq8s0mrnfu",
   // 2026-10-28: Facebook/Instagram/ilan sitelerinde açık paylaşılmış nakliye grupları.
   // Numara girmeden önce grup adını kontrol eder; yük grubu değilse girmez.
   "BO2tWW3kLXRG8JOT88Tm8C", // Ankara Net Nakliyat
@@ -149,9 +148,8 @@ export async function bilinenDavetleriYaz(): Promise<void> {
 
 /**
  * Günlük katılım kotası. Grup girişleri okuyucuda 30 dk arayla denenir
- * (16 grup gün içine yayılır); WhatsApp hız sınırı uyarısı gelirse o gün
+ * (gün içine yayılır); WhatsApp hız sınırı uyarısı gelirse o gün
  * katılım durur (katilimiBugunDurdur). Kanal takibi daha az riskli.
- * 4 grup / 10 kanal ile 190+ bekleyen link ~47 gün sürüyordu.
  */
 const KATILIM = {
   grup: { anahtar: "whatsapp_katilim_sayac", gunluk: 24 },
@@ -160,9 +158,11 @@ const KATILIM = {
 
 export const KATILIM_GUNLUK = { grup: KATILIM.grup.gunluk, kanal: KATILIM.kanal.gunluk };
 
-/** WhatsApp "çok hızlı / sınır" yanıtı mı (davet bozuk değil, beklemek gerek). */
+/** WhatsApp "çok hızlı / sınır" yanıtı mı (dolu grup hatası olan resource-limit buraya GİRMEZ). */
 export function hizSiniriHatasiMi(mesaj: string): boolean {
-  return /rate|overlimit|over-limit|429|too many|limit/i.test(mesaj);
+  return /rate[-_\s]?overlimit|over[-_\s]?limit|rate[-_\s]?limit|\b429\b|too\s+many|try\s+again\s+later/i.test(
+    mesaj
+  );
 }
 
 /** Hız sınırı uyarısında o günün kotasını doldurur: yarın kaldığı yerden devam. */
@@ -225,7 +225,7 @@ export async function siradakiDavet(): Promise<{ id: number; kod: string; elle: 
     select: { id: true, hedef: true, oncelik: true },
   });
   if (!aday) return null;
-  const kod = aday.hedef.split("/").pop()?.split("?")[0] || "";
+  const kod = aday.hedef.replace(/\/+$/, "").split("/").pop()?.split("?")[0] || "";
   if (!kod) return null;
   return { id: aday.id, kod, elle: (aday.oncelik ?? 0) >= ELLE_ONCELIK };
 }
@@ -244,7 +244,7 @@ export async function siradakiKanalDavet(): Promise<{ id: number; kod: string; e
     select: { id: true, hedef: true, oncelik: true },
   });
   if (!aday) return null;
-  const kod = aday.hedef.split("/").pop()?.split("?")[0] || "";
+  const kod = aday.hedef.replace(/\/+$/, "").split("/").pop()?.split("?")[0] || "";
   if (!kod) return null;
   return { id: aday.id, kod, elle: (aday.oncelik ?? 0) >= ELLE_ONCELIK };
 }
@@ -261,7 +261,7 @@ export async function yanlisKanalDavetleriniDuzelt(): Promise<number> {
   });
   let adet = 0;
   for (const y of yanlis) {
-    const kod = y.hedef.split("/").pop()?.split("?")[0] || "";
+    const kod = y.hedef.replace(/\/+$/, "").split("/").pop()?.split("?")[0] || "";
     if (!kod) continue;
     try {
       await prisma.ilanKaynagi.update({
@@ -292,12 +292,19 @@ export async function davetKapat(id: number, ad: string, not: string): Promise<v
   });
 }
 
-/** Takip edilen WhatsApp kanalı (ilan duyurusu). */
+/** Takip edilen WhatsApp kanalı (ilan duyurusu); panelden kapatılmışsa yeniden açmaz (0 döner). */
 export async function whatsappKanaliKaydet(
   jid: string,
   ad?: string | null
 ): Promise<number> {
   const isim = (ad || "").trim().slice(0, 120) || "WhatsApp kanalı";
+  const mevcut = await prisma.ilanKaynagi.findUnique({
+    where: { tur_hedef: { tur: WHATSAPP_GRUP, hedef: jid } },
+    select: { id: true, aktif: true, durum: true },
+  });
+  if (mevcut && mevcut.durum === "PASIF" && !mevcut.aktif) {
+    return 0;
+  }
   const satir = await prisma.ilanKaynagi.upsert({
     where: { tur_hedef: { tur: WHATSAPP_GRUP, hedef: jid } },
     update: isim !== "WhatsApp kanalı" ? { ad: isim, aktif: true, durum: "AKTIF" } : { aktif: true, durum: "AKTIF" },
@@ -324,9 +331,27 @@ export async function whatsappDavetiniKaydet(
   const hedef = tip === "kanal" ? whatsappKanalUrl(kod) : whatsappDavetUrl(kod);
   const varOlan = await prisma.ilanKaynagi.findUnique({
     where: { tur_hedef: { tur: WHATSAPP_GRUP, hedef } },
-    select: { id: true },
+    select: { id: true, durum: true, oncelik: true },
   });
-  if (varOlan) return "mevcut";
+  if (varOlan) {
+    if (
+      oncelikZorla &&
+      oncelikZorla >= ELLE_ONCELIK &&
+      (varOlan.durum === "ADAY" || varOlan.durum === "PASIF")
+    ) {
+      await prisma.ilanKaynagi.update({
+        where: { id: varOlan.id },
+        data: {
+          durum: "ADAY",
+          aktif: false,
+          oncelik: oncelikZorla,
+          hasatKaynak: hasatKaynak.slice(0, 120),
+          sonHata: "Sırada — elle eklendi (öncelikli)",
+        },
+      });
+    }
+    return "mevcut";
+  }
   await prisma.ilanKaynagi.create({
     data: {
       tur: WHATSAPP_GRUP,
@@ -339,7 +364,7 @@ export async function whatsappDavetiniKaydet(
       sonHata:
         tip === "kanal"
           ? "Sırada — kanal takibi"
-          : "Sırada — numara günde en fazla 8 gruba kendi girer",
+          : `Sırada — numara günde en fazla ${KATILIM_GUNLUK.grup} gruba kendi girer`,
     },
   });
   return "yeni";
@@ -476,7 +501,7 @@ export function whatsappMetni(m: MesajIcerik | null | undefined): string | null 
  */
 export function gonderenTelefonu(key: {
   participant?: string | null;
-  participantAlt?: string;
+  participantAlt?: string | null;
 }): string | null {
   for (const jid of [key.participantAlt, key.participant]) {
     if (!jid || !jid.endsWith("@s.whatsapp.net")) continue;

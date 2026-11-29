@@ -396,7 +396,14 @@ async function mesajiIsle(event: NewMessageEvent) {
       {
         id: k.id,
         sonMesajId: mesajId,
-        mesajlar: [{ mesajId, metin, gonderenUserId: fromUser }],
+        mesajlar: [
+          {
+            mesajId,
+            metin,
+            gonderenUserId: fromUser,
+            zaman: msg.date ? new Date(msg.date * 1000) : new Date(),
+          },
+        ],
       },
     ]);
     k.sonMesajId = Math.max(k.sonMesajId ?? 0, mesajId);
@@ -512,7 +519,6 @@ async function main() {
     try {
       if (istemci?.connected) {
         await istemci.getMe();
-        aktivite();
       }
     } catch (e) {
       uyari("heartbeat", e instanceof Error ? e.message : e);

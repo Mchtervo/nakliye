@@ -1,5 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { aiKapaliMi } from "@/lib/ai/istemci";
+import { sistemAdinaCalistir } from "@/lib/baglam";
 import { cronKontrol } from "@/lib/cronGuvenlik";
 import { kuyrugaBakim, kuyrugunuCoz } from "@/lib/kaynaklar/telegramUye";
 
@@ -24,15 +25,17 @@ async function calistir(request: Request) {
   const limit = Number(new URL(request.url).searchParams.get("limit") || 25);
 
   try {
-    const rapor = await kuyrugunuCoz(Number.isFinite(limit) ? limit : 25);
+    const rapor = await sistemAdinaCalistir(async () => {
+      const r = await kuyrugunuCoz(Number.isFinite(limit) ? limit : 25);
+      if (r.kalan === 0) await kuyrugaBakim();
+      return r;
+    });
     if (rapor.yeniIlan > 0) {
       revalidatePath("/ai/yukler");
       revalidatePath("/ai/donus");
       revalidatePath("/ai");
       revalidatePath("/");
     }
-    // Kuyruk boşaldığında eski kayıtları temizle.
-    if (rapor.kalan === 0) await kuyrugaBakim();
     return Response.json(rapor);
   } catch (hata) {
     const mesaj = hata instanceof Error ? hata.message : "Kuyruk işlenemedi.";
