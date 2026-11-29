@@ -128,3 +128,32 @@ export async function firmaSil(
   if (yonlendir) redirect("/firmalar");
   return { hata: null, tamam: true };
 }
+
+/** Seçilen boş firmaları (0 sefer) topluca siler; seferi olanlara asla dokunmaz. */
+export async function firmaTopluSil(
+  ids: number[]
+): Promise<{ hata: string | null; silinen: number; atlanan: number }> {
+  const temiz = [...new Set(ids.filter((id) => Number.isInteger(id) && id > 0))];
+  if (temiz.length === 0) {
+    return { hata: "Silinecek firma seçilmedi.", silinen: 0, atlanan: 0 };
+  }
+
+  const firmalar = await prisma.firma.findMany({
+    where: { id: { in: temiz } },
+    select: { id: true, _count: { select: { yukler: true } } },
+  });
+  const silinecek = firmalar.filter((f) => f._count.yukler === 0).map((f) => f.id);
+  const atlanan = firmalar.length - silinecek.length;
+  if (silinecek.length === 0) {
+    return {
+      hata: "Seçilen firmalarda kayıtlı sefer var. Önce seferlerini başka firmaya aktar.",
+      silinen: 0,
+      atlanan,
+    };
+  }
+
+  await prisma.firma.deleteMany({ where: { id: { in: silinecek } } });
+  yenile(...silinecek);
+  revalidatePath("/", "layout");
+  return { hata: null, silinen: silinecek.length, atlanan };
+}

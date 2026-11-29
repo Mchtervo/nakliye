@@ -108,7 +108,7 @@ function Form({
         )}
       </div>
 
-      <form action={aksiyon} className="space-y-2.5">
+      <form action={aksiyon} onSubmit={(e) => e.stopPropagation()} className="space-y-2.5">
         <div>
           <h2 className="text-[14.5px] font-extrabold text-[var(--a-murekkep)]">1. İsmini değiştir</h2>
           <p className="text-[12px] text-[var(--a-ikincil)]">

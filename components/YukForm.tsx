@@ -7,6 +7,7 @@ import TutarKdvGirisi from "@/components/TutarKdvGirisi";
 import RotaCizgi from "@/components/yuk/RotaCizgi";
 import { seferKmTahmini } from "@/lib/seferYer";
 import type { AracSecenek } from "@/lib/aktifArac";
+import { HareketKok } from "@/components/ana/Hareket";
 import FirmaDuzenle from "@/components/kasa/FirmaDuzenle";
 
 export type YukFormBaslangic = {
@@ -127,6 +128,7 @@ export default function YukForm({
   const tahminiKm = nereden.trim() && nereye.trim() ? seferKmTahmini(nereden, nereye) : null;
 
   return (
+    <HareketKok>
     <div className="sf-sayfa">
       <header className="ana-ust sf-ust">
         <div className="ana-ust-zemin" aria-hidden />
@@ -386,5 +388,6 @@ export default function YukForm({
         </form>
       </div>
     </div>
+    </HareketKok>
   );
 }
