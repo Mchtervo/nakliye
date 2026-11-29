@@ -93,8 +93,8 @@ async function main() {
     const okunanAdlar: string[] = [];
 
     for (const g of adayGruplar) {
-      if (okunanGrup >= 3) break;
-      const gonderiler = await grupGonderileri(sayfa, g.hedef, 3);
+      if (okunanGrup >= 2) break;
+      const gonderiler = await grupGonderileri(sayfa, g.hedef, 2);
       if (gonderiler.length === 0) continue;
 
       okunanGrup += 1;

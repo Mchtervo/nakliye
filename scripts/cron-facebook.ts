@@ -30,8 +30,8 @@ import {
   katilinanGruplar,
 } from "@/lib/kaynaklar/facebook";
 
-const TUR_BASINA_GRUP = Number(process.env.FB_TUR_GRUP) || 10;
-const LISTE_YENILE_MS = 60 * 60 * 1000;
+const TUR_BASINA_GRUP = Number(process.env.FB_TUR_GRUP) || 6;
+const LISTE_YENILE_MS = 2 * 60 * 60 * 1000;
 const KESIF_ARA_MS = 3 * 3600e3;
 const AKTIF_ACIK_TAVAN = 55;
 const FB_GUNLUK_KATILIM = 5;

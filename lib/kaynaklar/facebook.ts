@@ -218,8 +218,6 @@ export function fbGonderiTazeMi(kartBasi: string): boolean {
   );
 }
 
-const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-
 export class FbOturumHatasi extends Error {}
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -268,14 +266,52 @@ export async function fbOturumAc(): Promise<{ sayfa: Sayfa; kapat: () => Promise
     throw new FbOturumHatasi("Ana şahsi hesap koruması devreye girdi — oturum silindi.");
   }
   const { chromium } = await playwright();
-  const tarayici = await chromium.launch({ headless: true, args: ["--disable-blink-features=AutomationControlled"] });
+  const tarayici = await chromium.launch({
+    headless: true,
+    args: ["--disable-blink-features=AutomationControlled", "--no-sandbox"],
+  });
+  const surum = String(tarayici.version?.() || "131.0.6778.85");
+  const anaSurum = surum.split(".")[0] || "131";
+  const linuxMu = process.platform === "linux";
+  // Windows UA + Linux çekirdeği çakışması ve HeadlessChrome başlığı checkpoint tetikler;
+  // sunucunun gerçek işletim sistemi ve tarayıcı sürümüyle birebir tutarlı kimlik kullan.
+  const isletim = linuxMu ? "X11; Linux x86_64" : "Windows NT 10.0; Win64; x64";
+  const platformAd = linuxMu ? "Linux" : "Windows";
+  const ua = `Mozilla/5.0 (${isletim}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${surum} Safari/537.36`;
+
   const bag = await tarayici.newContext({
     storageState: FB_OTURUM,
     locale: "tr-TR",
     timezoneId: "Europe/Istanbul",
-    userAgent: UA,
+    userAgent: ua,
     viewport: { width: 1366, height: 900 },
+    extraHTTPHeaders: {
+      "Accept-Language": "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
+      "Sec-CH-UA": `"Google Chrome";v="${anaSurum}", "Chromium";v="${anaSurum}", "Not_A Brand";v="24"`,
+      "Sec-CH-UA-Mobile": "?0",
+      "Sec-CH-UA-Platform": `"${platformAd}"`,
+    },
   });
+  await bag.addInitScript(
+    ({ p, v }: { p: string; v: string }) => {
+      Object.defineProperty(navigator, "webdriver", { get: () => false });
+      const uad = (navigator as any).userAgentData;
+      if (uad) {
+        Object.defineProperty(navigator, "userAgentData", {
+          get: () => ({
+            brands: [
+              { brand: "Google Chrome", version: v },
+              { brand: "Chromium", version: v },
+              { brand: "Not_A Brand", version: "24" },
+            ],
+            mobile: false,
+            platform: p,
+          }),
+        });
+      }
+    },
+    { p: platformAd, v: anaSurum }
+  );
   const sayfa = await bag.newPage();
   const kapat = async () => {
     await bag.storageState({ path: FB_OTURUM }).catch(() => null);
