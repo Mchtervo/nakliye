@@ -9,6 +9,7 @@ import YenidenIsleButonu from "@/components/YenidenIsleButonu";
 import TestBildirimButonu from "@/components/TestBildirimButonu";
 import KaynakForm from "@/components/KaynakForm";
 import WaDavetForm from "@/components/WaDavetForm";
+import FacebookCerezForm from "@/components/FacebookCerezForm";
 import TelefonTuslari from "@/components/TelefonTuslari";
 import AksiyonButonu from "@/components/AksiyonButonu";
 import { prisma } from "@/lib/prisma";
@@ -36,14 +37,10 @@ import IlanModeliAnahtari from "@/components/IlanModeliAnahtari";
 import SessizGruplar from "@/components/SessizGruplar";
 import EngelliNumaralar from "@/components/yuk/EngelliNumaralar";
 import { numaraGoster, yanlisNumaralar } from "@/lib/kaynaklar/yanlisNumara";
-import {
-  WEB_SITELER,
-  siteKaynaginiGarantiEt,
-} from "@/lib/kaynaklar/siteler/kayit";
+import { ayarlarBakimGaranti } from "@/lib/ayarlarBakim";
+import { FACEBOOK_GRUP, fbDurumOku } from "@/lib/kaynaklar/facebook";
 import {
   WHATSAPP_GRUP,
-  bilinenDavetleriYaz,
-  eskiWhatsappHasatiniTasi,
   whatsappDavetAdaylari,
 } from "@/lib/kaynaklar/whatsapp";
 
@@ -72,19 +69,8 @@ async function AyarlarSayfasiIcerik() {
   await yoneticiSayfasi(); // üye adres yazsa da açılmaz
   const ay = bugunAy();
 
-  // Kayıtlı site tarayıcılarını IlanKaynagi'na senkronla (Ayarlar listesinde görünsün)
-  // Bakım adımları (site kaynakları, eski hasat, bilinen davetler) her açılışta
-  // çalışıp sayfayı ~1,5 sn geciktiriyordu: süreç başına saatte bir yeter.
-  if (Date.now() - sonBakim > 60 * 60 * 1000) {
-    sonBakim = Date.now();
-    await Promise.all([
-      ...WEB_SITELER.map((s) => siteKaynaginiGarantiEt(s)),
-      eskiWhatsappHasatiniTasi().then(() => bilinenDavetleriYaz()),
-    ]).catch((e) => {
-      sonBakim = 0;
-      console.error("[ayarlar] bakım", e);
-    });
-  }
+  await ayarlarBakimGaranti();
+  const fbDurum = fbDurumOku();
 
   const [
     hizliAra,
@@ -99,6 +85,7 @@ async function AyarlarSayfasiIcerik() {
     waDavetler,
     waTakip,
     ilanModeliAyar,
+    fbUyariAyar,
   ] = await Promise.all([
     prisma.ayar.findUnique({ where: { anahtar: "hizli_ara_telefon" } }),
     aiTercihleriOku(),
@@ -114,12 +101,18 @@ async function AyarlarSayfasiIcerik() {
       where: { tur: WHATSAPP_GRUP, aktif: true, durum: "AKTIF" },
     }),
     prisma.ayar.findUnique({ where: { anahtar: "ai_ilan_modeli" } }),
+    prisma.ayar.findUnique({ where: { anahtar: "fb_oturum_uyari_gun" } }),
   ]);
 
   const tercihGuncel = { ...tercih, sayacBaslangic };
 
+  const fbGruplar = tumKaynaklar.filter((k) => k.tur === FACEBOOK_GRUP);
+  const fbAktif = fbGruplar.filter((k) => k.aktif && k.durum === "AKTIF");
   const kaynaklar = tumKaynaklar.filter(
-    (k) => k.tur !== TELEGRAM_UYE && k.tur !== WHATSAPP_GRUP
+    (k) =>
+      k.tur !== TELEGRAM_UYE &&
+      k.tur !== WHATSAPP_GRUP &&
+      k.tur !== FACEBOOK_GRUP
   );
   const adaylar = gruplar
     .filter((g) => g.durum === "ADAY")
@@ -173,6 +166,10 @@ async function AyarlarSayfasiIcerik() {
           />
           <DurumRozeti tamam={Boolean(pushAcikAnahtar())} ad="Push" />
           <DurumRozeti tamam={waTakip > 0} ad={`WhatsApp (${waTakip})`} />
+          <DurumRozeti
+            tamam={fbDurum.tarayiciKurulu && fbDurum.oturumKayitli && !fbUyariAyar?.deger}
+            ad={`Facebook (${fbAktif.length})`}
+          />
         </div>
 
         {!tercih.telegramChatId && telegramKullanilabilir() && (
@@ -461,6 +458,68 @@ async function AyarlarSayfasiIcerik() {
         )}
       </section>
 
+      <section id="facebook" className="kart space-y-4 p-4 sm:p-5 reveal reveal-d3">
+        <div>
+          <h2 className="font-display text-lg font-bold text-paper">
+            Facebook grupları (Ücretsiz)
+          </h2>
+          <p className="text-sm text-fog">
+            Paralı API gerektirmez. Sunucudaki görünmez tarayıcı yedek Facebook hesabının katıldığı yük gruplarını 20 dakikada bir okur.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2 text-xs font-semibold">
+          <DurumRozeti tamam={fbDurum.tarayiciKurulu} ad="Sunucu tarayıcısı" />
+          <DurumRozeti tamam={fbDurum.oturumKayitli && !fbUyariAyar?.deger} ad="Facebook oturumu" />
+          <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-fog">
+            {fbAktif.length} aktif yük grubu
+          </span>
+          {fbDurum.oturumTarihi && (
+            <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-fog">
+              son kayıt: {tarihYaz(fbDurum.oturumTarihi)}
+            </span>
+          )}
+        </div>
+
+        {fbUyariAyar?.deger && (
+          <p className="rounded-xl border border-ember/35 bg-ember/10 px-3 py-2.5 text-xs text-ember">
+            Facebook yeniden giriş doğrulaması istedi ({fbUyariAyar.deger}). Tarayıcıda yedek hesaba girip yeni çerezi aşağıya yapıştırınca okuma kaldığı yerden devam eder.
+          </p>
+        )}
+
+        <FacebookCerezForm oturumVar={fbDurum.oturumKayitli} />
+
+        {fbAktif.length > 0 && (
+          <div className="space-y-1.5 pt-1">
+            <h3 className="text-[11px] font-bold uppercase tracking-wider text-fog">
+              Okunan Facebook grupları ({fbAktif.length})
+            </h3>
+            {fbAktif.slice(0, 20).map((g) => (
+              <div
+                key={g.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/4 px-3 py-2"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-semibold text-paper">{g.ad}</div>
+                  <div className="text-xs text-fog">
+                    {g.sonTarama ? `son okuma: ${gecenSure(g.sonTarama)}` : "ilk okuma sırada"}
+                  </div>
+                </div>
+                <AksiyonButonu
+                  calistir={kaynakDurumDegistir.bind(null, g.id)}
+                  etiket="Duraklat"
+                  bekleyenEtiket="..."
+                  sinif="rounded-lg border border-ok/35 px-2.5 py-1.5 text-xs font-semibold text-ok hover:bg-ok/10"
+                />
+              </div>
+            ))}
+            {fbAktif.length > 20 && (
+              <p className="text-xs text-fog">…ve {fbAktif.length - 20} grup daha.</p>
+            )}
+          </div>
+        )}
+      </section>
+
       <section className="kart space-y-4 p-4 sm:p-5 reveal reveal-d3">
         <div>
           <h2 className="font-display text-lg font-bold text-paper">
@@ -585,9 +644,6 @@ async function AyarlarSayfasiIcerik() {
     </div>
   );
 }
-
-/** Yeni görünüm: lacivert başlık + açık tema (içerik aynı) */
-let sonBakim = 0;
 
 export default async function AyarlarSayfasi(...args: Parameters<typeof AyarlarSayfasiIcerik>) {
   return <AcikKabuk>{await AyarlarSayfasiIcerik(...args)}</AcikKabuk>;

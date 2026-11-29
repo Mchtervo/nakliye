@@ -11,12 +11,149 @@
  * bölge, araç, tekrar ve AI aynen uygulanır.
  */
 import fs from "node:fs";
+import path from "node:path";
 import { createHash } from "node:crypto";
 
 export const FACEBOOK_GRUP = "FACEBOOK_GRUP";
 export const FB_DIZIN = process.env.FB_TARAYICI_DIR || "/home/yukavci/fbtest";
 export const FB_OTURUM = process.env.FB_OTURUM || `${FB_DIZIN}/oturum.json`;
 const GORULEN_DOSYA = `${FB_DIZIN}/gorulen.json`;
+
+export type PlaywrightCerez = {
+  name: string;
+  value: string;
+  domain: string;
+  path: string;
+  expires: number;
+  httpOnly: boolean;
+  secure: boolean;
+  sameSite: "Strict" | "Lax" | "None";
+};
+
+export type FbDurum = {
+  kapali: boolean;
+  tarayiciKurulu: boolean;
+  oturumKayitli: boolean;
+  oturumTarihi: Date | null;
+};
+
+export function fbDurumOku(): FbDurum {
+  const kapali = process.env.FB_KAPALI === "1";
+  const tarayiciKurulu = fs.existsSync(`${FB_DIZIN}/node_modules/playwright`);
+  let oturumKayitli = false;
+  let oturumTarihi: Date | null = null;
+  try {
+    if (fs.existsSync(FB_OTURUM)) {
+      const st = fs.statSync(FB_OTURUM);
+      oturumKayitli = st.size > 20;
+      oturumTarihi = st.mtime;
+    }
+  } catch {
+    oturumKayitli = false;
+  }
+  return { kapali, tarayiciKurulu, oturumKayitli, oturumTarihi };
+}
+
+function sameSiteCevir(ham: unknown): "Strict" | "Lax" | "None" {
+  const s = String(ham || "").trim().toLowerCase();
+  if (s === "none" || s === "no_restriction") return "None";
+  if (s === "strict") return "Strict";
+  return "Lax";
+}
+
+/**
+ * Cookie-Editor JSON dizisini, Playwright storageState JSON'unu veya
+ * "c_user=...; xs=..." düz çerez metnini Playwright oturum biçimine çevirir.
+ */
+export function cookieEditoruPlaywrightaCevir(hamMetin: string): {
+  storageState: { cookies: PlaywrightCerez[]; origins: never[] };
+  cerezSayisi: number;
+  kullaniciId: string;
+} {
+  const metin = (hamMetin || "").trim();
+  if (!metin) {
+    throw new Error("Çerez metni boş. Cookie-Editor eklentisinden Export → JSON yapıp yapıştır.");
+  }
+
+  let hamListe: Record<string, unknown>[] = [];
+  if (metin.startsWith("[") || metin.startsWith("{")) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(metin);
+    } catch {
+      throw new Error("Yapıştırılan JSON bozuk. Cookie-Editor → Export → JSON ile tekrar kopyala.");
+    }
+    if (Array.isArray(parsed)) {
+      hamListe = parsed.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"));
+    } else if (
+      parsed &&
+      typeof parsed === "object" &&
+      Array.isArray((parsed as { cookies?: unknown }).cookies)
+    ) {
+      hamListe = ((parsed as { cookies: unknown[] }).cookies).filter(
+        (x): x is Record<string, unknown> => Boolean(x && typeof x === "object")
+      );
+    } else {
+      throw new Error("JSON içinde çerez listesi bulunamadı.");
+    }
+  } else {
+    // Düz "c_user=123; xs=abc" satırı
+    for (const parca of metin.split(";")) {
+      const esit = parca.indexOf("=");
+      if (esit <= 0) continue;
+      const name = parca.slice(0, esit).trim();
+      const value = parca.slice(esit + 1).trim();
+      if (name && value) {
+        hamListe.push({ name, value, domain: ".facebook.com", path: "/", secure: true, sameSite: "None" });
+      }
+    }
+  }
+
+  const cookies: PlaywrightCerez[] = [];
+  for (const c of hamListe) {
+    const name = String(c.name || "").trim();
+    const value = String(c.value ?? "").trim();
+    if (!name || !value) continue;
+    const domainHam = String(c.domain || ".facebook.com").trim();
+    if (!/facebook\.com$/i.test(domainHam.replace(/^\./, ""))) continue;
+    const sameSite = sameSiteCevir(c.sameSite);
+    const hamExp = Number(c.expirationDate ?? c.expires ?? -1);
+    const expires = Number.isFinite(hamExp) && hamExp > 0 ? Math.floor(hamExp) : -1;
+    cookies.push({
+      name,
+      value,
+      domain: domainHam.startsWith(".") || domainHam === "facebook.com" ? domainHam : `.${domainHam}`,
+      path: String(c.path || "/"),
+      expires,
+      httpOnly: Boolean(c.httpOnly),
+      // Chromium kuralı: SameSite=None ise secure zorunlu
+      secure: sameSite === "None" ? true : c.secure !== false,
+      sameSite,
+    });
+  }
+
+  const cUser = cookies.find((c) => c.name === "c_user");
+  const xs = cookies.find((c) => c.name === "xs");
+  if (!cUser || !xs) {
+    throw new Error(
+      "Facebook giriş çerezleri (c_user ve xs) bulunamadı. Önce tarayıcıda yedek Facebook hesabına giriş yap, sonra Cookie-Editor'den kopyala."
+    );
+  }
+
+  return {
+    storageState: { cookies, origins: [] },
+    cerezSayisi: cookies.length,
+    kullaniciId: cUser.value,
+  };
+}
+
+/** Doğrulanmış Facebook çerezlerini sunucudaki oturum dosyasına yazar. */
+export function fbOturumKaydet(hamMetin: string): { cerezSayisi: number; kullaniciId: string } {
+  const { storageState, cerezSayisi, kullaniciId } = cookieEditoruPlaywrightaCevir(hamMetin);
+  fs.mkdirSync(path.dirname(FB_OTURUM), { recursive: true });
+  fs.writeFileSync(FB_OTURUM, JSON.stringify(storageState, null, 2), { encoding: "utf8", mode: 0o600 });
+  return { cerezSayisi, kullaniciId };
+}
 
 export type FbGrup = { id: string; ad: string };
 export type FbGonderi = { metin: string; anahtar: string };

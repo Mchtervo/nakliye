@@ -7,6 +7,7 @@ import { batchRotaTekrariMi } from "../lib/kaynaklar/kaydet.ts";
 import { yukGrubuAdiMi } from "../lib/kaynaklar/whatsapp.ts";
 import { katilimRedSebebi, yukBasligiMi } from "../lib/bolgeler.ts";
 import { whatsappMesajUrl } from "../lib/whatsapp.ts";
+import { cookieEditoruPlaywrightaCevir } from "../lib/kaynaklar/facebook.ts";
 
 test("illeriBul: çok kelimeli OSB sonda olsa da metindeki geçiş sırasını korur", () => {
   assert.deepEqual(illeriBul("Gebze'den Ankara Ostim OSB'ye tır"), ["Kocaeli", "Ankara"]);
@@ -99,4 +100,21 @@ test("whatsappMesajUrl: tel:+905... ve 05... bağlantılarını geçerli wa.me U
     whatsappMesajUrl("tel:05321112233", "Merhaba"),
     "https://wa.me/905321112233?text=Merhaba"
   );
+});
+
+test("cookieEditoruPlaywrightaCevir: Cookie-Editor JSON dizisini Playwright oturumuna çevirir", () => {
+  const ornekJson = JSON.stringify([
+    { name: "c_user", value: "100099887766", domain: ".facebook.com", path: "/", sameSite: "no_restriction", secure: false },
+    { name: "xs", value: "abc123xyz", domain: ".facebook.com", path: "/", sameSite: "lax", httpOnly: true, expirationDate: 1893456000.5 },
+    { name: "yabanci", value: "1", domain: ".google.com", path: "/" },
+  ]);
+  const sonuc = cookieEditoruPlaywrightaCevir(ornekJson);
+  assert.equal(sonuc.kullaniciId, "100099887766");
+  assert.equal(sonuc.cerezSayisi, 2);
+  assert.equal(sonuc.storageState.cookies[0].sameSite, "None");
+  assert.equal(sonuc.storageState.cookies[0].secure, true);
+  assert.equal(sonuc.storageState.cookies[1].sameSite, "Lax");
+  assert.equal(sonuc.storageState.cookies[1].expires, 1893456000);
+
+  assert.throws(() => cookieEditoruPlaywrightaCevir(JSON.stringify([{ name: "datr", value: "x", domain: ".facebook.com" }])));
 });

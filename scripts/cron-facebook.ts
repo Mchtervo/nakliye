@@ -63,8 +63,8 @@ async function oturumUyarisi(mesaj: string): Promise<void> {
   const { bilgiBildir } = await import("@/lib/bildirim/gonder");
   await bilgiBildir(
     "Facebook doğrulama istiyor",
-    "Facebook okuyucu durdu. Yedek hesapla tarayıcıdan bir kez giriş yap, Cookie-Editor ile çerezleri Claude'a ver.",
-    "/ayarlar"
+    "Facebook okuyucu durdu. Yedek hesapla tarayıcıdan giriş yap, Cookie-Editor ile JSON kopyalayıp Ayarlar > Facebook grupları kutusuna yapıştır.",
+    "/ayarlar#facebook"
   ).catch(() => null);
 }
 

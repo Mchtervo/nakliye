@@ -476,6 +476,30 @@ export async function waDavetEkle(
   };
 }
 
+/** Ayarlar: Yedek Facebook hesabının Cookie-Editor JSON çerezlerini ücretsiz okuyucuya kaydeder. */
+export async function fbCerezKaydet(
+  _oncekiDurum: AiSonuc,
+  formData: FormData
+): Promise<AiSonuc> {
+  await yoneticiIslemi();
+  const { fbOturumKaydet } = await import("@/lib/kaynaklar/facebook");
+  const metin = String(formData.get("cerezJson") ?? "");
+  try {
+    const sonuc = fbOturumKaydet(metin);
+    await prisma.ayar.deleteMany({
+      where: { anahtar: { in: ["fb_grup_liste_zaman", "fb_oturum_uyari_gun"] } },
+    });
+    revalidatePath("/ayarlar");
+    return {
+      bilgi: `Facebook oturumu kaydedildi (${sonuc.cerezSayisi} çerez, hesap #${sonuc.kullaniciId}). İlk 20 dakikalık turda katıldığın yük grupları otomatik listelenip okunmaya başlayacak.`,
+    };
+  } catch (e) {
+    return {
+      hata: e instanceof Error ? e.message : "Facebook çerezleri kaydedilemedi.",
+    };
+  }
+}
+
 export async function kaynakDurumDegistir(id: number): Promise<void> {
   await yoneticiIslemi();
   const kaynak = await prisma.ilanKaynagi.findUnique({ where: { id } });
