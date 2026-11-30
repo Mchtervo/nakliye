@@ -466,7 +466,8 @@ export default async function AiYuklerSayfasi({
       return !kucukAracYukuMu(i, ilgiliSatir) && !parcaYukMu(i, temizHam);
     })
     // Üye: kendi aracına uymayan (frigo, damper, lowbed…) ilan görünmez — kod yetmez, metne de bakılır
-    .filter((i) => !uye || i.id === odak || araciUyuyorMu(i, tercih, i.hamMetin))
+    // Yönetici: kayıtta kaçmış damper/frigo/kamyon ilanları da görünmez (elenenler sekmesi hariç)
+    .filter((i) => i.id === odak || (!uye && i.durum !== "YENI") || araciUyuyorMu(i, tercih, i.hamMetin))
     .sort((a, b) => {
     // İki şehir: tam rota üstte, sonra aynı çıkış/varış, havza en sonda
     if (cikisIl && varisIl) {

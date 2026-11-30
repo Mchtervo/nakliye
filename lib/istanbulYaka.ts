@@ -5,7 +5,7 @@
  * Sadece "İstanbul" yazılmışsa (ilçe yok) bilinmiyor sayılır, elenmez.
  */
 import { sadelestir } from "@/lib/iller";
-import { rotaSatiriniBul } from "@/lib/kaynaklar/rotaDogrula";
+import { rotaSatiriniBul, rotaSatirSayisi } from "@/lib/kaynaklar/rotaDogrula";
 
 export type IstanbulYaka = "ANADOLU" | "AVRUPA" | "BILINMIYOR";
 
@@ -105,6 +105,14 @@ export function kopruGecisliMi(
   if (args.hamMetin) {
     const satir = rotaSatiriniBul(args.nereden ?? null, args.nereye ?? null, args.hamMetin);
     if (satir && istanbulYakaBul(satir) === "AVRUPA") return true;
+    // Çıkış ve varış ayrı satırlarda ("İZMİR/TORBALI DAN ⏎ İSTANBUL/BÜYÜKÇEKMECE"): tek ilanlık kısa mesajın tamamına bak
+    if (
+      args.hamMetin.length < 400 &&
+      rotaSatirSayisi(args.hamMetin) <= 1 &&
+      istanbulYakaBul(args.hamMetin) === "AVRUPA"
+    ) {
+      return true;
+    }
   }
   return false;
 }

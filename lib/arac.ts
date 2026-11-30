@@ -48,7 +48,7 @@ const TIP_KELIMELER: Record<AracTipiKodu, string[]> = {
   ],
   KAPALI_KASA: ["kapali kasa", "kapali dorse", "kapali tir", "kapali", "box"],
   FRIGO: ["frigo", "frigorifik", "sogutuculu", "sogutmali", "termo"],
-  DAMPER: ["damper", "damperli", "kaya tipi"],
+  DAMPER: ["damper", "damperli", "danper", "danperli", "dampir", "kaya tipi"],
   LOWBED: ["lowbed", "low bed", "lowbet", "havuzlu"],
   SAL_DORSE: [
     "sal dorse", "acik dorse", "acik kasa", "acik tir", "platform", "flatbed",

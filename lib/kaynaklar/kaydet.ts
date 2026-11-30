@@ -65,6 +65,27 @@ export function ilaniRotaNormalize(ilan: CozulmusIlan): CozulmusIlan {
   return { ...ilan, cikisIl, varisIl };
 }
 
+const ILCE_GURULTU = new Set(["merkez", "osb", "ili", "ilcesi", "yukleme", "yuklemeli", "bosaltma", "iner", "yukler", "cikisli", "teslim", "organize", "sanayi"]);
+
+/**
+ * Yer metnindeki ilçe/semt anahtarı (ilk anlamlı kelime; il adı ve dolgu kelimeler atılır).
+ * "KAYSERİ → TUZLA" ile "KAYSERİ → ARNAVUTKÖY" aynı il çiftine düşüp tek kayda eziliyordu.
+ */
+export function ilceAnahtar(yer: string | null | undefined, il: string | null | undefined): string {
+  const ilSade = sadelestir(il ?? "");
+  for (const k of sadelestir(yer ?? "").split(" ")) {
+    if (k.length < 3 || /[0-9]/.test(k) || ILCE_GURULTU.has(k)) continue;
+    if (ilSade && (ilSade.startsWith(k) || k.startsWith(ilSade.slice(0, 5)))) continue;
+    return k;
+  }
+  return "";
+}
+
+/** İki ilçe anahtarı çelişiyor mu? Biri boşsa çelişki yok. */
+function ilceCelisiyor(a: string, b: string): boolean {
+  return Boolean(a) && Boolean(b) && a !== b;
+}
+
 /** Mutlak 48s kova — süre dolunca aynı rota yeni dedupHash alır (@unique kırılmaz). */
 export function dedupKova(tarih = new Date()): number {
   return Math.floor(tarih.getTime() / DEDUP_PENCERE_MS);
@@ -82,6 +103,8 @@ export function dedupHashUret(ilan: CozulmusIlan, _hamMetin?: string): string {
     sadelestir(n.cikisIl ?? ""),
     sadelestir(n.varisIl ?? ""),
     String(fiyat),
+    ilceAnahtar(n.nereden, n.cikisIl),
+    ilceAnahtar(n.nereye, n.varisIl),
     `b${dedupKova()}`,
   ].join("|");
 
@@ -108,7 +131,23 @@ async function mevcutRota48s(
       orderBy: { sonGorulme: "desc" },
       select: { id: true, durum: true },
     });
-    if (ayniTel) return ayniTel;
+    if (ayniTel) {
+      // Aynı kişinin aynı il çiftine farklı ilçeli yükleri ayrı ilandır
+      const cIlce = ilceAnahtar(n.nereden, n.cikisIl);
+      const vIlce = ilceAnahtar(n.nereye, n.varisIl);
+      const adaylar = await prisma.yukIlani.findMany({
+        where: { ...rota, telefon: n.telefon },
+        orderBy: { sonGorulme: "desc" },
+        take: 15,
+        select: { id: true, durum: true, nereden: true, nereye: true },
+      });
+      const uyan = adaylar.find(
+        (a) =>
+          !ilceCelisiyor(cIlce, ilceAnahtar(a.nereden, n.cikisIl)) &&
+          !ilceCelisiyor(vIlce, ilceAnahtar(a.nereye, n.varisIl))
+      );
+      return uyan ? { id: uyan.id, durum: uyan.durum } : null;
+    }
     // Daha önce telefonsuz kaydedilmiş aynı rota
     return prisma.yukIlani.findFirst({
       where: { ...rota, telefon: null },
@@ -279,14 +318,15 @@ async function donusTalebiEslestir(
  */
 export function batchRotaTekrariMi(
   batchRota: Set<string>,
-  ilan: { telefon?: string | null; cikisIl?: string | null; varisIl?: string | null },
+  ilan: { telefon?: string | null; cikisIl?: string | null; varisIl?: string | null; nereden?: string | null; nereye?: string | null },
   hamMesajId?: number | null
 ): boolean {
-  const rotaKey = `${ilan.telefon || ""}|${ilan.cikisIl || ""}|${ilan.varisIl || "_"}`;
+  const ilce = `${ilceAnahtar(ilan.nereden, ilan.cikisIl)}>${ilceAnahtar(ilan.nereye, ilan.varisIl)}`;
+  const rotaKey = `${ilce}|${ilan.telefon || ""}|${ilan.cikisIl || ""}|${ilan.varisIl || "_"}`;
   if (batchRota.has(rotaKey)) return true;
 
   const mesajRotaKey =
-    hamMesajId != null ? `m${hamMesajId}|${ilan.cikisIl || ""}|${ilan.varisIl || "_"}` : null;
+    hamMesajId != null ? `${ilce}|m${hamMesajId}|${ilan.cikisIl || ""}|${ilan.varisIl || "_"}` : null;
   if (mesajRotaKey && batchRota.has(mesajRotaKey)) return true;
 
   if (!ilan.telefon && hamMesajId == null && ilan.varisIl) {

@@ -10,6 +10,22 @@ import BilgiSorButonu from "@/components/BilgiSorButonu";
 import { aracBelirsizMi, aracTipiAdi } from "@/lib/arac";
 import { fiyatGorunumu, gecenSure, ilanMetniTemizle } from "@/lib/ilanGorunum";
 import { tlYazKisa } from "@/lib/para";
+import { sadelestir } from "@/lib/iller";
+
+/** Toplu mesajda bu yükün satırı: çıkış ve varış ilinin birlikte geçtiği ilk satır. */
+function yukSatiriniBul(metin: string, cikisIl: string | null | undefined, varisIl: string | null | undefined): string | null {
+  const c = sadelestir(cikisIl ?? "").slice(0, 5);
+  const v = sadelestir(varisIl ?? "").slice(0, 5);
+  if (!c || !v) return null;
+  const satirlar = metin.split("\n").map((l) => l.trim()).filter(Boolean);
+  if (satirlar.length <= 3) return null;
+  return (
+    satirlar.find((l) => {
+      const s = sadelestir(l);
+      return l.length <= 160 && s.includes(c) && s.includes(v);
+    }) ?? null
+  );
+}
 import { whatsappMesajUrl } from "@/lib/whatsapp";
 import RotaCizgi from "@/components/yuk/RotaCizgi";
 import { anaYazi } from "@/components/ana/yazi";
@@ -487,6 +503,8 @@ function IlanDetay({
   const waUrl = ilan.telefon ? whatsappMesajUrl(ilan.telefon, waMesaj) : null;
   const iletisimVar = Boolean(ilan.gonderenUserId || ilan.telefon);
   const temizMetin = ilanMetniTemizle(ilan.hamMetin);
+  // Toplu mesajda (çok rotalı liste) bu yükün kendi satırı öne çıkarılır
+  const buYukSatiri = yukSatiriniBul(temizMetin, ilan.cikisIl, ilan.varisIl);
   const bilgi = bilgiSatiri(ilan);
 
   function whatsappPaylas() {
@@ -619,6 +637,28 @@ function IlanDetay({
                 ))}
               </div>
 
+              {temizMetin && (
+                <section className="mt-4 rounded-2xl border border-[#dfe4f7] bg-[#f8f9fe] p-4">
+                  <p className="text-[14px] font-extrabold text-[var(--a-murekkep)]">
+                    📋 Yük sahibinin yazdığı
+                  </p>
+                  {buYukSatiri && (
+                    <p className="mt-2 rounded-xl bg-[#e8ecff] px-3 py-2 text-[15px] font-bold leading-snug text-[#1e2a78]">
+                      <span className="block text-[11.5px] font-semibold text-[#4a56a8]">Bu yükün satırı</span>
+                      {buYukSatiri}
+                    </p>
+                  )}
+                  <p className="mt-2 whitespace-pre-wrap break-words text-[14.5px] leading-relaxed text-[#252b46]">
+                    {temizMetin}
+                  </p>
+                  {ilan.kaynakAd && (
+                    <p className="mt-2 border-t border-[#e5e9f7] pt-2 text-[11.5px] text-[var(--a-ikincil)]">
+                      Kaynak: {ilan.kaynakAd}
+                    </p>
+                  )}
+                </section>
+              )}
+
               <div className="mt-4 grid grid-cols-2 gap-2">
                 {ilan.telefon ? (
                   <a href={`tel:${ilan.telefon}`} onClick={() => void ilanIletisimeGecildi(ilan.id)} className="yuk-yesil">
@@ -665,22 +705,6 @@ function IlanDetay({
                 <div className="mt-2">
                   <BilgiSorButonu ilanId={ilan.id} gonderenUserId={ilan.gonderenUserId} telefon={ilan.telefon} etiket="Asistanla bilgi sor" sinif="yuk-ikincil yuk-ikincil-soru w-full disabled:opacity-50" />
                 </div>
-              )}
-
-              {temizMetin && (
-                <section className="mt-4 rounded-2xl border border-[#dfe4f7] bg-[#f8f9fe] p-4">
-                  <p className="text-[14px] font-extrabold text-[var(--a-murekkep)]">
-                    📋 İlanın Tam Açıklaması (Yük Sahibinin Yazdığı)
-                  </p>
-                  <p className="mt-2 whitespace-pre-wrap text-[14px] leading-relaxed text-[#252b46]">
-                    {temizMetin}
-                  </p>
-                  {ilan.kaynakAd && (
-                    <p className="mt-2 border-t border-[#e5e9f7] pt-2 text-[11.5px] text-[var(--a-ikincil)]">
-                      Kaynak: {ilan.kaynakAd}
-                    </p>
-                  )}
-                </section>
               )}
 
               {maliyetSatirlari.length > 0 && (
