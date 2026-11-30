@@ -4,7 +4,7 @@
  * Köprünün ilerisi (İkitelli, Esenyurt, Bağcılar, Hadımköy) elenir.
  * Sadece "İstanbul" yazılmışsa (ilçe yok) bilinmiyor sayılır, elenmez.
  */
-import { sadelestir } from "@/lib/iller";
+import { illeriBul, sadelestir } from "@/lib/iller";
 import { rotaSatiriniBul, rotaSatirSayisi } from "@/lib/kaynaklar/rotaDogrula";
 
 export type IstanbulYaka = "ANADOLU" | "AVRUPA" | "BILINMIYOR";
@@ -105,6 +105,26 @@ export function kopruGecisliMi(
   if (args.hamMetin) {
     const satir = rotaSatiriniBul(args.nereden ?? null, args.nereye ?? null, args.hamMetin);
     if (satir && istanbulYakaBul(satir) === "AVRUPA") return true;
+    // Toplu mesajda bloklu yazım ("HALKALI YÜKLEMELİ ⏎ ÇORUM SUNGURLU TESLİM"): öbür ucun geçtiği
+    // satırın hemen yanındaki satırlarda Avrupa semti varsa karşı yakadır.
+    const satirlar = args.hamMetin.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+    const digerIl = cikisIst ? args.varisIl : args.cikisIl;
+    const anahtar = sadelestir(digerIl ?? "").slice(0, 5);
+    if (anahtar && !(cikisIst && varisIst)) {
+      const idx = satirlar.findIndex((l) => sadelestir(l).includes(anahtar));
+      // Satır zaten iki illi tam rota ise komşu satır başka ilana aittir, bakılmaz
+      if (idx >= 0 && new Set(illeriBul(satirlar[idx])).size < 2) {
+        const komsular = cikisIst
+          ? [satirlar[idx - 1], satirlar[idx - 2]]
+          : [satirlar[idx + 1], satirlar[idx + 2]];
+        for (const k of komsular) {
+          if (!k) continue;
+          const y = istanbulYakaBul(k);
+          if (y === "AVRUPA") return true;
+          if (y === "ANADOLU" || new Set(illeriBul(k)).size > 0) break;
+        }
+      }
+    }
     // Çıkış ve varış ayrı satırlarda ("İZMİR/TORBALI DAN ⏎ İSTANBUL/BÜYÜKÇEKMECE"): tek ilanlık kısa mesajın tamamına bak
     if (
       args.hamMetin.length < 400 &&

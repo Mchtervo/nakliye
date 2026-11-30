@@ -305,7 +305,7 @@ export default function YukKart({ ilan, gorunum = "liste" }: { ilan: IlanKartVer
           <TirIkon turuncu={!fiyat.tutar} />
           <span className="min-w-0 flex-1 text-left">
             <span className="flex items-start justify-between gap-2">
-              <span className="min-w-0 truncate text-[16px] font-extrabold tracking-[-0.01em]">
+              <span className="min-w-0 line-clamp-2 break-words text-[16px] font-extrabold leading-snug tracking-[-0.01em]">
                 {cikis} <span className="text-[#8a90ad]">→</span> {varis ?? <span className="text-[14px] font-semibold text-[var(--a-ikincil)]">varış yok</span>}
               </span>
               {gorunum !== "liste" && rozet ? (
@@ -317,7 +317,7 @@ export default function YukKart({ ilan, gorunum = "liste" }: { ilan: IlanKartVer
                 </span>
               )}
             </span>
-            {bilgi && <span className="mt-0.5 block truncate text-[13px] text-[var(--a-ikincil)]">{bilgi}</span>}
+            {bilgi && <span className="mt-0.5 line-clamp-2 block text-[13px] text-[var(--a-ikincil)]">{bilgi}</span>}
             {ilan.yakinlik && <span className="mt-0.5 block truncate text-[12px] font-semibold text-[#4f46e5]">◎ {ilan.yakinlik}</span>}
             {fiyat.tutar ? (
               <span className="mt-2 block text-[1.45rem] font-extrabold leading-none tracking-[-0.02em] text-[#16a34a]">
@@ -328,14 +328,12 @@ export default function YukKart({ ilan, gorunum = "liste" }: { ilan: IlanKartVer
               <span className="mt-2 block text-[15px] font-bold text-[#3b4262]">{fiyat.alt}</span>
             )}
             {fiyat.tutar && <span className="mt-1 block text-[12.5px] text-[var(--a-ikincil)]">{fiyat.alt}</span>}
+            {/* Yük sahibinin mesajı listede gösterilmez; yalnız karta dokununca açılan detayda */}
             {temizMetin && (
-              <span className="mt-1.5 line-clamp-2 block rounded-xl bg-[#f6f7fb] px-2.5 py-1.5 text-[12px] leading-snug text-[#3b4262]">
-                {temizMetin}
+              <span className="mt-1.5 block text-[11.5px] font-semibold text-[var(--a-indigo)]">
+                Yük sahibinin mesajı için dokun ›
               </span>
             )}
-            <span className="mt-1 block text-[11.5px] font-semibold text-[var(--a-indigo)]">
-              İlanın tamamını görmek için üstüne dokun ›
-            </span>
             {gorunum !== "liste" && ilan.firmaAdi && (
               <span className="mt-1 block truncate text-[13px] font-medium text-[#3b4262]">{ilan.firmaAdi}</span>
             )}
