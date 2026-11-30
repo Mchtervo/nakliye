@@ -144,7 +144,9 @@ export async function claudeIstek(govde: Record<string, unknown>, zamanAsimiMs: 
         // Düşünme tokenleri de bu sınıra dahil: OpenAI için ayarlı sınır (2500) uzun listelerde
         // cevabı yarıda kesiyordu. Yalnız kullanılan token faturalanır.
         max_tokens: Math.max((Number(govde.max_output_tokens) || 4000) * 3, 8000),
-        ...(sistem ? { system: sistem } : {}),
+        // İstem önbelleği: her çağrıda aynı kalan sistem istemi 5 dk önbellekte tutulur,
+        // tekrar okunan kısım normal girdi fiyatının onda birine gelir (kalite değişmez).
+        ...(sistem ? { system: [{ type: "text", text: sistem, cache_control: { type: "ephemeral" } }] } : {}),
         messages: mesajlar,
         ...(araclar.length ? { tools: araclar } : {}),
         output_config: {
@@ -153,7 +155,15 @@ export async function claudeIstek(govde: Record<string, unknown>, zamanAsimiMs: 
         },
       };
       const yanit = await claudeIstemcisi().messages.create(istek, { timeout: kalan });
-      girdi += yanit.usage.input_tokens + (yanit.usage.cache_read_input_tokens ?? 0) + (yanit.usage.cache_creation_input_tokens ?? 0);
+      // Maliyet doğru yazılsın: önbellekten okunan 0,1x, önbelleğe yazılan 1,25x girdi sayılır
+      girdi += Math.round(
+        yanit.usage.input_tokens +
+          (yanit.usage.cache_read_input_tokens ?? 0) * 0.1 +
+          (yanit.usage.cache_creation_input_tokens ?? 0) * 1.25
+      );
+      if (process.env.CLAUDE_ONBELLEK_LOG === "1") {
+        console.log(`[claude] önbellek okunan=${yanit.usage.cache_read_input_tokens ?? 0} yazılan=${yanit.usage.cache_creation_input_tokens ?? 0} düz=${yanit.usage.input_tokens}`);
+      }
       cikti += yanit.usage.output_tokens;
       tumBloklar.push(...(yanit.content as unknown as typeof tumBloklar));
       durus = yanit.stop_reason;
