@@ -296,9 +296,13 @@ export function telefonVarMi(metin: string): boolean {
 export function rotaSatiriMi(satir: string): boolean {
   const sade = sadelestir(satir);
   if (sade.length < 5) return false;
+  const iller = illeriBul(satir);
+  // "DÜZCE YÜKLEMELİ 13.60 TIR" veya "👉 ANKARA YÜKLEMELİ KOMPLE" gibi tek illi ortak çıkış başlıkları
+  // rota satırı DEĞİL, ortak bağlam başlığıdır (aksi halde satır tekrarında çıkış ili silinir!).
+  if (iller.length === 1 && yuklemeIfadesiVarMi(satir)) return false;
   // Fiyat + yer veya ok işareti içeren satırlar rota adayıdır.
-  if (FIYAT_ISARETI.test(satir) && illeriBul(satir).length > 0) return true;
-  if (/[→➡➜▶►👉]/u.test(satir) && illeriBul(satir).length > 0) return true;
+  if (FIYAT_ISARETI.test(satir) && iller.length > 0) return true;
+  if (/[→➡➜▶►👉]/u.test(satir) && iller.length > 0) return true;
   // "VAN 2400+" gibi kısa fiyat satırları. Telefon (05xx...) yakalanmasın
   // diye sayı 3-4 hane ve satır sonunda (veya + ile) bitmeli.
   if (

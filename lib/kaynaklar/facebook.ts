@@ -15,9 +15,10 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { illeriBul } from "@/lib/iller";
 import { FOTO_MAX_BAYT, fotoMetni, fotoOkunabilir } from "@/lib/kaynaklar/fotoOku";
-import { cepTelefonlariCikar } from "@/lib/kaynaklar/onFiltre";
+import { cepTelefonlariCikar, rotaSatirSayisi } from "@/lib/kaynaklar/onFiltre";
 
 export const FACEBOOK_GRUP = "FACEBOOK_GRUP";
+export const FACEBOOK_ORTAK_HEDEF = "feed:ortak";
 export const FB_DIZIN = process.env.FB_TARAYICI_DIR || "/home/yukavci/fbtest";
 export const FB_OTURUM = process.env.FB_OTURUM || `${FB_DIZIN}/oturum.json`;
 const GORULEN_DOSYA = `${FB_DIZIN}/gorulen.json`;
@@ -292,6 +293,10 @@ export function fbOturumKaydet(hamMetin: string): { cerezSayisi: number; kullani
 
 export type FbGrup = { id: string; ad: string };
 export type FbGonderi = { metin: string; anahtar: string; tazeMi?: boolean; bayatMi?: boolean };
+export type FbOrtakGonderi = FbGonderi & {
+  grupId: string | null;
+  grupAdi: string | null;
+};
 
 /**
  * Gönderi başlığında açıkça bayat/sabitlenmiş ifade (Dün, 3g, 2h=hafta, Sabitlendi, ay adı vb.) var mı?
@@ -471,26 +476,56 @@ function oturumKontrol(sayfa: Sayfa): void {
   }
 }
 
-/** Hesabın katıldığı gruplar. */
+const KATILINAN_MAKS_KAYDIRMA = 40;
+const ARDISIK_BOS_SINIR = 3;
+
+/** Hesabın katıldığı gruplar (500+ gruba kadar ölçeklenir, liste bitince erken durur). */
 export async function katilinanGruplar(sayfa: Sayfa): Promise<FbGrup[]> {
   await sayfa.goto("https://www.facebook.com/groups/joins/?nav_source=tab", { waitUntil: "domcontentloaded", timeout: 60000 });
   await bekle(6000);
   oturumKontrol(sayfa);
+  // Sol sabit menüye takılmamak için fareyi orta ana sütuna konumlandır
+  await sayfa.mouse.move(680, 450).catch(() => null);
+
   const gruplar = new Map<string, string>();
-  for (let i = 0; i < 12; i++) {
+  let ardisikYeniYok = 0;
+
+  for (let i = 0; i < KATILINAN_MAKS_KAYDIRMA; i++) {
+    const oncekiBoyut = gruplar.size;
     const parca: { href: string; ad: string }[] = await sayfa.$$eval("a[href*='/groups/']", (as: any[]) =>
-      as.map((a: any) => ({ href: String(a.href).split("?")[0], ad: String(a.textContent || "").trim() }))
+      as.map((a: any) => ({
+        href: String(a.href || "").split("?")[0].split("#")[0],
+        ad: String(a.textContent || "").trim(),
+      }))
     );
     for (const p of parca) {
-      const m = p.href.match(/facebook\.com\/groups\/([^/]+)\/?$/);
-      if (!m || ["feed", "discover", "joins", "create"].includes(m[1])) continue;
-      if (!p.ad || p.ad === "Grubu gör") continue;
-      // "…En son X önce aktifti" ekini at
-      const ad = p.ad.replace(/En son .*?aktifti$/, "").trim();
-      if (ad && !gruplar.has(m[1])) gruplar.set(m[1], ad);
+      const m = p.href.match(/facebook\.com\/groups\/([^/?#]+)\/?$/);
+      if (!m || ["feed", "discover", "joins", "create", "search", "notifications", "settings", "categories"].includes(m[1].toLowerCase())) {
+        continue;
+      }
+      if (!p.ad || /^(Grubu gör|Gruba git|Gruba katıl|Katıl|Katıldın|Ziyaret Et|Join|Joined|View group)$/i.test(p.ad)) {
+        continue;
+      }
+      const ad = p.ad
+        .replace(/En son .*?aktifti$/i, "")
+        .replace(/Last active .*?ago$/i, "")
+        .replace(/Okunmamış .*$/i, "")
+        .trim();
+      if (ad.length >= 4 && !gruplar.has(m[1])) gruplar.set(m[1], ad);
     }
-    await sayfa.mouse.wheel(0, 3000);
-    await bekle(rastgele(1500, 2500));
+
+    if (gruplar.size === oncekiBoyut) {
+      ardisikYeniYok += 1;
+      if (ardisikYeniYok >= ARDISIK_BOS_SINIR) break;
+      if (ardisikYeniYok === 2) await bekle(1500);
+    } else {
+      ardisikYeniYok = 0;
+    }
+
+    const kaydirmaPx = rastgele(2600, 3400);
+    await sayfa.mouse.wheel(0, kaydirmaPx);
+    await sayfa.evaluate((dy: number) => window.scrollBy(0, dy), kaydirmaPx).catch(() => null);
+    await bekle(rastgele(1500, 2400));
   }
   return [...gruplar].map(([id, ad]) => ({ id, ad }));
 }
@@ -531,12 +566,9 @@ function gorselOnbellekAnahtari(url: string): string {
   }
 }
 
-/** Grubun en yeni gönderileri (kronolojik sırayla; renkli arka plan kartları + yazar başlığı telefonu + görsel OCR dahil). */
-export async function grupGonderileri(sayfa: Sayfa, grupId: string, kaydirma = 5): Promise<FbGonderi[]> {
-  await sayfa.goto(`https://www.facebook.com/groups/${grupId}/?sorting_setting=CHRONOLOGICAL`, { waitUntil: "domcontentloaded", timeout: 60000 });
-  await bekle(rastgele(5000, 7000));
-  oturumKontrol(sayfa);
-  const toplanan = new Map<string, FbGonderi>();
+async function akisKartlariniOku(sayfa: Sayfa, kaydirma: number, ocrLimiti: number): Promise<FbOrtakGonderi[]> {
+  await sayfa.mouse.move(680, 450).catch(() => null);
+  const toplanan = new Map<string, FbOrtakGonderi>();
   let grupOcrSayac = 0;
 
   for (let i = 0; i < kaydirma; i++) {
@@ -563,13 +595,20 @@ export async function grupGonderileri(sayfa: Sayfa, grupId: string, kaydirma = 5
       linkler: string[];
       altMetinler: string[];
       gorselUrl: string | null;
+      grupId: string | null;
+      grupAdi: string | null;
     }[] = await sayfa.$$eval(
       "div[role=feed] > div, div[role=main] div[role=article]",
       (kutular: any[]) =>
         kutular
           .filter((x) => {
             const etiket = String(x.getAttribute?.("aria-label") || "");
-            return !/yorum|comment/i.test(etiket);
+            if (/yorum|comment/i.test(etiket)) return false;
+            // Başka bir article içindeki alıntı kartı çift okuma
+            if (x.getAttribute?.("role") === "article" && x.parentElement?.closest?.("div[role=article]")) {
+              return false;
+            }
+            return true;
           })
           .map((x) => {
             const mesajKutulari = Array.from(
@@ -600,6 +639,40 @@ export async function grupGonderileri(sayfa: Sayfa, grupId: string, kaydirma = 5
               .map((a) => String(a?.href || ""))
               .filter(Boolean);
 
+            // Ortak akışta (groups/feed) kartın hangi gruba ait olduğunu üst başlık linklerinden çıkar
+            let grupId: string | null = null;
+            let grupAdi: string | null = null;
+            const grupLinkleri = Array.from(x.querySelectorAll("a[href*='/groups/']")) as any[];
+            for (const a of grupLinkleri) {
+              if (a.closest?.("div[data-ad-preview=message], div[data-ad-comet-preview=message]")) continue;
+              const href = String(a?.href || "");
+              const m = href.match(/facebook\.com\/groups\/([^/?#]+)(?:\/([^/?#]+))?/i);
+              if (!m) continue;
+              const adayId = m[1];
+              const altYol = (m[2] || "").toLowerCase();
+              if (
+                !adayId ||
+                /^(feed|discover|joins|create|search|notifications|settings|categories)$/i.test(adayId)
+              ) {
+                continue;
+              }
+              if (!grupId) grupId = adayId;
+              if (adayId !== grupId) continue;
+              if (!altYol && !grupAdi) {
+                const hamAd = String(a.innerText || a.textContent || a.getAttribute?.("aria-label") || "")
+                  .replace(/\s+/g, " ")
+                  .replace(/En son .*?aktifti$/i, "")
+                  .trim();
+                if (
+                  hamAd.length >= 4 &&
+                  hamAd.length <= 140 &&
+                  !/^(Grubu gör|Gruba git|Gruba katıl|Katıl|Katıldın|Ziyaret Et|Join|Joined|View group)$/i.test(hamAd)
+                ) {
+                  grupAdi = hamAd;
+                }
+              }
+            }
+
             const gorseller = Array.from(x.querySelectorAll("img")) as any[];
             const altMetinler: string[] = [];
             let gorselUrl: string | null = null;
@@ -620,7 +693,7 @@ export async function grupGonderileri(sayfa: Sayfa, grupId: string, kaydirma = 5
               }
             }
 
-            // Zaman damgası + paylaşan adı (ilk 200 karakter): gövdedeki "13.60 m" başlığa karışmasın
+            // Zaman damgası + paylaşan adı (ilk 220 karakter): gövdedeki "13.60 m" başlığa karışmasın
             const tamIcMetin = String(x?.innerText || "");
             const ilkMesajYeri = metin ? tamIcMetin.indexOf(metin.slice(0, 25)) : -1;
             const ustKisim =
@@ -632,6 +705,8 @@ export async function grupGonderileri(sayfa: Sayfa, grupId: string, kaydirma = 5
               linkler,
               altMetinler,
               gorselUrl,
+              grupId,
+              grupAdi,
             };
           })
     );
@@ -662,13 +737,17 @@ export async function grupGonderileri(sayfa: Sayfa, grupId: string, kaydirma = 5
       const bayatMi = fbGonderiBayatMi(k.baslik);
       let metin = hamGovde;
 
-      // Görsel tablo / kağıt ilanlarında (bayat değilse ve metinde 2 il veya telefon eksikse) OCR ile oku
+      // Görsel tablo / kağıt ilanlarında (uzun tanıtım başlığı olsa bile gerçek rota satırı <2 ise) OCR ile oku
       if (
         !bayatMi &&
         k.gorselUrl &&
-        grupOcrSayac < 4 &&
+        grupOcrSayac < ocrLimiti &&
         fotoOkunabilir() &&
-        (!metin || metin.length < 180 || new Set(illeriBul(metin)).size < 2 || cepTelefonlariCikar(metin).length === 0)
+        (!metin ||
+          metin.length < 220 ||
+          rotaSatirSayisi(metin) < 2 ||
+          new Set(illeriBul(metin)).size < 2 ||
+          cepTelefonlariCikar(metin).length === 0)
       ) {
         const gAnahtar = gorselOnbellekAnahtari(k.gorselUrl);
         let ocrMetin = fbOkunanGorseller.get(gAnahtar);
@@ -708,12 +787,44 @@ export async function grupGonderileri(sayfa: Sayfa, grupId: string, kaydirma = 5
       }
 
       if (metin.length < 15) continue;
-      toplanan.set(anahtar, { metin, anahtar, tazeMi, bayatMi });
+      toplanan.set(anahtar, {
+        metin,
+        anahtar,
+        tazeMi,
+        bayatMi,
+        grupId: k.grupId,
+        grupAdi: k.grupAdi,
+      });
     }
-    await sayfa.mouse.wheel(0, rastgele(2000, 2800));
+    const dy = rastgele(2000, 2800);
+    await sayfa.mouse.wheel(0, dy);
+    await sayfa.evaluate((miktar: number) => window.scrollBy(0, miktar), dy).catch(() => null);
     await bekle(rastgele(2000, 3200));
   }
   return [...toplanan.values()];
+}
+
+/** Grubun en yeni gönderileri (kronolojik sırayla; renkli arka plan kartları + yazar başlığı telefonu + görsel OCR dahil). */
+export async function grupGonderileri(sayfa: Sayfa, grupId: string, kaydirma = 5): Promise<FbGonderi[]> {
+  await sayfa.goto(`https://www.facebook.com/groups/${grupId}/?sorting_setting=CHRONOLOGICAL`, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await bekle(rastgele(5000, 7000));
+  oturumKontrol(sayfa);
+  const kartlar = await akisKartlariniOku(sayfa, kaydirma, 4);
+  return kartlar.map(({ metin, anahtar, tazeMi, bayatMi }) => ({ metin, anahtar, tazeMi, bayatMi }));
+}
+
+/**
+ * Üye olunan TÜM Facebook gruplarının ortak kronolojik akışı (groups/feed).
+ * 500 gruba kadar tek sayfa yüklemesiyle en yeni gönderileri anında yakalar.
+ */
+export async function ortakGrupAkisiOku(sayfa: Sayfa, kaydirma = 8): Promise<FbOrtakGonderi[]> {
+  await sayfa.goto("https://www.facebook.com/groups/feed/?sorting_setting=CHRONOLOGICAL", {
+    waitUntil: "domcontentloaded",
+    timeout: 60000,
+  });
+  await bekle(rastgele(5000, 7000));
+  oturumKontrol(sayfa);
+  return akisKartlariniOku(sayfa, kaydirma, 6);
 }
 
 export type FbBulunanGrup = {
@@ -853,8 +964,14 @@ export type FbKatilimSonucu =
   | "KISIT_UYARISI"
   | "BULUNAMADI";
 
-const FB_KISIT_KALIP =
-  /çok hızlı|geçici olarak engellendi|bu özelliği şu anda kullanamazsın|daha sonra tekrar dene|temporarily blocked|you’re temporarily blocked/i;
+export type FbCikisSonucu =
+  | "CIKILDI"
+  | "ZATEN_UYE_DEGIL"
+  | "KISIT_UYARISI"
+  | "BULUNAMADI";
+
+export const FB_KISIT_KALIP =
+  /çok hızlı|geçici olarak engellendi|bu özelliği şu anda kullanamazsın|daha sonra tekrar dene|temporarily blocked|you['’]re temporarily blocked|can['’]t use this feature right now|try again later/i;
 
 /**
  * Tek bir Facebook grubuna insan hızında, spamsız katılma denemesi.
@@ -941,4 +1058,93 @@ export async function fbGrubaGuvenliKatil(sayfa: Sayfa, grupId: string): Promise
     .filter({ hasText: /^(Katıldın|Gruba katıldın|Joined)$/i })
     .count();
   return katildiSon > 0 ? "KATILDI" : "ISTEK_GONDERILDI";
+}
+
+/**
+ * Verimsiz veya alakasız olduğu kanıtlanmış bir Facebook grubundan insan hızında çıkar.
+ * Ana şahsi hesap koruması fbOturumAc() içinde kilitli olduğu için yalnızca yedek tarama hesabında çalışır.
+ */
+export async function fbGruptanCik(sayfa: Sayfa, grupId: string): Promise<FbCikisSonucu> {
+  if (!grupId || grupId === FACEBOOK_ORTAK_HEDEF) return "BULUNAMADI";
+  await sayfa.goto(`https://www.facebook.com/groups/${grupId}/`, {
+    waitUntil: "domcontentloaded",
+    timeout: 60000,
+  });
+  await bekle(rastgele(4500, 7000));
+  oturumKontrol(sayfa);
+
+  const govdeMetni: string = await sayfa
+    .$eval("body", (b: any) => String(b?.innerText || "").slice(0, 4000))
+    .catch(() => "");
+  if (FB_KISIT_KALIP.test(govdeMetni)) return "KISIT_UYARISI";
+
+  const katildinBtn = sayfa
+    .locator("div[role=main] div[role=button], div[role=button]")
+    .filter({ hasText: /^(Katıldın|Gruba katıldın|Joined)$/i })
+    .first();
+  const katilBtnSayi = await sayfa
+    .locator("div[role=main] div[role=button], div[role=button]")
+    .filter({ hasText: /^(Gruba katıl|Gruba Katıl|Katıl|Join group|Join Group)$/i })
+    .count();
+
+  if ((await katildinBtn.count()) === 0 && katilBtnSayi > 0) {
+    return "ZATEN_UYE_DEGIL";
+  }
+
+  // 1. yol: "Katıldın / Joined" butonuna basıp açılan menüden "Gruptan ayrıl" seç
+  if ((await katildinBtn.count()) > 0) {
+    await katildinBtn.scrollIntoViewIfNeeded().catch(() => null);
+    await katildinBtn.click({ timeout: 5000 }).catch(() => null);
+    await bekle(rastgele(1800, 2800));
+  }
+
+  let ayrilSecenegi = sayfa
+    .locator("div[role=menuitem], div[role=menu] div[role=button], div[role=dialog] div[role=button]")
+    .filter({ hasText: /^(Gruptan\s*(ayr[ıi]l|[çc][ıi]k)|Leave\s*group)/i })
+    .first();
+
+  // 2. yedek yol: üç nokta ("Daha fazla / More") menüsü
+  if ((await ayrilSecenegi.count()) === 0) {
+    const dahaFazla = sayfa
+      .locator(
+        "div[role=main] div[role=button][aria-label='Daha fazla'], div[role=main] div[role=button][aria-label='More'], div[role=main] div[role=button][aria-label='Grup ayarları']"
+      )
+      .first();
+    if ((await dahaFazla.count()) > 0) {
+      await dahaFazla.click({ timeout: 4000 }).catch(() => null);
+      await bekle(rastgele(1800, 2800));
+      ayrilSecenegi = sayfa
+        .locator("div[role=menuitem], div[role=menu] div[role=button], div[role=dialog] div[role=button]")
+        .filter({ hasText: /^(Gruptan\s*(ayr[ıi]l|[çc][ıi]k)|Leave\s*group)/i })
+        .first();
+    }
+  }
+
+  if ((await ayrilSecenegi.count()) === 0) return "BULUNAMADI";
+
+  await ayrilSecenegi.click({ timeout: 5000 }).catch(() => null);
+  await bekle(rastgele(2200, 3600));
+
+  const dialog = sayfa.locator("div[role=dialog]").last();
+  if ((await dialog.count()) > 0) {
+    const onayBtn = dialog
+      .locator("div[role=button]")
+      .filter({ hasText: /^(Gruptan\s*(Ayr[ıi]l|[Çç][ıi]k)|Ayr[ıi]l|Leave\s*Group|Leave|Onayla|Confirm)$/i })
+      .last();
+    if ((await onayBtn.count()) > 0) {
+      await onayBtn.click({ timeout: 5000 }).catch(() => null);
+      await bekle(rastgele(3800, 5800));
+    }
+  }
+
+  const sonrasiMetin: string = await sayfa
+    .$eval("body", (b: any) => String(b?.innerText || "").slice(0, 4000))
+    .catch(() => "");
+  if (FB_KISIT_KALIP.test(sonrasiMetin)) return "KISIT_UYARISI";
+
+  const kalanKatildin = await sayfa
+    .locator("div[role=main] div[role=button]")
+    .filter({ hasText: /^(Katıldın|Gruba katıldın|Joined)$/i })
+    .count();
+  return kalanKatildin === 0 ? "CIKILDI" : "BULUNAMADI";
 }

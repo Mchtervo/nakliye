@@ -38,7 +38,13 @@ import SessizGruplar from "@/components/SessizGruplar";
 import EngelliNumaralar from "@/components/yuk/EngelliNumaralar";
 import { numaraGoster, yanlisNumaralar } from "@/lib/kaynaklar/yanlisNumara";
 import { ayarlarBakimGaranti } from "@/lib/ayarlarBakim";
-import { FACEBOOK_GRUP, fbDurumOku } from "@/lib/kaynaklar/facebook";
+import {
+  FACEBOOK_GRUP,
+  FACEBOOK_ORTAK_HEDEF,
+  fbDurumOku,
+} from "@/lib/kaynaklar/facebook";
+import { fbGrupVerimHaritasiOku } from "@/lib/kaynaklar/fbBudama";
+import { sessizKaynaklar } from "@/lib/kaynaklar/verimsizKaynak";
 import {
   WHATSAPP_GRUP,
   whatsappDavetAdaylari,
@@ -47,6 +53,10 @@ import {
 function bugunAy(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function yediGunOnceTarihi(): Date {
+  return new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 }
 
 export const dynamic = "force-dynamic";
@@ -72,6 +82,8 @@ async function AyarlarSayfasiIcerik() {
   await ayarlarBakimGaranti();
   const fbDurum = fbDurumOku();
 
+  const yediGunOnce = yediGunOnceTarihi();
+
   const [
     hizliAra,
     tercih,
@@ -86,6 +98,9 @@ async function AyarlarSayfasiIcerik() {
     waTakip,
     ilanModeliAyar,
     fbUyariAyar,
+    hamVerim7g,
+    fbVerimHarita,
+    sessizListe,
   ] = await Promise.all([
     prisma.ayar.findUnique({ where: { anahtar: "hizli_ara_telefon" } }),
     aiTercihleriOku(),
@@ -102,13 +117,90 @@ async function AyarlarSayfasiIcerik() {
     }),
     prisma.ayar.findUnique({ where: { anahtar: "ai_ilan_modeli" } }),
     prisma.ayar.findUnique({ where: { anahtar: "fb_oturum_uyari_gun" } }),
+    prisma.hamMesaj.groupBy({
+      by: ["kaynakId"],
+      where: {
+        createdAt: { gte: yediGunOnce },
+        islendi: true,
+        OR: [
+          {
+            denemeSayisi: { gt: 0 },
+            OR: [
+              { hata: null },
+              { hata: { contains: "ELENDI kaydı" } },
+              { hata: { startsWith: "Kayıt adayıydı" } },
+            ],
+          },
+          { hata: { startsWith: "ROTA_DEDUP" } },
+        ],
+      },
+      _count: true,
+    }),
+    fbGrupVerimHaritasiOku(),
+    sessizKaynaklar(),
   ]);
 
   const tercihGuncel = { ...tercih, sayacBaslangic };
+  const verim7gHarita = new Map<number, number>(
+    hamVerim7g
+      .filter((x): x is typeof x & { kaynakId: number } => x.kaynakId !== null)
+      .map((x) => [x.kaynakId, x._count])
+  );
+  const sessizSet = new Set(sessizListe.map((s) => s.id));
+
+  const waAktifGruplar = tumKaynaklar.filter(
+    (k) => k.tur === WHATSAPP_GRUP && k.aktif && k.durum === "AKTIF"
+  );
+  const waAltinSayi = waAktifGruplar.filter(
+    (k) => (verim7gHarita.get(k.id) ?? 0) >= 5 || k.bulunanAdet >= 10
+  ).length;
+  const waYukGetirenSayi = waAktifGruplar.filter(
+    (k) => (verim7gHarita.get(k.id) ?? 0) >= 1 || k.bulunanAdet >= 1
+  ).length;
 
   const fbGruplar = tumKaynaklar.filter((k) => k.tur === FACEBOOK_GRUP);
-  const fbAktif = fbGruplar.filter((k) => k.aktif && k.durum === "AKTIF");
-  const fbAday = fbGruplar.filter((k) => k.durum === "ADAY");
+  const fbOrtakKayit =
+    fbGruplar.find((k) => k.hedef === FACEBOOK_ORTAK_HEDEF) ?? null;
+  const fbGercekGruplar = fbGruplar.filter(
+    (k) => k.hedef !== FACEBOOK_ORTAK_HEDEF
+  );
+  const fbAktif = fbGercekGruplar.filter((k) => k.aktif && k.durum === "AKTIF");
+  const fbAday = fbGercekGruplar.filter((k) => k.durum === "ADAY");
+  const fbElenen = fbGercekGruplar
+    .filter((k) => !k.aktif || k.durum === "PASIF")
+    .sort(
+      (a, b) =>
+        (b.sonTarama ?? b.createdAt).getTime() -
+        (a.sonTarama ?? a.createdAt).getTime()
+    );
+
+  const fbKarneli = fbAktif
+    .map((g) => {
+      const ilan7g = verim7gHarita.get(g.id) ?? 0;
+      const v = fbVerimHarita[String(g.id)];
+      const adaySayi = v?.koridorAdayGonderi ?? 0;
+      const okumaSayi = Math.max(g.sonMesajId ?? 0, v?.taramaSayisi ?? 0);
+      const seviye: "ALTIN" | "AKTIF" | "DENEME" =
+        ilan7g >= 3 || g.bulunanAdet >= 5 || adaySayi >= 8
+          ? "ALTIN"
+          : ilan7g >= 1 || g.bulunanAdet >= 1 || adaySayi >= 1
+            ? "AKTIF"
+            : "DENEME";
+      const puan = ilan7g * 12 + adaySayi * 3 + g.bulunanAdet * 2;
+      return { g, ilan7g, adaySayi, okumaSayi, seviye, puan };
+    })
+    .sort((a, b) => {
+      const sira = { ALTIN: 0, AKTIF: 1, DENEME: 2 };
+      if (sira[a.seviye] !== sira[b.seviye]) {
+        return sira[a.seviye] - sira[b.seviye];
+      }
+      if (b.puan !== a.puan) return b.puan - a.puan;
+      return a.g.ad.localeCompare(b.g.ad, "tr");
+    });
+
+  const fbAltinSayi = fbKarneli.filter((x) => x.seviye === "ALTIN").length;
+  const fbYukGetirenSayi = fbKarneli.filter((x) => x.seviye !== "DENEME").length;
+  const fbDenemeSayi = fbKarneli.filter((x) => x.seviye === "DENEME").length;
   const kaynaklar = tumKaynaklar.filter(
     (k) =>
       k.tur !== TELEGRAM_UYE &&
@@ -414,6 +506,19 @@ async function AyarlarSayfasiIcerik() {
             gruba gir, okuyucu otomatik takibe alır. {waTakip} grup okunuyor.
           </p>
         </div>
+        {waTakip > 0 && (
+          <div className="flex flex-wrap gap-2 text-xs font-semibold">
+            <span className="rounded-full border border-amber/35 bg-amber/12 px-2.5 py-1 text-amber">
+              ★ {waAltinSayi} altın grup
+            </span>
+            <span className="rounded-full border border-ok/35 bg-ok/12 px-2.5 py-1 text-ok">
+              {waYukGetirenSayi} yük getiren
+            </span>
+            <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-fog">
+              {Math.max(0, waTakip - waYukGetirenSayi)} sessiz / deneme
+            </span>
+          </div>
+        )}
         <WaDavetForm />
         {waDavetler.length === 0 ? (
           <p className="rounded-xl border border-dashed border-white/12 px-3 py-2.5 text-sm text-fog">
@@ -462,22 +567,41 @@ async function AyarlarSayfasiIcerik() {
       <section id="facebook" className="kart space-y-4 p-4 sm:p-5 reveal reveal-d3">
         <div>
           <h2 className="font-display text-lg font-bold text-paper">
-            Facebook grupları (Ücretsiz)
+            Facebook grupları (Hibrit Sıfır Kayıp)
           </h2>
           <p className="text-sm text-fog">
-            Paralı API gerektirmez. Sunucudaki görünmez tarayıcı yedek Facebook hesabının katıldığı yük gruplarını 20 dakikada bir okur.
+            Her turda önce tüm üye grupların kronolojik ortak akışı tek seferde taranır, ardından altın gruplar sık, diğerleri akıllı rotasyonla okunur. İşe yaramayan gruplardan sistem otomatik çıkar.
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2 text-xs font-semibold">
           <DurumRozeti tamam={fbDurum.tarayiciKurulu} ad="Sunucu tarayıcısı" />
           <DurumRozeti tamam={fbDurum.oturumKayitli && !fbUyariAyar?.deger} ad="Facebook oturumu" />
+          {fbOrtakKayit && (
+            <a
+              href="https://www.facebook.com/groups/feed/?sorting_setting=CHRONOLOGICAL"
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-full border border-ok/35 bg-ok/12 px-2.5 py-1 text-ok hover:bg-ok/20"
+            >
+              Ortak Akış aktif
+              {fbOrtakKayit.sonTarama
+                ? ` · ${gecenSure(fbOrtakKayit.sonTarama)}`
+                : ""}
+            </a>
+          )}
+          <span className="rounded-full border border-amber/35 bg-amber/12 px-2.5 py-1 text-amber">
+            ★ {fbAltinSayi} altın
+          </span>
+          <span className="rounded-full border border-ok/35 bg-ok/12 px-2.5 py-1 text-ok">
+            {fbYukGetirenSayi} yük getiren
+          </span>
           <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-fog">
-            {fbAktif.length} aktif yük grubu
+            {fbDenemeSayi} deneme
           </span>
           {fbAday.length > 0 && (
             <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-fog">
-              {fbAday.length} katılım sırasında
+              {fbAday.length} katılım/onay sırasında
             </span>
           )}
           {fbDurum.oturumTarihi && (
@@ -495,20 +619,66 @@ async function AyarlarSayfasiIcerik() {
 
         <FacebookCerezForm oturumVar={fbDurum.oturumKayitli} />
 
-        {fbAktif.length > 0 && (
+        {fbKarneli.length > 0 && (
           <div className="space-y-1.5 pt-1">
             <h3 className="text-[11px] font-bold uppercase tracking-wider text-fog">
-              Okunan Facebook grupları ({fbAktif.length})
+              Facebook grup karnesi ({fbKarneli.length} aktif grup — en verimliden aşağı)
             </h3>
-            {fbAktif.slice(0, 20).map((g) => (
+            {fbKarneli.slice(0, 30).map(({ g, ilan7g, adaySayi, okumaSayi, seviye }) => (
               <div
                 key={g.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/4 px-3 py-2"
+                className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 ${
+                  seviye === "ALTIN"
+                    ? "border-amber/35 bg-amber/8"
+                    : seviye === "AKTIF"
+                      ? "border-ok/25 bg-ok/6"
+                      : "border-white/10 bg-white/4"
+                }`}
               >
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-semibold text-paper">{g.ad}</div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <a
+                      href={`https://www.facebook.com/groups/${g.hedef}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="truncate text-sm font-semibold text-paper hover:text-amber"
+                    >
+                      {g.ad}
+                    </a>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        seviye === "ALTIN"
+                          ? "bg-amber/20 text-amber"
+                          : seviye === "AKTIF"
+                            ? "bg-ok/20 text-ok"
+                            : "bg-white/10 text-fog"
+                      }`}
+                    >
+                      {seviye === "ALTIN"
+                        ? "★ Altın"
+                        : seviye === "AKTIF"
+                          ? "Yük getiriyor"
+                          : `Deneme (${okumaSayi} okuma)`}
+                    </span>
+                    {sessizSet.has(g.id) && (
+                      <span className="rounded-full bg-ember/20 px-2 py-0.5 text-[10px] font-bold text-ember">
+                        AI sessiz
+                      </span>
+                    )}
+                  </div>
                   <div className="text-xs text-fog">
-                    {g.sonTarama ? `son okuma: ${gecenSure(g.sonTarama)}` : "ilk okuma sırada"}
+                    {[
+                      ilan7g > 0
+                        ? `7g ${ilan7g} ilan`
+                        : g.bulunanAdet > 0
+                          ? `toplam ${g.bulunanAdet} ilan`
+                          : null,
+                      adaySayi > 0 ? `${adaySayi} koridor adayı` : null,
+                      g.hasatKaynak?.includes("herkese açık") ? "herkese açık" : "üye",
+                      g.sonTarama ? `son okuma: ${gecenSure(g.sonTarama)}` : "ilk okuma sırada",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </div>
                 </div>
                 <AksiyonButonu
@@ -519,10 +689,62 @@ async function AyarlarSayfasiIcerik() {
                 />
               </div>
             ))}
-            {fbAktif.length > 20 && (
-              <p className="text-xs text-fog">…ve {fbAktif.length - 20} grup daha.</p>
+            {fbKarneli.length > 30 && (
+              <p className="text-xs text-fog">…ve {fbKarneli.length - 30} grup daha.</p>
             )}
           </div>
+        )}
+
+        {fbElenen.length > 0 && (
+          <details className="rounded-xl border border-white/10 bg-white/3 p-3">
+            <summary className="cursor-pointer text-xs font-bold uppercase tracking-wider text-fog hover:text-paper">
+              Otomatik çıkılan / elenen Facebook grupları ({fbElenen.length})
+            </summary>
+            <p className="mt-1.5 text-xs text-fog">
+              Yurt dışı, kamyonet/evden eve veya üst üste taramalarda sıfır koridor yükü çıkaran gruplardan otomatik çıkılır. Yanlışlıkla elenen varsa &ldquo;Tekrar dene&rdquo; ile korumalı listeye alabilirsin.
+            </p>
+            <div className="mt-2.5 space-y-1.5">
+              {fbElenen.slice(0, 30).map((g) => (
+                <div
+                  key={g.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/8 bg-white/4 px-2.5 py-2"
+                >
+                  <div className="min-w-0 flex-1">
+                    <a
+                      href={`https://www.facebook.com/groups/${g.hedef}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="truncate text-xs font-semibold text-paper/85 hover:text-amber"
+                    >
+                      {g.ad}
+                    </a>
+                    <div className="text-[11px] text-fog">
+                      {g.hasatKaynak === "FB çıkıldı" ? "Gruptan çıkıldı · " : "Pasife alındı · "}
+                      {g.sonHata ? g.sonHata.slice(0, 120) : "Verimsiz / kullanıcı duraklattı"}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <AksiyonButonu
+                      calistir={kaynakTakibeAl.bind(null, g.id)}
+                      etiket="Tekrar dene"
+                      bekleyenEtiket="..."
+                      sinif="rounded-lg border border-ok/30 px-2 py-1 text-[11px] font-semibold text-ok hover:bg-ok/10"
+                    />
+                    <AksiyonButonu
+                      calistir={kaynakSil.bind(null, g.id)}
+                      etiket="Sil"
+                      bekleyenEtiket="..."
+                      onay={`${g.ad} kaydı tamamen silinsin mi?`}
+                      sinif="rounded-lg px-2 py-1 text-[11px] font-semibold text-ember/90 hover:bg-ember/10"
+                    />
+                  </div>
+                </div>
+              ))}
+              {fbElenen.length > 30 && (
+                <p className="text-xs text-fog">…ve {fbElenen.length - 30} elenen grup daha.</p>
+              )}
+            </div>
+          </details>
         )}
       </section>
 

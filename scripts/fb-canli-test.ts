@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { koridorBaslikOnceligi, katilimRedSebebi } from "@/lib/bolgeler";
 import {
   FACEBOOK_GRUP,
+  FACEBOOK_ORTAK_HEDEF,
   FB_KESIF_SORGULARI,
   FbOturumHatasi,
   fbDurumOku,
@@ -19,6 +20,7 @@ import {
   gorulenYaz,
   grupGonderileri,
   katilinanGruplar,
+  ortakGrupAkisiOku,
 } from "@/lib/kaynaklar/facebook";
 import { hasatLinkleriniKaydet, linkleriHasatEt } from "@/lib/kaynaklar/linkHasat";
 import { kuyrugunuCoz, mesajlariKuyrugaAl } from "@/lib/kaynaklar/telegramUye";
@@ -93,7 +95,7 @@ async function tamKoridorTaramasiYap(): Promise<void> {
       const uyeGruplari = await katilinanGruplar(sayfa);
       const mevcutlar = await prisma.ilanKaynagi.findMany({
         where: { tur: FACEBOOK_GRUP, hedef: { in: uyeGruplari.map((g) => g.id) } },
-        select: { hedef: true, aktif: true, durum: true },
+        select: { hedef: true, aktif: true, durum: true, hasatKaynak: true },
       });
       const mevcutHarita = new Map(mevcutlar.map((m) => [m.hedef, m]));
 
@@ -101,10 +103,13 @@ async function tamKoridorTaramasiYap(): Promise<void> {
         const uygun =
           !alakasizGrupAdiMi(g.ad) &&
           !katilimRedSebebi(g.ad) &&
+          !(/bo[şs]\s*ara[çc]/i.test(g.ad) && !/y[üu]k/i.test(g.ad)) &&
           (yukGrubuAdiMi(g.ad) ||
             /nakliy|y[üu]k|lojistik|t[ıi]r|kamyon|sevkiyat|ta[şs][ıi]ma|garaj|ambar|koop/i.test(g.ad));
         const varOlan = mevcutHarita.get(g.id);
-        const elleDuraklatilmis = varOlan?.durum === "PASIF" && varOlan.aktif === false;
+        const elleDuraklatilmis =
+          varOlan?.hasatKaynak === "FB çıkıldı" ||
+          (varOlan?.durum === "PASIF" && varOlan.aktif === false && varOlan.hasatKaynak !== "FB istek gönderildi");
         await prisma.ilanKaynagi.upsert({
           where: { tur_hedef: { tur: FACEBOOK_GRUP, hedef: g.id } },
           create: {
@@ -140,9 +145,9 @@ async function tamKoridorTaramasiYap(): Promise<void> {
         tur: FACEBOOK_GRUP,
         aktif: true,
         durum: "AKTIF",
-        NOT: { hedef: { startsWith: "n8n:" } },
+        NOT: [{ hedef: { startsWith: "n8n:" } }, { hedef: FACEBOOK_ORTAK_HEDEF }],
       },
-      select: { id: true, ad: true, hedef: true, oncelik: true, hasatKaynak: true, sonTarama: true },
+      select: { id: true, ad: true, hedef: true, oncelik: true, hasatKaynak: true, sonTarama: true, sonMesajId: true },
     });
 
     // Koridor şehir adı geçen + üye olunan grupları en öne al
@@ -163,6 +168,54 @@ async function tamKoridorTaramasiYap(): Promise<void> {
     let toplamWaDavet = 0;
     const baslangicHamId = (await prisma.hamMesaj.findFirst({ orderBy: { id: "desc" }, select: { id: true } }))?.id ?? 0;
     const baslangicIlanId = (await prisma.yukIlani.findFirst({ orderBy: { id: "desc" }, select: { id: true } }))?.id ?? 0;
+
+    // Önce tüm üye grupların ortak kronolojik akışını (groups/feed) tek sayfada tara!
+    await durumYaz({
+      durum: "calisiyor",
+      mesaj: "Üye olunan tüm Facebook gruplarının ortak akışı (groups/feed) taranıyor...",
+      guncellemeMs: Date.now(),
+    });
+    const ortakKartlar = await ortakGrupAkisiOku(sayfa, 5).catch(() => []);
+    if (ortakKartlar.length > 0) {
+      const yedek = await prisma.ilanKaynagi.upsert({
+        where: { tur_hedef: { tur: FACEBOOK_GRUP, hedef: FACEBOOK_ORTAK_HEDEF } },
+        create: {
+          tur: FACEBOOK_GRUP,
+          hedef: FACEBOOK_ORTAK_HEDEF,
+          ad: "Facebook Ortak Grup Akışı",
+          aktif: true,
+          durum: "AKTIF",
+          sonMesajId: 0,
+          oncelik: 60,
+          hasatKaynak: "FB ortak akış",
+        },
+        update: { aktif: true, durum: "AKTIF", hasatKaynak: "FB ortak akış" },
+        select: { id: true },
+      });
+      const hedefMap = new Map(tumAktif.map((x) => [x.hedef, x.id]));
+      const kova = new Map<number, string[]>();
+      for (const p of ortakKartlar) {
+        if (p.bayatMi) continue;
+        const hAnahtar = p.grupId && hedefMap.has(p.grupId) ? p.grupId : FACEBOOK_ORTAK_HEDEF;
+        const kId = (p.grupId ? hedefMap.get(p.grupId) : undefined) ?? yedek.id;
+        const onceki = new Set(gorulen[hAnahtar] ?? []);
+        if (onceki.has(p.anahtar)) continue;
+        gorulen[hAnahtar] = [...(gorulen[hAnahtar] ?? []), p.anahtar];
+        toplamGonderi += 1;
+        const arr = kova.get(kId) ?? [];
+        arr.push(p.metin);
+        kova.set(kId, arr);
+      }
+      if (kova.size > 0) {
+        const r = await mesajlariKuyrugaAl(
+          [...kova.entries()].map(([id, metinler]) => ({
+            id,
+            mesajlar: metinler.map((metin) => ({ mesajId: null, metin, gonderenUserId: null, zaman: new Date() })),
+          }))
+        );
+        toplamKuyruk += r.kuyruga;
+      }
+    }
 
     for (const g of sirali) {
       if (okunanGrup >= hedefSayi) break;
@@ -223,7 +276,7 @@ async function tamKoridorTaramasiYap(): Promise<void> {
 
       await prisma.ilanKaynagi.update({
         where: { id: g.id },
-        data: { sonTarama: new Date() },
+        data: { sonTarama: new Date(), sonMesajId: (g.sonMesajId ?? 0) + 1 },
       });
 
       await new Promise((c) => setTimeout(c, 2200 + Math.random() * 2000));
@@ -372,11 +425,11 @@ async function hizliTestYap() {
         tur: FACEBOOK_GRUP,
         aktif: true,
         durum: "AKTIF",
-        NOT: { hedef: { startsWith: "n8n:" } },
+        NOT: [{ hedef: { startsWith: "n8n:" } }, { hedef: FACEBOOK_ORTAK_HEDEF }],
       },
       orderBy: [{ oncelik: "desc" }, { sonTarama: { sort: "asc", nulls: "first" } }],
       take: 3,
-      select: { id: true, ad: true, hedef: true },
+      select: { id: true, ad: true, hedef: true, sonMesajId: true },
     });
 
     const gorulen = gorulenOku();
@@ -417,7 +470,7 @@ async function hizliTestYap() {
 
       await prisma.ilanKaynagi.update({
         where: { id: g.id },
-        data: { sonTarama: new Date() },
+        data: { sonTarama: new Date(), sonMesajId: (g.sonMesajId ?? 0) + 1 },
       });
 
       let uretilenIlan = 0;

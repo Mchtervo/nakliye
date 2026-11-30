@@ -198,7 +198,17 @@ export async function ilanDurumGuncelle(
     return;
   }
 
-  await prisma.yukIlani.update({ where: { id }, data: { durum } }).catch(() => null);
+  await prisma.yukIlani
+    .update({
+      where: { id },
+      data: {
+        durum,
+        ...(durum === "ALINDI" || durum === "YUKE_DONDU"
+          ? { dedupHash: `kapandi:${id}:${Date.now()}` }
+          : {}),
+      },
+    })
+    .catch(() => null);
 
   if (durum === "ALINDI") {
     try {
@@ -540,16 +550,29 @@ export async function kaynakDurumDegistir(id: number): Promise<void> {
   revalidatePath("/ayarlar");
 }
 
-/** ADAY / PASIF grubu elle takibe al. */
+/** ADAY / PASIF / çıkılmış grubu elle takibe al (otomatik susturma/çıkış istisnasına da ekler). */
 export async function kaynakTakibeAl(id: number): Promise<void> {
   await yoneticiIslemi();
   if (!Number.isInteger(id) || id <= 0) return;
+  const mevcut = await prisma.ilanKaynagi.findUnique({
+    where: { id },
+    select: { tur: true, hasatKaynak: true },
+  });
+  const fbCikilmisti =
+    mevcut?.tur === "FACEBOOK_GRUP" && mevcut.hasatKaynak === "FB çıkıldı";
   await prisma.ilanKaynagi
     .update({
       where: { id },
-      data: { aktif: true, durum: "AKTIF", sonHata: null },
+      data: {
+        aktif: true,
+        durum: "AKTIF",
+        sonHata: null,
+        ...(fbCikilmisti ? { hasatKaynak: "FB keşif (herkese açık)" } : {}),
+      },
     })
     .catch(() => null);
+  const { sessizligiKaldir } = await import("@/lib/kaynaklar/verimsizKaynak");
+  await sessizligiKaldir(id).catch(() => null);
   revalidatePath("/ayarlar");
 }
 

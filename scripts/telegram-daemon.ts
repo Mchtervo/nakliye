@@ -16,7 +16,7 @@ import { illeriBul } from "@/lib/iller";
 import { nabizYaz } from "@/lib/kaynaklar/daemonNabiz";
 import { FOTO_MAX_BAYT, fotoMetni, fotoOkunabilir } from "@/lib/kaynaklar/fotoOku";
 import { entityUrlleriEkle } from "@/lib/kaynaklar/linkHasat";
-import { cepTelefonlariCikar } from "@/lib/kaynaklar/onFiltre";
+import { cepTelefonlariCikar, rotaSatirSayisi } from "@/lib/kaynaklar/onFiltre";
 import {
   ILK_OKUMA_ADEDI,
   TELEGRAM_UYE,
@@ -154,7 +154,11 @@ async function zenginTelegramMetni(
     client &&
     gorselMedyaVarMi(msg) &&
     fotoOkunabilir() &&
-    (!metin || metin.length < 220 || new Set(illeriBul(metin)).size < 2 || cepTelefonlariCikar(metin).length === 0)
+    (!metin ||
+      metin.length < 220 ||
+      rotaSatirSayisi(metin) < 2 ||
+      new Set(illeriBul(metin)).size < 2 ||
+      cepTelefonlariCikar(metin).length === 0)
   ) {
     const anahtar = `${String(msg.peerId ? utils.getPeerId(msg.peerId) : "")}:${msg.id}`;
     let ocrYazi = tgOkunanFotolar.get(anahtar);
@@ -378,15 +382,27 @@ async function kacanlariYakala(client: TelegramClient) {
           });
           if (mesajlar.length === 0) break;
 
-          const metinler = mesajlar
-            .filter((m) => typeof m.message === "string" && m.message.trim())
-            .map((m) => ({
+          const hamGelen = mesajlar.filter((m) => m instanceof Api.Message) as Api.Message[];
+          const metinler: {
+            mesajId: number;
+            metin: string;
+            zaman: Date | null;
+            entities: unknown[] | null;
+            gonderenUserId: string | null;
+          }[] = [];
+          let sayfaOcrSayac = 0;
+          for (const m of hamGelen) {
+            const zMetin = await zenginTelegramMetni(client, m, k.ad, sayfaOcrSayac < 4);
+            if (gorselMedyaVarMi(m)) sayfaOcrSayac += 1;
+            if (!zMetin) continue;
+            metinler.push({
               mesajId: m.id,
-              metin: m.message as string,
+              metin: zMetin,
               zaman: m.date ? new Date(m.date * 1000) : null,
-              entities: m.entities ?? null,
+              entities: (m.entities as unknown[]) ?? null,
               gonderenUserId: gonderenUserIdBul(m),
-            }));
+            });
+          }
           const enBuyuk = mesajlar.reduce((s, m) => (m.id > s ? m.id : s), 0);
 
           try {
@@ -656,8 +672,10 @@ async function main() {
             const mesajlar = await istemci.getMessages(varlik, { limit: ILK_OKUMA_ADEDI });
             const hamGelen = mesajlar.filter((m) => m instanceof Api.Message) as Api.Message[];
             const metinler: { mesajId: number; metin: string; gonderenUserId: string | null; zaman: Date | null }[] = [];
+            let ilkYeniOcr = 0;
             for (const m of hamGelen) {
-              const z = await zenginTelegramMetni(istemci, m, k.ad, false);
+              const z = await zenginTelegramMetni(istemci, m, k.ad, ilkYeniOcr < 2);
+              if (gorselMedyaVarMi(m)) ilkYeniOcr += 1;
               if (z) {
                 metinler.push({
                   mesajId: m.id,

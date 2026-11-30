@@ -233,9 +233,9 @@ async function rotaKayitliMi(
     where: {
       cikisIl,
       varisIl,
-      // Daha önce kamyonet/parça/tonaj yüzünden ELENDI yazılmış bir kayıt, aynı komisyoncunun
-      // sonradan attığı gerçek 13.60 tır yükünü AI öncesi yutmasın!
-      durum: { not: "ELENDI" },
+      // Daha önce ELENDI yazılmış veya ALINDI / YUKE_DONDU olarak kapanmış bir kayıt, aynı komisyoncunun
+      // sonradan aynı rotaya attığı yeni tır yükünü AI öncesi yutmasın!
+      durum: { notIn: ["ELENDI", "YUKE_DONDU", "ALINDI"] },
       sonGorulme: { gte: sinir },
       ...telFiltre,
     },

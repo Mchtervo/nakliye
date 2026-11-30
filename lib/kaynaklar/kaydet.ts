@@ -91,6 +91,7 @@ async function mevcutRota48s(
   const rota = {
     cikisIl: n.cikisIl,
     varisIl: n.varisIl,
+    durum: { notIn: ["YUKE_DONDU", "ALINDI"] },
     sonGorulme: { gte: sinir },
   };
 
@@ -372,38 +373,50 @@ export async function ilanlariKaydet(
       select: { id: true, durum: true },
     });
     if (ayniHash) {
-      if (elendiMi) {
-        // Canlı tır ilanını (YENI / ILETISIME_GECILDI / ALINDI) sonradan gelen kamyonet/parça ilanı ezmesin!
-        if (ayniHash.durum === "ELENDI" || ayniHash.durum === "ARSIV") {
-          await prisma.yukIlani.update({
-            where: { id: ayniHash.id },
-            data: {
-              durum: "ELENDI",
-              bildirildi: true,
-              sonGorulme: new Date(),
-              tonaj: ilan.tonaj ?? undefined,
-              hamMetin: guvenliKirp(
-                (hamMetin.startsWith("[")
-                  ? hamMetin
-                  : `[elendi] ${hamMetin}`
-                ).slice(0, 4000),
-                4000
-              ),
-            },
-          });
+      if (ayniHash.durum === "ALINDI" || ayniHash.durum === "YUKE_DONDU") {
+        if (elendiMi) {
+          dedupAtlanan += 1;
+          continue;
         }
+        // Kapanmış seferin kaydını ezme; hash'ini kenara çek ki yeni ilan standart dedupHash'i devralsın (P2002 yok + kopyalar yeni ilanda toplanır!)
+        await prisma.yukIlani.update({
+          where: { id: ayniHash.id },
+          data: { dedupHash: `kapandi:${ayniHash.id}:${Date.now()}` },
+        });
       } else {
-        await yenileVeBelkiBildir(
-          ayniHash.id,
-          ilan,
-          hamMetin,
-          kaynakId,
-          kimlik,
-          yeniler
-        );
+        if (elendiMi) {
+          // Canlı tır ilanını (YENI / ILETISIME_GECILDI / ALINDI) sonradan gelen kamyonet/parça ilanı ezmesin!
+          if (ayniHash.durum === "ELENDI" || ayniHash.durum === "ARSIV") {
+            await prisma.yukIlani.update({
+              where: { id: ayniHash.id },
+              data: {
+                durum: "ELENDI",
+                bildirildi: true,
+                sonGorulme: new Date(),
+                tonaj: ilan.tonaj ?? undefined,
+                hamMetin: guvenliKirp(
+                  (hamMetin.startsWith("[")
+                    ? hamMetin
+                    : `[elendi] ${hamMetin}`
+                  ).slice(0, 4000),
+                  4000
+                ),
+              },
+            });
+          }
+        } else {
+          await yenileVeBelkiBildir(
+            ayniHash.id,
+            ilan,
+            hamMetin,
+            kaynakId,
+            kimlik,
+            yeniler
+          );
+        }
+        dedupAtlanan += 1;
+        continue;
       }
-      dedupAtlanan += 1;
-      continue;
     }
 
     const yakin = await mevcutRota48s(ilan);

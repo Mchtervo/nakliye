@@ -37,9 +37,9 @@ import {
 } from "@/lib/koridor";
 import { yakaKaydaUygunMu } from "@/lib/istanbulYaka";
 import { yukIlanlariniBildir } from "@/lib/bildirim/gonder";
-import { YENI_ILAN_MS } from "@/lib/ilanTazelik";
+import { yeniIlanSinir } from "@/lib/ilanTazelik";
 import { kesintiMuafBaslangici } from "@/lib/ai/krediDurumu";
-import { ilBul, sadelestir } from "@/lib/iller";
+import { ilBul, illeriBul, sadelestir } from "@/lib/iller";
 import { aiGeceMi, elemeArtir } from "@/lib/kaynaklar/elemeSayac";
 import { araciUyuyorMu, ilgilileriSuz } from "@/lib/kaynaklar/filtre";
 import { grupOkumaArtir, grupOkumaToplu } from "@/lib/kaynaklar/grupOkumaSayac";
@@ -56,6 +56,7 @@ import {
 import {
   aiOncesiHazirla,
   sonGorulmeleriYenile,
+  telefonlariCikar,
 } from "@/lib/kaynaklar/onDedup";
 import { guvenliKirp } from "@/lib/metin";
 import { ilanlariKaydet, type KaydedilenIlan } from "@/lib/kaynaklar/kaydet";
@@ -170,7 +171,25 @@ async function tekrarIlanlariTazele(metin: string): Promise<void> {
   }
   try {
     const on = await aiOncesiHazirla(metin);
-    if (on.yenilenen.length > 0) await sonGorulmeleriYenile(on.yenilenen);
+    if (on.yenilenen.length > 0) {
+      await sonGorulmeleriYenile(on.yenilenen);
+      return;
+    }
+    // Çok satırlı karma listelerde veya açık varışlı ("ANKARA YÜKLEMELİ") tek il ilanlarında
+    // aiOncesiHazirla yenilenen döndüremeyebilir; telefon + il eşleşen aktif ilanları doğrudan tazele!
+    const teller = telefonlariCikar(metin);
+    const iller = [...new Set(illeriBul(metin))];
+    if (teller.length > 0 && iller.length > 0) {
+      await prisma.yukIlani.updateMany({
+        where: {
+          telefon: { in: teller },
+          durum: { notIn: ["ARSIV", "ELENDI", "YUKE_DONDU", "ALINDI"] },
+          sonGorulme: { gte: new Date(simdi - SATIR_HASH_PENCERE_MS) },
+          OR: [{ cikisIl: { in: iller } }, { varisIl: { in: iller } }],
+        },
+        data: { sonGorulme: new Date(simdi) },
+      });
+    }
   } catch {
     /* tazeleme isteğe bağlı: hata mesaj akışını durdurmasın */
   }
@@ -236,7 +255,7 @@ export async function mesajlariKuyrugaAl(
       zaman: Date | null;
     }[] = [];
 
-    for (const m of grup.mesajlar.slice(0, 200)) {
+    for (const m of grup.mesajlar.slice(-200)) {
       // Kartopu: ilan olmasa bile davet linki toplanır (YükleGit yöntemi)
       await whatsappDavetleriniHasatEt(
         m.metin,
@@ -285,6 +304,7 @@ export async function mesajlariKuyrugaAl(
       const kuyrukMetin = onDedup.metin;
       const hash = metinHashUret(kuyrukMetin);
       if (adaylar.some((a) => a.hash === hash)) {
+        await tekrarIlanlariTazele(m.metin);
         eleGrup("TEKRAR", m.metin);
         continue;
       }
@@ -323,6 +343,7 @@ export async function mesajlariKuyrugaAl(
       const temiz: typeof adaylar = [];
       for (const a of adaylar) {
         if (hashMevcut.has(a.hash)) {
+          await tekrarIlanlariTazele(a.metin);
           eleGrup("HASH_TEKRAR", a.metin);
           continue;
         }
@@ -805,9 +826,10 @@ export async function kuyrugunuCoz(
     return rapor;
   }
 
-  // 2 saatten önce paylaşılmış mesaj: iş büyük ihtimalle verildi; AI'ye gitmez.
-  // AI kesintisinde bekleyenler hariç (kesinti bitince bir süre muaf).
-  const eskiSinir = new Date(Date.now() - YENI_ILAN_MS);
+  // Taze olmayan paylaşım: iş büyük ihtimalle verildi; AI'ye gitmez.
+  // Gece koruma penceresi (yeniIlanSinir: sabah 07:00-10:00 arası gece 23:00'ten başlayan yükleri korur)
+  // ve AI kesintisinde bekleyenler muaf tutulur.
+  const eskiSinir = yeniIlanSinir();
   const muafBas = await kesintiMuafBaslangici();
   const eskiAtilan = await prisma.hamMesaj.updateMany({
     where: {

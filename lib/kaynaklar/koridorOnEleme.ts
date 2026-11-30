@@ -11,13 +11,23 @@ import { prisma } from "@/lib/prisma";
 import { aiTercihleriOku } from "@/lib/ayarlar";
 import { illeriBul } from "@/lib/iller";
 import { koridorIlKumesi } from "@/lib/koridor";
-import { rotaSatiriMi, satirlaraBol } from "@/lib/kaynaklar/onFiltre";
+import { rotaSatiriMi, satirlaraBol, telefonVarMi } from "@/lib/kaynaklar/onFiltre";
 import { satirYonuSec } from "@/lib/kaynaklar/onDedup";
 
 export function hepsiKoridorDisiMi(metin: string, koridor: Set<string>): boolean {
   if (koridor.size === 0 || koridor.size >= 70) return false;
-  const rotalar = satirlaraBol(metin).filter(rotaSatiriMi);
+  const satirlar = satirlaraBol(metin);
+  const rotalar = satirlar.filter(rotaSatiriMi);
   if (rotalar.length === 0) return false;
+  // Rota sayılmayan kısa satırlarda koridor ili geçiyorsa ("ANKARA YÜKLEMELİ:\nBURSA\nERZURUM-AĞRI") mesajı kapatma!
+  const digerSatirdaKoridorVar = satirlar
+    .filter((s) => !rotaSatiriMi(s))
+    .some((s) => illeriBul(s).some((il) => koridor.has(il)));
+  if (digerSatirdaKoridorVar && rotalar.length < satirlar.length - 1) {
+    // Yalnız en az bir rota satırı koridor dışına gidiyor ama tek-il varış satırları da olabilir:
+    const tekIlVarisSatiri = satirlar.some((s) => !rotaSatiriMi(s) && illeriBul(s).length === 1 && koridor.has(illeriBul(s)[0]!));
+    if (tekIlVarisSatiri && satirlar.length >= 3) return false;
+  }
   return rotalar.every((s) => {
     const iller = [...new Set(illeriBul(s))];
     if (iller.length !== 2) return false;
@@ -67,6 +77,7 @@ export async function jevKoridorEle(): Promise<{ soru: number; elenen: number }>
     sorulan = [];
   }
   const sorulanSet = new Set(sorulan);
+  const koridorSet = new Set(iller);
   const bekleyen = (
     await prisma.hamMesaj.findMany({
       where: { islendi: false, OR: [{ mesajZamani: { gte: sinir } }, { mesajZamani: null, createdAt: { gte: sinir } }] },
@@ -74,7 +85,12 @@ export async function jevKoridorEle(): Promise<{ soru: number; elenen: number }>
       orderBy: { createdAt: "desc" },
       take: 120,
     })
-  ).filter((m) => !sorulanSet.has(m.id));
+  ).filter((m) => {
+    if (sorulanSet.has(m.id)) return false;
+    // Jev modeli yalnız 43 il adını görür; ilçe/OSB tablosu ("Gebze → İnegöl") koridor ili bulduysa Jev'e eleme yaptırma!
+    if (telefonVarMi(m.metin) && illeriBul(m.metin).some((il) => koridorSet.has(il))) return false;
+    return true;
+  });
   if (bekleyen.length === 0) return { soru: 0, elenen: 0 };
 
   const elenecek: { id: number; skor: number }[] = [];

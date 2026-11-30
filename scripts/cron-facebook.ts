@@ -1,26 +1,29 @@
 /**
- * Facebook gruplarını okur, yeni yük gruplarını keşfeder ve insan hızında spamsız katılır.
- * - Gündüz 20 dk'da bir çalışır; tur başına en uzun süredir okunmayan 8 yük grubunu okur.
- * - Hesap hiç gruba üye değilse bile (veya 3 saatte bir) arama yapıp:
- *   1) Herkese açık yük gruplarını hiç "Katıl" basmadan doğrudan okumaya başlar (sıfır spam riski).
- *   2) Özel grupları ADAY sırasına alır; günde en fazla 5 gruba, en az 65 dk arayla katılır.
+ * Facebook Hibrit Tarayıcı: Ortak Grup Akışı + 3 Katmanlı Akıllı Rotasyon + Otomatik Verimsiz Grup Çıkışı.
  *
- *   npm run ts -- scripts/cron-facebook.ts
+ * Her 15 dakikalık turda:
+ * 1) Önce Ortak Grup Akışı (`facebook.com/groups/feed/?sorting_setting=CHRONOLOGICAL`) taranır:
+ *    üye olunan 500 gruba kadar tüm yeni gönderiler tek sayfa yüklemesiyle anında yakalanır.
+ * 2) Ardından Ağırlıklı Akıllı Rotasyon ile 9 grup derinlemesine taranır:
+ *    - Altın gruplar (yük çıkaranlar): ~45 dk'da bir
+ *    - Yeni / deneme ve herkese açık keşif grupları: ~90 dk'da bir
+ *    - Normal gruplar: ~180 dk'da bir
+ * 3) Verimsiz / alakasız gruplar otomatik ayıklanır:
+ *    - Üye olunmayan açık/aday gruplar tarayıcıya dokunmadan DB'de kapatılır.
+ *    - Üye olunan verimsiz gruplardan insan hızında (günde en çok 3, >=45 dk arayla) çıkılır.
  */
 import { prisma } from "@/lib/prisma";
+import { aiTercihleriOku } from "@/lib/ayarlar";
+import { gelenKutusunaEkle } from "@/lib/bildirim/gelenKutusu";
 import { katilimRedSebebi, koridorBaslikOnceligi } from "@/lib/bolgeler";
-import { hasatLinkleriniKaydet, linkleriHasatEt } from "@/lib/kaynaklar/linkHasat";
-import { mesajlariKuyrugaAl } from "@/lib/kaynaklar/telegramUye";
-import {
-  alakasizGrupAdiMi,
-  whatsappDavetleriniHasatEt,
-  yukGrubuAdiMi,
-} from "@/lib/kaynaklar/whatsapp";
+import { koridorIlKumesi } from "@/lib/koridor";
 import {
   FACEBOOK_GRUP,
+  FACEBOOK_ORTAK_HEDEF,
   FB_KESIF_SORGULARI,
   FbOturumHatasi,
   fbGrubaGuvenliKatil,
+  fbGruptanCik,
   fbGruplariAra,
   fbHazirMi,
   fbKilitAl,
@@ -29,21 +32,45 @@ import {
   gorulenYaz,
   grupGonderileri,
   katilinanGruplar,
+  ortakGrupAkisiOku,
 } from "@/lib/kaynaklar/facebook";
+import {
+  fbCikisAdaylari,
+  fbGrupVerimGuncelleBellek,
+  fbGrupVerimHaritasiOku,
+  fbGrupVerimHaritasiYaz,
+  fbVerimMiladiGaranti,
+  type FbGrupVerim,
+} from "@/lib/kaynaklar/fbBudama";
+import { hasatLinkleriniKaydet, linkleriHasatEt } from "@/lib/kaynaklar/linkHasat";
+import { mesajlariKuyrugaAl } from "@/lib/kaynaklar/telegramUye";
 import { sessizKaynaklar } from "@/lib/kaynaklar/verimsizKaynak";
+import {
+  alakasizGrupAdiMi,
+  whatsappDavetleriniHasatEt,
+  yukGrubuAdiMi,
+} from "@/lib/kaynaklar/whatsapp";
 
-const TUR_BASINA_GRUP = Number(process.env.FB_TUR_GRUP) || 10;
+const TUR_BASINA_GRUP = Number(process.env.FB_TUR_GRUP) || 9;
 const LISTE_YENILE_MS = 2 * 60 * 60 * 1000;
 const KESIF_ARA_MS = 3 * 3600e3;
-const AKTIF_ACIK_TAVAN = 55;
+const AKTIF_ACIK_TAVAN = 30;
 const FB_GUNLUK_KATILIM = 5;
 const FB_KATILIM_ARA_MS = 65 * 60 * 1000;
+const FB_GUNLUK_CIKIS = 3;
+const FB_CIKIS_ARA_MS = 45 * 60 * 1000;
+
+const MIN_TEKRAR_MS = 35 * 60 * 1000;
+const ALTIN_ARALIK_MS = 45 * 60 * 1000;
+const YENI_ARALIK_MS = 90 * 60 * 1000;
+const NORMAL_ARALIK_MS = 180 * 60 * 1000;
 
 const LISTE_ANAHTAR = "fb_grup_liste_zaman";
 const UYARI_ANAHTAR = "fb_oturum_uyari_gun";
 const KESIF_ZAMAN_ANAHTAR = "fb_kesif_zaman";
 const KESIF_SIRA_ANAHTAR = "fb_kesif_sira";
 const KATILIM_SAYAC_ANAHTAR = "fb_katilim_sayac";
+const CIKIS_SAYAC_ANAHTAR = "fb_cikis_sayac";
 const KATILIM_MOLA_ANAHTAR = "fb_katilim_mola_bitis";
 
 /** Adı yük grubu gibi görünen ve alakasız/koridor dışı olmayan Facebook grupları. */
@@ -75,15 +102,23 @@ async function ayarKaydet(anahtar: string, deger: string): Promise<void> {
   });
 }
 
+function sayacCoz(deger: string | null | undefined, bugun: string): { adet: number; sonMs: number } {
+  if (!deger) return { adet: 0, sonMs: 0 };
+  const [gun, adetHam, sonHam] = deger.split(":");
+  const sonMs = Number(sonHam) || 0;
+  if (gun !== bugun) return { adet: 0, sonMs };
+  return { adet: Number(adetHam) || 0, sonMs };
+}
+
 async function listeYenile(sayfa: Parameters<typeof katilinanGruplar>[0]): Promise<void> {
   const son = await prisma.ayar.findUnique({ where: { anahtar: LISTE_ANAHTAR } });
   if (son && Date.now() - Number(son.deger) < LISTE_YENILE_MS && process.env.FB_LISTE_YENILE !== "1") return;
   const gruplar = await katilinanGruplar(sayfa);
-  const mevcutlar = await prisma.ilanKaynagi.findMany({
-    where: { tur: FACEBOOK_GRUP, hedef: { in: gruplar.map((g) => g.id) } },
+  const tumFb = await prisma.ilanKaynagi.findMany({
+    where: { tur: FACEBOOK_GRUP, NOT: { hedef: FACEBOOK_ORTAK_HEDEF } },
     select: { hedef: true, aktif: true, durum: true, hasatKaynak: true, sonHata: true },
   });
-  const mevcutHarita = new Map(mevcutlar.map((m) => [m.hedef, m]));
+  const mevcutHarita = new Map(tumFb.map((m) => [m.hedef, m]));
 
   let yuk = 0;
   for (const g of gruplar) {
@@ -91,13 +126,13 @@ async function listeYenile(sayfa: Parameters<typeof katilinanGruplar>[0]): Promi
     const oncelik = 80 + koridorBaslikOnceligi(g.ad) * 15;
     if (uygun) yuk += 1;
     const varOlan = mevcutHarita.get(g.id);
-    // Yöneticinin Ayarlar'dan elle duraklattığı grubu yeniden zorla açma;
-    // ANCAK katılım isteği onaylanmış ("FB istek gönderildi") grupları mutlaka AKTIF yap!
+    const cikilmis = varOlan?.hasatKaynak === "FB çıkıldı";
     const istekBekliyordu =
       varOlan?.hasatKaynak === "FB istek gönderildi" ||
       /istek gönderildi|üyelik sorusu|katıl butonu/i.test(varOlan?.sonHata || "");
     const elleDuraklatilmis =
-      varOlan?.durum === "PASIF" && varOlan.aktif === false && !istekBekliyordu;
+      cikilmis || (varOlan?.durum === "PASIF" && varOlan.aktif === false && !istekBekliyordu);
+
     await prisma.ilanKaynagi.upsert({
       where: { tur_hedef: { tur: FACEBOOK_GRUP, hedef: g.id } },
       create: {
@@ -107,6 +142,7 @@ async function listeYenile(sayfa: Parameters<typeof katilinanGruplar>[0]): Promi
         aktif: uygun,
         durum: uygun ? "AKTIF" : "PASIF",
         oncelik,
+        sonMesajId: 0,
         hasatKaynak: "FB üye",
       },
       update: elleDuraklatilmis
@@ -121,13 +157,14 @@ async function listeYenile(sayfa: Parameters<typeof katilinanGruplar>[0]): Promi
           },
     });
   }
-  // Yeni bağımsız hesaba geçildiğinde veritabanındaki eski hazır 61 yük grubu linkini çöpe atma:
-  // üye olunmamış eski kayıtları "FB keşif (herkese açık)" olarak işaretle ki açıksa hemen okunsun,
-  // özel grupsa ilk okumada otomatik olarak güvenli katılım (ADAY) sırasına geçsin.
-  if (gruplar.length > 0) {
+
+  // Ağ takılmasıyla liste eksik okunursa mevcut üye grupları yanlışlıkla kapatma (%70 güvenlik eşiği)
+  const mevcutUyeAdet = tumFb.filter((m) => m.hasatKaynak === "FB üye" && m.aktif).length;
+  if (gruplar.length > 0 && gruplar.length >= Math.floor(mevcutUyeAdet * 0.7)) {
     await prisma.ilanKaynagi.updateMany({
       where: {
         tur: FACEBOOK_GRUP,
+        NOT: { hedef: FACEBOOK_ORTAK_HEDEF },
         hedef: { notIn: gruplar.map((g) => g.id) },
         hasatKaynak: "FB üye",
       },
@@ -137,6 +174,7 @@ async function listeYenile(sayfa: Parameters<typeof katilinanGruplar>[0]): Promi
   await prisma.ilanKaynagi.updateMany({
     where: {
       tur: FACEBOOK_GRUP,
+      NOT: { hedef: FACEBOOK_ORTAK_HEDEF },
       aktif: true,
       durum: "AKTIF",
       hasatKaynak: null,
@@ -150,7 +188,7 @@ async function listeYenile(sayfa: Parameters<typeof katilinanGruplar>[0]): Promi
 /** Yeni yük gruplarını arar; herkese açıkları doğrudan okur, özel olanları güvenli katılıma yazar. */
 async function kesifYap(sayfa: Parameters<typeof fbGruplariAra>[0]): Promise<void> {
   const mevcutSayi = await prisma.ilanKaynagi.count({
-    where: { tur: FACEBOOK_GRUP, durum: { in: ["AKTIF", "ADAY"] } },
+    where: { tur: FACEBOOK_GRUP, durum: { in: ["AKTIF", "ADAY"] }, NOT: { hedef: FACEBOOK_ORTAK_HEDEF } },
   });
   const sonKesif = await prisma.ayar.findUnique({ where: { anahtar: KESIF_ZAMAN_ANAHTAR } });
   if (
@@ -164,10 +202,15 @@ async function kesifYap(sayfa: Parameters<typeof fbGruplariAra>[0]): Promise<voi
 
   const siraKayit = await prisma.ayar.findUnique({ where: { anahtar: KESIF_SIRA_ANAHTAR } });
   const basSira = Math.max(0, Number(siraKayit?.deger || 0) || 0);
-  // İlk kurulumda (grup azken) 3 sorgu, normalde 2 sorgu tara
   const sorguAdet = mevcutSayi < 8 ? 3 : 2;
-  let aktifSayi = await prisma.ilanKaynagi.count({
-    where: { tur: FACEBOOK_GRUP, aktif: true, durum: "AKTIF" },
+  // Yalnız üye olunmayan herkese açık keşif gruplarını say (üye gruplar açık kotayı tıkamasın!)
+  let aktifAcikSayi = await prisma.ilanKaynagi.count({
+    where: {
+      tur: FACEBOOK_GRUP,
+      aktif: true,
+      durum: "AKTIF",
+      hasatKaynak: "FB keşif (herkese açık)",
+    },
   });
 
   let yeniAcik = 0;
@@ -186,8 +229,8 @@ async function kesifYap(sayfa: Parameters<typeof fbGruplariAra>[0]): Promise<voi
       });
       if (varOlan) continue;
 
-      const oncelik = Math.min(50, Math.max(5, Math.round((g.uyeSayisi ?? 800) / 1000)));
-      const dogrudanOkunur = g.uyeMi || (g.herkeseAcik && aktifSayi < AKTIF_ACIK_TAVAN);
+      const oncelik = Math.min(50, Math.max(5, Math.round((g.uyeSayisi ?? 800) / 1000))) + koridorBaslikOnceligi(g.ad) * 10;
+      const dogrudanOkunur = g.uyeMi || (g.herkeseAcik && aktifAcikSayi < AKTIF_ACIK_TAVAN);
 
       await prisma.ilanKaynagi.create({
         data: {
@@ -196,6 +239,7 @@ async function kesifYap(sayfa: Parameters<typeof fbGruplariAra>[0]): Promise<voi
           ad: g.ad.slice(0, 120),
           uyeSayisi: g.uyeSayisi,
           oncelik,
+          sonMesajId: 0,
           aktif: dogrudanOkunur,
           durum: dogrudanOkunur ? "AKTIF" : "ADAY",
           hasatKaynak: g.uyeMi
@@ -207,7 +251,7 @@ async function kesifYap(sayfa: Parameters<typeof fbGruplariAra>[0]): Promise<voi
       });
 
       if (dogrudanOkunur) {
-        aktifSayi += 1;
+        if (!g.uyeMi) aktifAcikSayi += 1;
         yeniAcik += 1;
       } else {
         yeniAday += 1;
@@ -221,43 +265,33 @@ async function kesifYap(sayfa: Parameters<typeof fbGruplariAra>[0]): Promise<voi
   console.log(`[facebook] keşif bitti: +${yeniAcik} doğrudan okunacak grup, +${yeniAday} katılım adayı`);
 }
 
-function katilimSayaciCoz(deger: string | null | undefined, bugun: string): { adet: number; sonMs: number } {
-  if (!deger) return { adet: 0, sonMs: 0 };
-  const [gun, adetHam, sonHam] = deger.split(":");
-  const sonMs = Number(sonHam) || 0;
-  if (gun !== bugun) return { adet: 0, sonMs };
-  return { adet: Number(adetHam) || 0, sonMs };
-}
-
-/** İnsan hızında spamsız katılım: günde en fazla 5 grup, iki katılım arası en az 65 dk. */
-async function guvenliKatilimYap(sayfa: Parameters<typeof fbGrubaGuvenliKatil>[0]): Promise<void> {
+/** İnsan hızında spamsız katılım: günde en fazla 5 grup, iki katılım arası en az 65 dk. Tıklama yaptıysa true döner. */
+async function guvenliKatilimYap(sayfa: Parameters<typeof fbGrubaGuvenliKatil>[0]): Promise<boolean> {
   const mola = await prisma.ayar.findUnique({ where: { anahtar: KATILIM_MOLA_ANAHTAR } });
-  if (mola && Date.now() < Number(mola.deger)) {
-    return;
-  }
+  if (mola && Date.now() < Number(mola.deger)) return false;
 
   const { gun, saat } = trTarihSaat();
-  if (saat < 9 || saat > 21) return;
+  if (saat < 9 || saat > 21) return false;
 
   const sayacKayit = await prisma.ayar.findUnique({ where: { anahtar: KATILIM_SAYAC_ANAHTAR } });
-  const sayac = katilimSayaciCoz(sayacKayit?.deger, gun);
-  if (sayac.adet >= FB_GUNLUK_KATILIM) return;
-  if (sayac.sonMs > 0 && Date.now() - sayac.sonMs < FB_KATILIM_ARA_MS) return;
+  const sayac = sayacCoz(sayacKayit?.deger, gun);
+  if (sayac.adet >= FB_GUNLUK_KATILIM) return false;
+  if (sayac.sonMs > 0 && Date.now() - sayac.sonMs < FB_KATILIM_ARA_MS) return false;
 
   const aday = await prisma.ilanKaynagi.findFirst({
-    where: { tur: FACEBOOK_GRUP, durum: "ADAY" },
+    where: { tur: FACEBOOK_GRUP, durum: "ADAY", NOT: { hedef: FACEBOOK_ORTAK_HEDEF } },
     orderBy: [{ oncelik: "desc" }, { uyeSayisi: "desc" }, { id: "asc" }],
     select: { id: true, ad: true, hedef: true },
   });
-  if (!aday) return;
+  if (!aday) return false;
 
   const sonuc = await fbGrubaGuvenliKatil(sayfa, aday.hedef);
   console.log(`[facebook] güvenli katılım (${aday.ad.slice(0, 40)}): ${sonuc}`);
 
   if (sonuc === "KISIT_UYARISI") {
     await ayarKaydet(KATILIM_MOLA_ANAHTAR, String(Date.now() + 48 * 3600e3));
-    console.warn("[facebook] hız uyarısı algılandı — 48 saat otomatik katılım molası verildi");
-    return;
+    console.warn("[facebook] hız uyarısı algılandı — 48 saat otomatik katılım/çıkış molası verildi");
+    return true;
   }
 
   if (sonuc === "ZATEN_UYE") {
@@ -265,7 +299,7 @@ async function guvenliKatilimYap(sayfa: Parameters<typeof fbGrubaGuvenliKatil>[0
       where: { id: aday.id },
       data: { aktif: true, durum: "AKTIF", hasatKaynak: "FB üye", sonHata: null },
     });
-    return;
+    return false;
   }
 
   if (sonuc === "KATILDI") {
@@ -274,7 +308,7 @@ async function guvenliKatilimYap(sayfa: Parameters<typeof fbGrubaGuvenliKatil>[0
       data: { aktif: true, durum: "AKTIF", hasatKaynak: "FB otomatik katılım", sonHata: null },
     });
     await ayarKaydet(KATILIM_SAYAC_ANAHTAR, `${gun}:${sayac.adet + 1}:${Date.now()}`);
-    return;
+    return true;
   }
 
   if (sonuc === "ISTEK_GONDERILDI") {
@@ -288,7 +322,7 @@ async function guvenliKatilimYap(sayfa: Parameters<typeof fbGrubaGuvenliKatil>[0
       },
     });
     await ayarKaydet(KATILIM_SAYAC_ANAHTAR, `${gun}:${sayac.adet + 1}:${Date.now()}`);
-    return;
+    return true;
   }
 
   await prisma.ilanKaynagi.update({
@@ -302,11 +336,286 @@ async function guvenliKatilimYap(sayfa: Parameters<typeof fbGrubaGuvenliKatil>[0
           : "Katıl butonu görünmedi",
     },
   });
-  // SORULU_ATLANDI durumunda pencere gönderilmeden kapatıldığı için günlük 5 katılım kotasını yakma;
-  // yalnız art arda tıklama olmaması için zaman damgasını güncelle.
   if (sonuc === "SORULU_ATLANDI") {
     await ayarKaydet(KATILIM_SAYAC_ANAHTAR, `${gun}:${sayac.adet}:${Date.now()}`);
   }
+  return true;
+}
+
+/**
+ * Verimsiz veya alakasız olduğu kanıtlanmış Facebook gruplarından otomatik çıkış:
+ * - Üye olunmayan açık/aday grupları tarayıcı tıklaması yapmadan anında DB'de kapatır (0 ban riski).
+ * - Üye olunan gruplardan günde en fazla 3 kez, en az 45 dk arayla (ve katılım yapılmamış turda) çıkar.
+ */
+async function guvenliCikisYap(
+  sayfa: Parameters<typeof fbGruptanCik>[0],
+  gorulen: Record<string, string[]>,
+  verimHarita: Record<string, FbGrupVerim>,
+  katilimTiklandi: boolean
+): Promise<void> {
+  const adaylar = await fbCikisAdaylari();
+  if (adaylar.length === 0) return;
+
+  // 1) Üye olunmayan açık/aday grupları tarayıcıya dokunmadan anında kapat
+  const acikAdaylar = adaylar.filter((a) => !a.uyeMi);
+  for (const a of acikAdaylar) {
+    await prisma.ilanKaynagi.update({
+      where: { id: a.id },
+      data: {
+        aktif: false,
+        durum: "PASIF",
+        hasatKaynak: "FB çıkıldı",
+        sonHata: `Otomatik elendi: ${a.sebep}`.slice(0, 300),
+      },
+    });
+    delete gorulen[a.hedef];
+    console.log(`[facebook] verimsiz açık/aday grup kapatıldı: ${a.ad.slice(0, 45)} (${a.sebep})`);
+  }
+
+  // 2) Gerçekten üye olunan verimsiz gruplardan Playwright ile çıkış
+  const uyeAdaylar = adaylar.filter((a) => a.uyeMi);
+  if (uyeAdaylar.length === 0 || katilimTiklandi) return;
+
+  const mola = await prisma.ayar.findUnique({ where: { anahtar: KATILIM_MOLA_ANAHTAR } });
+  if (mola && Date.now() < Number(mola.deger)) return;
+
+  const { gun, saat } = trTarihSaat();
+  if (saat < 9 || saat > 21) return;
+
+  const sayacKayit = await prisma.ayar.findUnique({ where: { anahtar: CIKIS_SAYAC_ANAHTAR } });
+  const sayac = sayacCoz(sayacKayit?.deger, gun);
+  if (sayac.adet >= FB_GUNLUK_CIKIS) return;
+  if (sayac.sonMs > 0 && Date.now() - sayac.sonMs < FB_CIKIS_ARA_MS) return;
+
+  const hedefAday = uyeAdaylar[0]!;
+  const sonuc = await fbGruptanCik(sayfa, hedefAday.hedef);
+  console.log(`[facebook] otomatik grup çıkışı (${hedefAday.ad.slice(0, 45)}): ${sonuc} — ${hedefAday.sebep}`);
+
+  if (sonuc === "KISIT_UYARISI") {
+    await ayarKaydet(KATILIM_MOLA_ANAHTAR, String(Date.now() + 48 * 3600e3));
+    console.warn("[facebook] çıkışta hız uyarısı — 48 saat mola verildi");
+    return;
+  }
+
+  if (sonuc === "CIKILDI" || sonuc === "ZATEN_UYE_DEGIL") {
+    await prisma.ilanKaynagi.update({
+      where: { id: hedefAday.id },
+      data: {
+        aktif: false,
+        durum: "PASIF",
+        hasatKaynak: "FB çıkıldı",
+        sonHata: `Otomatik çıkıldı: ${hedefAday.sebep}`.slice(0, 300),
+      },
+    });
+    delete gorulen[hedefAday.hedef];
+    if (sonuc === "CIKILDI") {
+      await ayarKaydet(CIKIS_SAYAC_ANAHTAR, `${gun}:${sayac.adet + 1}:${Date.now()}`);
+      await gelenKutusunaEkle({
+        baslik: "Facebook verimsiz gruptan çıkıldı",
+        metin: `${hedefAday.ad} — ${hedefAday.sebep}`,
+        url: "/ayarlar#facebook",
+      }).catch(() => null);
+    }
+    return;
+  }
+
+  // BULUNAMADI: üst üste 2 kez çıkılamayan bozuk grubu da pasife çek ki sonsuz döngüye girmesin
+  const kayit = verimHarita[String(hedefAday.id)];
+  if (kayit) {
+    kayit.bulunamadiSayac = (kayit.bulunamadiSayac ?? 0) + 1;
+    if (kayit.bulunamadiSayac >= 2) {
+      await prisma.ilanKaynagi.update({
+        where: { id: hedefAday.id },
+        data: {
+          aktif: false,
+          durum: "PASIF",
+          hasatKaynak: "FB çıkıldı",
+          sonHata: `Gruptan çıkış butonu bulunamadı, taramadan çıkarıldı (${hedefAday.sebep})`.slice(0, 300),
+        },
+      });
+      delete gorulen[hedefAday.hedef];
+    }
+  }
+}
+
+/**
+ * Adım 1 — Ortak Grup Akışı (`groups/feed`):
+ * Tüm üye gruplardaki en yeni gönderileri tek sayfada okur ve kendi gruplarına (veya feed:ortak yedeğine) yazar.
+ */
+async function ortakAkisTara(
+  sayfa: Parameters<typeof ortakGrupAkisiOku>[0],
+  gorulen: Record<string, string[]>,
+  sessizSet: Set<number>
+): Promise<{ okunan: number; kuyruga: number }> {
+  const gonderiler = await ortakGrupAkisiOku(sayfa, 8);
+  if (gonderiler.length === 0) return { okunan: 0, kuyruga: 0 };
+
+  const tumKayitlar = await prisma.ilanKaynagi.findMany({
+    where: { tur: FACEBOOK_GRUP },
+    select: { id: true, hedef: true, ad: true, aktif: true, durum: true, hasatKaynak: true },
+  });
+  const hedefMap = new Map(tumKayitlar.map((k) => [k.hedef, k]));
+  const adMap = new Map(tumKayitlar.map((k) => [k.ad.toLocaleLowerCase("tr"), k]));
+
+  let ortakYedekId: number | null = hedefMap.get(FACEBOOK_ORTAK_HEDEF)?.id ?? null;
+  const grupKovalari = new Map<number, { hedef: string; ad: string; metinler: string[] }>();
+
+  for (const g of gonderiler) {
+    if (g.bayatMi) continue;
+
+    let kaynak =
+      (g.grupId ? hedefMap.get(g.grupId) : undefined) ??
+      (g.grupAdi ? adMap.get(g.grupAdi.toLocaleLowerCase("tr")) : undefined);
+
+    if (!kaynak && g.grupId && g.grupAdi) {
+      if (!fbYukGrubuUygunMu(g.grupAdi)) continue;
+      const yeniKayit = await prisma.ilanKaynagi.upsert({
+        where: { tur_hedef: { tur: FACEBOOK_GRUP, hedef: g.grupId } },
+        create: {
+          tur: FACEBOOK_GRUP,
+          hedef: g.grupId,
+          ad: g.grupAdi.slice(0, 120),
+          aktif: true,
+          durum: "AKTIF",
+          sonMesajId: 0,
+          oncelik: 80 + koridorBaslikOnceligi(g.grupAdi) * 15,
+          hasatKaynak: "FB üye",
+        },
+        update: {},
+        select: { id: true, hedef: true, ad: true, aktif: true, durum: true, hasatKaynak: true },
+      });
+      kaynak = yeniKayit;
+      hedefMap.set(yeniKayit.hedef, yeniKayit);
+      adMap.set(yeniKayit.ad.toLocaleLowerCase("tr"), yeniKayit);
+    }
+
+    if (kaynak) {
+      if (!kaynak.aktif || kaynak.durum !== "AKTIF" || sessizSet.has(kaynak.id)) continue;
+    } else {
+      if (!ortakYedekId) {
+        const yedek = await prisma.ilanKaynagi.upsert({
+          where: { tur_hedef: { tur: FACEBOOK_GRUP, hedef: FACEBOOK_ORTAK_HEDEF } },
+          create: {
+            tur: FACEBOOK_GRUP,
+            hedef: FACEBOOK_ORTAK_HEDEF,
+            ad: "Facebook Ortak Grup Akışı",
+            aktif: true,
+            durum: "AKTIF",
+            sonMesajId: 0,
+            oncelik: 60,
+            hasatKaynak: "FB ortak akış",
+          },
+          update: { aktif: true, durum: "AKTIF", hasatKaynak: "FB ortak akış" },
+          select: { id: true, hedef: true, ad: true, aktif: true, durum: true, hasatKaynak: true },
+        });
+        ortakYedekId = yedek.id;
+        hedefMap.set(FACEBOOK_ORTAK_HEDEF, yedek);
+      }
+      kaynak = hedefMap.get(FACEBOOK_ORTAK_HEDEF)!;
+    }
+
+    const onceki = new Set(gorulen[kaynak.hedef] ?? []);
+    if (onceki.has(g.anahtar)) continue;
+    gorulen[kaynak.hedef] = [...(gorulen[kaynak.hedef] ?? []), g.anahtar];
+
+    // Ortak akıştan gelen yeni gönderilerdeki WA/TG davet linklerini de topla
+    await whatsappDavetleriniHasatEt(g.metin, `FB: ${kaynak.ad.slice(0, 35)}`).catch(() => null);
+    const tgLinkler = linkleriHasatEt(g.metin).filter((l) => l.tur === "TME_INVITE");
+    if (tgLinkler.length > 0) {
+      await hasatLinkleriniKaydet(tgLinkler, { id: kaynak.id, ad: kaynak.ad }).catch(() => null);
+    }
+
+    const kova = grupKovalari.get(kaynak.id) ?? { hedef: kaynak.hedef, ad: kaynak.ad, metinler: [] };
+    kova.metinler.push(g.metin);
+    grupKovalari.set(kaynak.id, kova);
+  }
+
+  let kuyruga = 0;
+  if (grupKovalari.size > 0) {
+    const rapor = await mesajlariKuyrugaAl(
+      [...grupKovalari.entries()].map(([id, kova]) => ({
+        id,
+        mesajlar: kova.metinler.map((metin) => ({
+          mesajId: null,
+          metin,
+          gonderenUserId: null,
+          zaman: new Date(),
+        })),
+      }))
+    );
+    kuyruga = rapor.kuyruga;
+  }
+
+  console.log(`[facebook] ortak akış: ${gonderiler.length} kart okundu, kuyruğa +${kuyruga}`);
+  return { okunan: gonderiler.length, kuyruga };
+}
+
+type Katman = "ALTIN" | "YENI" | "NORMAL";
+
+function agirlikliGruplariSec<
+  T extends {
+    id: number;
+    ad: string;
+    hedef: string;
+    hasatKaynak: string | null;
+    bulunanAdet: number;
+    oncelik: number;
+    sonTarama: Date | null;
+    sonMesajId: number | null;
+    createdAt: Date;
+  },
+>(adaylar: T[], son7GunHarita: Map<number, number>, limit: number): T[] {
+  const simdi = Date.now();
+  const puanlilar = adaylar
+    .filter((k) => !k.sonTarama || simdi - k.sonTarama.getTime() >= MIN_TEKRAR_MS)
+    .map((k) => {
+      const son7 = son7GunHarita.get(k.id) ?? 0;
+      let katman: Katman = "NORMAL";
+      let hedefMs = NORMAL_ARALIK_MS;
+      if (son7 >= 2 || k.bulunanAdet >= 5) {
+        katman = "ALTIN";
+        hedefMs = ALTIN_ARALIK_MS;
+      } else if (
+        !k.sonTarama ||
+        simdi - k.createdAt.getTime() < 3 * 24 * 3600e3 ||
+        k.hasatKaynak === "FB keşif (herkese açık)"
+      ) {
+        katman = "YENI";
+        hedefMs = YENI_ARALIK_MS;
+      }
+      const gecenMs = k.sonTarama ? simdi - k.sonTarama.getTime() : hedefMs * 2.2;
+      const gecikmeOrani = gecenMs / hedefMs;
+      const bonus = Math.min(0.35, son7 * 0.05 + (k.oncelik || 0) / 500);
+      return { k, katman, gecikmeOrani, skor: gecikmeOrani + bonus };
+    })
+    .sort((a, b) => b.skor - a.skor);
+
+  const secilen = new Map<number, T>();
+  const katmanSec = (katman: Katman, kota: number, minOran: number) => {
+    let sayac = 0;
+    for (const p of puanlilar) {
+      if (sayac >= kota || secilen.size >= limit) break;
+      if (p.katman === katman && p.gecikmeOrani >= minOran && !secilen.has(p.k.id)) {
+        secilen.set(p.k.id, p.k);
+        sayac += 1;
+      }
+    }
+  };
+
+  katmanSec("ALTIN", Math.ceil(limit * 0.55), 0.92);
+  katmanSec("YENI", Math.max(2, Math.floor(limit * 0.25)), 0.92);
+
+  for (const p of puanlilar) {
+    if (secilen.size >= limit) break;
+    if (p.gecikmeOrani >= 0.75 && !secilen.has(p.k.id)) {
+      secilen.set(p.k.id, p.k);
+    }
+  }
+  for (const p of puanlilar) {
+    if (secilen.size >= limit) break;
+    if (!secilen.has(p.k.id)) secilen.set(p.k.id, p.k);
+  }
+  return [...secilen.values()];
 }
 
 async function oturumUyarisi(mesaj: string): Promise<void> {
@@ -335,32 +644,74 @@ async function main() {
   }
   let kapat: (() => Promise<void>) | null = null;
   try {
+    await fbVerimMiladiGaranti();
+    const tercih = await aiTercihleriOku();
+    const koridor = new Set(koridorIlKumesi(tercih.koridorIller));
+
     const oturum = await fbOturumAc();
     const { sayfa } = oturum;
     kapat = oturum.kapat;
     await listeYenile(sayfa);
     await kesifYap(sayfa);
-    await guvenliKatilimYap(sayfa);
+    const katilimTiklandi = await guvenliKatilimYap(sayfa);
 
-    const sessizIdler = (await sessizKaynaklar()).map((s) => s.id);
-    const kaynaklar = await prisma.ilanKaynagi.findMany({
+    const gorulen = gorulenOku();
+    const verimHarita = await fbGrupVerimHaritasiOku();
+    const sessizSet = new Set((await sessizKaynaklar()).map((s) => s.id));
+
+    // Adım 1: Ortak Grup Akışı — tüm üye olunan gruplardaki en yeni gönderileri anında yakala
+    const ortak = await ortakAkisTara(sayfa, gorulen, sessizSet).catch((e) => {
+      console.warn("[facebook] ortak akış okunamadı:", e instanceof Error ? e.message.slice(0, 100) : e);
+      return { okunan: 0, kuyruga: 0 };
+    });
+
+    // Adım 2: 3 Katmanlı Ağırlıklı Akıllı Rotasyon (Altın 45dk / Yeni-Açık 90dk / Normal 180dk)
+    const tumAktif = await prisma.ilanKaynagi.findMany({
       where: {
         tur: FACEBOOK_GRUP,
         aktif: true,
         durum: "AKTIF",
-        NOT: { hedef: { startsWith: "n8n:" } },
-        ...(sessizIdler.length > 0 ? { id: { notIn: sessizIdler } } : {}),
+        NOT: [{ hedef: { startsWith: "n8n:" } }, { hedef: FACEBOOK_ORTAK_HEDEF }],
+        ...(sessizSet.size > 0 ? { id: { notIn: [...sessizSet] } } : {}),
       },
-      orderBy: [{ sonTarama: { sort: "asc", nulls: "first" } }, { oncelik: "desc" }],
-      take: TUR_BASINA_GRUP,
-      select: { id: true, ad: true, hedef: true, hasatKaynak: true },
+      select: {
+        id: true,
+        ad: true,
+        hedef: true,
+        hasatKaynak: true,
+        bulunanAdet: true,
+        oncelik: true,
+        sonTarama: true,
+        sonMesajId: true,
+        createdAt: true,
+      },
     });
-    const gorulen = gorulenOku();
-    let toplam = 0;
-    let yeni = 0;
+
+    const yediGunOnce = new Date(Date.now() - 7 * 24 * 3600e3);
+    const son7Uretken = await prisma.hamMesaj.groupBy({
+      by: ["kaynakId"],
+      where: {
+        kaynakId: { in: tumAktif.map((k) => k.id) },
+        createdAt: { gte: yediGunOnce },
+        islendi: true,
+        OR: [
+          { hata: null },
+          { hata: { startsWith: "Kayıt adayıydı" } },
+          { hata: { startsWith: "ROTA_DEDUP" } },
+        ],
+      },
+      _count: { _all: true },
+    });
+    const son7Map = new Map(
+      son7Uretken.filter((x) => x.kaynakId != null).map((x) => [x.kaynakId!, x._count._all])
+    );
+
+    const kaynaklar = agirlikliGruplariSec(tumAktif, son7Map, TUR_BASINA_GRUP);
+    let toplam = ortak.okunan;
+    let yeni = ortak.kuyruga;
+
     for (const k of kaynaklar) {
       const gonderiler = await grupGonderileri(sayfa, k.hedef);
-      // Herkese açık sanılan grup gönderileri göstermiyorsa katılma sırasına al
       if (gonderiler.length === 0 && k.hasatKaynak === "FB keşif (herkese açık)") {
         await prisma.ilanKaynagi.update({
           where: { id: k.id },
@@ -380,16 +731,29 @@ async function main() {
       const taze = gonderiler.filter((g) => !onceki.has(g.anahtar));
       gorulen[k.hedef] = [...(gorulen[k.hedef] ?? []), ...taze.map((g) => g.anahtar)];
       toplam += gonderiler.length;
-      await prisma.ilanKaynagi.update({ where: { id: k.id }, data: { sonTarama: new Date() } });
 
-      // İlk okumada bile gönderilerdeki WhatsApp ve Telegram grup davet linklerini topla -> otomatik girsin
+      // PostgreSQL NULL + 1 = NULL tuzağına düşmeden okuma sayacını (sonMesajId) artır!
+      await prisma.ilanKaynagi.update({
+        where: { id: k.id },
+        data: {
+          sonTarama: new Date(),
+          sonMesajId: (k.sonMesajId ?? 0) + 1,
+        },
+      });
+
+      let yeniDavetAdet = 0;
       for (const g of taze) {
-        await whatsappDavetleriniHasatEt(g.metin, `FB: ${k.ad.slice(0, 40)}`).catch(() => null);
+        const waH = await whatsappDavetleriniHasatEt(g.metin, `FB: ${k.ad.slice(0, 40)}`).catch(() => null);
+        if (waH) yeniDavetAdet += waH.yeni;
         const tgLinkler = linkleriHasatEt(g.metin).filter((l) => l.tur === "TME_INVITE");
         if (tgLinkler.length > 0) {
-          await hasatLinkleriniKaydet(tgLinkler, { id: k.id, ad: k.ad }).catch(() => null);
+          const tgH = await hasatLinkleriniKaydet(tgLinkler, { id: k.id, ad: k.ad }).catch(() => null);
+          if (tgH) yeniDavetAdet += tgH.yeni;
         }
       }
+
+      // Dedup öncesi grup verim istatistiğini işle
+      fbGrupVerimGuncelleBellek(verimHarita, k.id, taze, koridor, yeniDavetAdet);
 
       const adayGonderiler = ilkKez
         ? taze.filter((g) => g.tazeMi)
@@ -397,7 +761,7 @@ async function main() {
       if (adayGonderiler.length === 0) {
         console.log(
           `[facebook] ${k.ad.slice(0, 40)}: ${gonderiler.length} gönderi${
-            ilkKez ? " (ilk okuma — son 2 saatte taze ilan yok, eskiler geçildi)" : ", yeni yok"
+            ilkKez ? " (ilk okuma — son 4 saatte taze ilan yok, eskiler geçildi)" : ", yeni yok"
           }`
         );
         continue;
@@ -419,8 +783,15 @@ async function main() {
       );
       await new Promise((c) => setTimeout(c, 3000 + Math.random() * 4000));
     }
+
+    // Adım 3: Verimsiz veya alakasız gruplardan otomatik çıkış / ayıklama
+    await guvenliCikisYap(sayfa, gorulen, verimHarita, katilimTiklandi);
+
+    await fbGrupVerimHaritasiYaz(verimHarita);
     gorulenYaz(gorulen);
-    console.log(`[facebook] tur bitti: ${kaynaklar.length} grup, ${toplam} gönderi, kuyruğa ${yeni}`);
+    console.log(
+      `[facebook] hibrit tur bitti: ortakAkış+${kaynaklar.length} grup, ${toplam} gönderi, kuyruğa ${yeni}`
+    );
   } catch (e) {
     if (e instanceof FbOturumHatasi) await oturumUyarisi(e.message);
     else throw e;

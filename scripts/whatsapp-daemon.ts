@@ -31,6 +31,7 @@ import { telegramGonder } from "@/lib/bildirim/telegram";
 import { nabizYaz, waYeniKodIstendiMi, type NabizDurum } from "@/lib/kaynaklar/daemonNabiz";
 import { illeriBul } from "@/lib/iller";
 import { telefonlariCikar } from "@/lib/kaynaklar/onDedup";
+import { rotaSatirSayisi } from "@/lib/kaynaklar/onFiltre";
 import { FOTO_MAX_BAYT, fotoMetni, fotoOkunabilir, fotoSayac } from "@/lib/kaynaklar/fotoOku";
 import { mesajlariKuyrugaAl, type GelenGrup } from "@/lib/kaynaklar/telegramUye";
 import {
@@ -638,8 +639,15 @@ function kaynakIdBul(ids: string[]): number | null {
 
 const fotoIstat = { denenen: 0, okunan: 0, hata: 0 };
 
+function icMesajiAc(msg: proto.IMessage | null | undefined): proto.IMessage | null | undefined {
+  let m = msg;
+  if (m?.associatedChildMessage?.message) m = m.associatedChildMessage.message;
+  if (m?.groupStatusMessageV2?.message) m = m.groupStatusMessageV2.message;
+  return normalizeMessageContent(m);
+}
+
 function gorselMedyaBul(m: WAMessage) {
-  const ic = normalizeMessageContent(m.message);
+  const ic = icMesajiAc(m.message);
   if (ic?.imageMessage) return ic.imageMessage;
   const doc = ic?.documentMessage;
   if (doc && /^image\/(jpeg|jpg|png|webp)/i.test(doc.mimetype || "")) return doc;
@@ -680,7 +688,7 @@ async function fotoIlanMetni(m: WAMessage): Promise<string | null> {
         ? Buffer.from(await (await fetch(adres, { signal: AbortSignal.timeout(30_000) })).arrayBuffer())
         : null
       : ((await Promise.race([
-          downloadMediaMessage(m, "buffer", {}),
+          downloadMediaMessage({ ...m, message: icMesajiAc(m.message) ?? m.message }, "buffer", {}),
           new Promise<never>((_, red) => setTimeout(() => red(new Error("indirme zaman aşımı")), 30_000)),
         ])) as Buffer);
     if (!veri || veri.length > FOTO_MAX_BAYT) {
@@ -735,6 +743,8 @@ const cozulemeyenler = new Map<string, number>();
 /** Son grup mesajının geldiği an: uzun süre sessizlik = canlı akış durmuş, bağlantı yenilenir. */
 let sonGrupMesaji = Date.now();
 const SESSIZLIK_MS = Number(process.env.WA_SESSIZLIK_DK || 10) * 60 * 1000;
+/** Çoklu fotoğraf albümünde 1. mesajdaki telefonu 2 dk boyunca aynı gönderenin numarasız 2./3. görseline miras ver. */
+const sonGonderenTel = new Map<string, { tel: string; ms: number }>();
 
 async function mesajlariIsle(mesajlar: WAMessage[]) {
   const simdiSn = Math.floor(Date.now() / 1000);
@@ -805,24 +815,39 @@ async function mesajlariIsle(mesajlar: WAMessage[]) {
     const maxYas = kanalMu ? MAX_KANAL_YASI_SN : MAX_MESAJ_YASI_SN;
     if (zaman > 0 && simdiSn - zaman > maxYas) continue;
     let metin = mesajMetni(m);
-    // Fotoğrafın altında "Ankara ve İstanbul bölgelerine güncel listemiz ektedir" gibi 2 il içeren kısa başlık olsa bile
-    // asıl 20-30 satırlık yük tablosu görselin içindedir: görsel varsa ve metin kısa / numarasız / <2 illiyse OCR ile oku!
+    // Fotoğrafın altında "Ankara ve İstanbul bölgelerine güncel listemiz ektedir" gibi 2 il içeren başlık olsa bile
+    // asıl 20-30 satırlık yük tablosu görselin içindedir: görsel varsa ve metin kısa / <2 rota satırlı / numarasız / <2 illiyse OCR ile oku!
     const gorselVar = Boolean(gorselMedyaBul(m));
     if (
       !metin ||
       (gorselVar &&
-        (metin.length < 240 || new Set(illeriBul(metin)).size < 2 || telefonlariCikar(metin).length === 0))
+        (metin.length < 240 ||
+          rotaSatirSayisi(metin) < 2 ||
+          new Set(illeriBul(metin)).size < 2 ||
+          telefonlariCikar(metin).length === 0))
     ) {
       const fotoYazi = await fotoIlanMetni(m);
       if (fotoYazi) metin = fotoYazi;
     }
     if (!metin) continue;
-    // Numarasız ilan + gönderen gizli kimlikle (LID) gelmişse numarayı WhatsApp eşlemesinden bul
-    if (grupMu && telefonlariCikar(metin).length === 0) {
-      const tel = await lidTelefonu(
-        m.key.participant,
-        (m.key as { participantAlt?: string | null }).participantAlt
-      );
+    const gonderenAnahtar = `${kaynakId}:${m.key.participant || m.key.remoteJid || ""}`;
+    const mevcutTeller = telefonlariCikar(metin);
+    if (mevcutTeller.length > 0 && m.key.participant) {
+      if (sonGonderenTel.size > 1500) {
+        for (const [k, v] of sonGonderenTel) if (Date.now() - v.ms > 120_000) sonGonderenTel.delete(k);
+      }
+      sonGonderenTel.set(gonderenAnahtar, { tel: mevcutTeller[0], ms: Date.now() });
+    }
+    // Numarasız ilan: önce aynı gönderenin son 2 dk içindeki albüm/ön mesaj telefonuna, yoksa LID eşlemesine bak
+    if (grupMu && mevcutTeller.length === 0) {
+      const sonTelKayit = m.key.participant ? sonGonderenTel.get(gonderenAnahtar) : undefined;
+      const mirasTel = sonTelKayit && Date.now() - sonTelKayit.ms <= 120_000 ? sonTelKayit.tel : null;
+      const tel =
+        mirasTel ||
+        (await lidTelefonu(
+          m.key.participant,
+          (m.key as { participantAlt?: string | null }).participantAlt
+        ));
       if (tel) {
         metin = `${metin}\nTel: ${tel}`;
         akis.lidTel += 1;
@@ -1166,6 +1191,8 @@ async function main() {
   const cik = () => void noktalariKaydet(TEMIZLIK_DOSYA).finally(() => process.exit(0));
   process.on("SIGTERM", cik);
   process.on("SIGINT", cik);
+  // Soket açılır açılmaz akan çevrimdışı (offline batch) mesajlar boşa düşmesin diye grup haritasını peşin yükle
+  gruplar = await aktifWhatsappGruplari().catch(() => new Map());
   await baglan();
 }
 

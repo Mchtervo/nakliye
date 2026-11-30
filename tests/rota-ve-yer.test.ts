@@ -7,6 +7,7 @@ import {
   elemeSebebi,
   ortakBaglamSatirlari,
   rotaHashleri,
+  rotaSatiriMi,
   satirlaraBol,
   yeniSatirlariSec,
 } from "../lib/kaynaklar/onFiltre.ts";
@@ -28,6 +29,11 @@ import {
   fbGonderiTazeMi,
   fbUyeSayisiCoz,
 } from "../lib/kaynaklar/facebook.ts";
+import {
+  fbCopGonderiMi,
+  fbGrupAdiKesinCikisSebebi,
+  fbKoridorYukSinyaliMi,
+} from "../lib/kaynaklar/fbBudama.ts";
 
 test("illeriBul: çok kelimeli OSB sonda olsa da metindeki geçiş sırasını korur", () => {
   assert.deepEqual(illeriBul("Gebze'den Ankara Ostim OSB'ye tır"), ["Kocaeli", "Ankara"]);
@@ -371,4 +377,52 @@ test("yukGrubuAdiMi, katilimRedSebebi ve hepsiKoridorDisiMi: karma tır gruplar�
   assert.equal(hepsiKoridorDisiMi("ERZURUM -> ANKARA 13.60 TIR\n0532 111 22 33", koridor), false);
   // Varışı koridor dışına giden (Ankara -> Erzurum) kapatılır
   assert.equal(hepsiKoridorDisiMi("ANKARA -> ERZURUM 13.60 TIR\n0532 111 22 33", koridor), true);
+  // Karma listede bir rota koridor dışı olsa bile diğer satır çözülmemişse tüm mesaj çöpe atılmaz
+  assert.equal(
+    hepsiKoridorDisiMi("ANKARA -> ERZURUM 13.60 TIR\nORGANİZE SANAYİ -> KOCAELİ 13.60 TIR\n0532 111 22 33", koridor),
+    false
+  );
+});
+
+test("rotaSatiriMi ve yeniSatirlariSec: 'DÜZCE YÜKLEMELİ 13.60 TIR' ortak çıkış başlığını rota satırı sanıp silmez", () => {
+  assert.equal(rotaSatiriMi("DÜZCE YÜKLEMELİ 13.60 TIR"), false);
+  assert.equal(rotaSatiriMi("👉 ANKARA YÜKLEMELİ KOMPLE TIR"), false);
+
+  const ilkListe = "DÜZCE YÜKLEMELİ 13.60 TIR\nANKARA 13.60 KAPALI\n0532 111 22 33";
+  const bilinen = new Set(rotaHashleri(ilkListe));
+  const yeniListe = "DÜZCE YÜKLEMELİ 13.60 TIR\nANKARA 13.60 KAPALI\nBURSA 13.60 TENTELİ\n0532 111 22 33";
+  const secim = yeniSatirlariSec(yeniListe, bilinen);
+  assert.equal(secim.atlanan, 1);
+  assert.ok(secim.metin.includes("DÜZCE YÜKLEMELİ 13.60 TIR"), "Ortak çıkış başlığı korunmalı");
+  assert.ok(secim.metin.includes("BURSA 13.60 TENTELİ"), "Yeni eklenen varış satırı korunmalı");
+
+  // Tek satırlı açık varışlı yükleme mesajı da düşmez
+  const tekSatir = "ANKARA YÜKLEMELİ 13.60 TIR 0532 111 22 33";
+  const tekSecim = yeniSatirlariSec(tekSatir, new Set());
+  assert.equal(tekSecim.atlanan, 0);
+  assert.equal(tekSecim.metin, tekSatir);
+});
+
+test("fbBudama: yabancı/alakasız grup adlarını yakalar, tır koridor yük sinyalini dedup öncesinde korur", () => {
+  const koridor = new Set(["Ankara", "Bursa", "İzmir", "Kocaeli", "Mersin"]);
+
+  assert.ok(fbGrupAdiKesinCikisSebebi("İRAN IRAK ULUSLARARASI NAKLİYECİLER", koridor));
+  assert.ok(fbGrupAdiKesinCikisSebebi("Грузоперевозки СНГ", koridor));
+  assert.ok(fbGrupAdiKesinCikisSebebi("Sadece Panelvan Kamyonet Şehir İçi", koridor));
+  assert.ok(fbGrupAdiKesinCikisSebebi("Erzurum Kars Ağrı Yük Grubu", koridor));
+  assert.equal(fbGrupAdiKesinCikisSebebi("TÜRKİYE TIR KAMYON YÜK İLANLARI", koridor), null);
+  assert.equal(fbGrupAdiKesinCikisSebebi("ANKARA BURSA NAKLİYE BORSASI", koridor), null);
+
+  // Dedup öncesi koridor yük sinyali kalkanı
+  assert.equal(fbKoridorYukSinyaliMi("ANKARA -> BURSA 13.60 KAPALI TIR 0532 111 22 33", koridor), true);
+  assert.equal(fbKoridorYukSinyaliMi("ERZURUM -> ANKARA DÖNÜŞ YÜKÜ 13.60 TIR 0532 111 22 33", koridor), true);
+  assert.equal(fbKoridorYukSinyaliMi("MERSİN YÜKLEMELİ 13.60 TENTELİ 0532 111 22 33", koridor), true);
+
+  // Yurt dışı / kamyonet / boş araç koridor yük sinyali sayılmaz, çöp sayılır
+  assert.equal(fbKoridorYukSinyaliMi("İSTANBUL -> ALMANYA FRİGO 0532 111 22 33", koridor), false);
+  assert.equal(fbKoridorYukSinyaliMi("ANKARA -> BURSA DOBLO PANELVAN 0532 111 22 33", koridor), false);
+  assert.equal(fbKoridorYukSinyaliMi("Ankara'da boş tırım var Bursa'ya yük arıyorum 0532 111 22 33", koridor), false);
+  assert.equal(fbCopGonderiMi("İSTANBUL -> ALMANYA FRİGO 0532 111 22 33"), true);
+  assert.equal(fbCopGonderiMi("ANKARA -> BURSA DOBLO PANELVAN 0532 111 22 33"), true);
+  assert.equal(fbCopGonderiMi("ANKARA -> BURSA 13.60 TIR KAMYON KAMYONET 0532 111 22 33"), false);
 });
