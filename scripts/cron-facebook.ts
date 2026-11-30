@@ -51,11 +51,13 @@ import {
   yukGrubuAdiMi,
 } from "@/lib/kaynaklar/whatsapp";
 
-const TUR_BASINA_GRUP = Number(process.env.FB_TUR_GRUP) || 9;
+// Tur başına 14 grup: 72+ grubun her biri ~2 saatte bir yerine ~75 dakikada bir okunur (tur ~8 dk sürer)
+const TUR_BASINA_GRUP = Number(process.env.FB_TUR_GRUP) || 14;
 const LISTE_YENILE_MS = 2 * 60 * 60 * 1000;
 const KESIF_ARA_MS = 3 * 3600e3;
 const AKTIF_ACIK_TAVAN = 30;
-const FB_GUNLUK_KATILIM = 5;
+// Günde 10 gruba katılım (önce 5'ti); aralık 65 dk kalır — hesap kısıtlanmasın diye daha hızlısı yapılmaz
+const FB_GUNLUK_KATILIM = 10;
 const FB_KATILIM_ARA_MS = 65 * 60 * 1000;
 const FB_GUNLUK_CIKIS = 3;
 const FB_CIKIS_ARA_MS = 45 * 60 * 1000;
