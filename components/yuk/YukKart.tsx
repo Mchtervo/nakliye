@@ -86,6 +86,20 @@ const DURUM_SECENEK = [
   { kod: "ELENDI", ad: "Geç (listeden çıkar)" },
 ];
 
+/**
+ * Paylaş: telefonda doğrudan WhatsApp uygulamasını açar (araya tarayıcı sayfası girmez);
+ * bilgisayarda wa.me sayfasına düşer.
+ */
+function whatsappAc(metin: string) {
+  const kod = encodeURIComponent(metin);
+  const mobil = typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  if (mobil) {
+    window.location.href = `whatsapp://send?text=${kod}`;
+    return;
+  }
+  window.open(`https://wa.me/?text=${kod}`, "_blank", "noopener,noreferrer");
+}
+
 function tarihi(t: Date | string | null | undefined): Date | null {
   if (!t) return null;
   return typeof t === "string" ? new Date(t) : t;
@@ -254,8 +268,7 @@ export default function YukKart({ ilan, gorunum = "liste" }: { ilan: IlanKartVer
       fiyat.tutar ? `💰 ${fiyat.tutar}${fiyat.ek} (${fiyat.alt})` : null,
       `👉 İlanı aç ve ara: ${tamUrl}`,
     ].filter(Boolean);
-    const url = `https://wa.me/?text=${encodeURIComponent(satirlar.join("\n"))}`;
-    window.open(url, "_blank", "noopener,noreferrer");
+    whatsappAc(satirlar.join("\n"));
   }
 
   function durumYap(yeni: string) {
@@ -486,8 +499,7 @@ function IlanDetay({
       fiyat.tutar ? `💰 ${fiyat.tutar}${fiyat.ek} (${fiyat.alt})` : null,
       `👉 İlanı aç ve ara: ${tamUrl}`,
     ].filter(Boolean);
-    const url = `https://wa.me/?text=${encodeURIComponent(satirlar.join("\n"))}`;
-    window.open(url, "_blank", "noopener,noreferrer");
+    whatsappAc(satirlar.join("\n"));
   }
   const bugun = new Date().toDateString() === taze.toDateString();
   const uyarilar = [
