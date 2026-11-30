@@ -9,6 +9,7 @@ import YolculukFormu from "@/components/YolculukFormu";
 import { HareketKok } from "@/components/ana/Hareket";
 import { anaYazi } from "@/components/ana/yazi";
 import AramaTepsisi, { type RotaCip, type SekmeOge } from "@/components/yuk/AramaTepsisi";
+import DorseSecici from "@/components/yuk/DorseSecici";
 import RotaCizgi from "@/components/yuk/RotaCizgi";
 import YukListe from "@/components/yuk/YukListe";
 import type { IlanKartVeri } from "@/components/yuk/YukKart";
@@ -30,6 +31,7 @@ export type YukBulVeri = {
   konumLink: string;
   /** "Tenteli/Kapalı kasa · ≤26t" */
   aracFiltreYazi: string;
+  seciliDorseler?: string[];
   yonSeciciGoster: boolean;
   durumSatiri: string;
   bildirimler: ReactNode;
@@ -192,6 +194,10 @@ export default function YukBulGorunum({ v }: { v: YukBulVeri }) {
           <div className="mt-4 space-y-3">
             {v.bildirimler}
 
+            {!takip && v.seciliDorseler !== undefined && (
+              <DorseSecici secili={v.seciliDorseler} />
+            )}
+
             {v.yonSeciciGoster && (
               <section className="ana-yon ana-gir !mt-3" style={{ animationDelay: "120ms" }}>
                 <YonSecici yonler={v.yonler} iller={ILLER} cevreler={v.yonCevreleri} tema="acik" />
@@ -213,11 +219,11 @@ export default function YukBulGorunum({ v }: { v: YukBulVeri }) {
                     Şüpheli <span className="text-[#ea580c]">{v.supheli.sayi}</span>
                   </Link>
                 )}
-                <Link href="/ayarlar#ai" className="ana-hap !min-h-9 !text-[12.5px]" title={v.aracFiltreYazi}>
+                <Link href={v.uye ? "/profil" : "/ayarlar#ai"} className="ana-hap !min-h-9 !text-[12.5px]" title={v.aracFiltreYazi}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" className="h-4 w-4 text-[var(--a-indigo)]" aria-hidden>
                     <path d="M4 7h16M7 12h10M10 17h4" />
                   </svg>
-                  Filtreler
+                  {v.uye ? "Ayarlarım" : "Filtreler"}
                 </Link>
               </div>
             </div>
@@ -227,7 +233,12 @@ export default function YukBulGorunum({ v }: { v: YukBulVeri }) {
                 <p className="text-[14.5px] font-semibold text-[#3b4262]">{v.bosMesaj}</p>
                 {v.filtreKaldirHref && (
                   <Link href={v.filtreKaldirHref} className="ana-link mt-2 inline-block">
-                    Filtreyi kaldır · tüm ilanlar
+                    Filtreyi kaldır · tüm ilanları göster
+                  </Link>
+                )}
+                {!v.filtreKaldirHref && v.konumFiltresi && (
+                  <Link href="/ai/yukler?her=1" className="ana-link mt-2 inline-block">
+                    Çevre filtresini kaldır · tüm ilanları göster
                   </Link>
                 )}
               </div>

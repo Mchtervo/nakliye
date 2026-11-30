@@ -6,6 +6,8 @@ import {
   VARSAYILAN_KORIDOR_ILLER,
 } from "@/lib/koridor";
 import { anaPrisma, uyeIstemcisi } from "@/lib/prismaAna";
+import { yuklerAcikBellekSil } from "@/lib/uyeIlan";
+import { uyeSemasiHazirla } from "@/lib/uyeSema";
 import {
   WEB_SITELER,
   siteKaynaginiGarantiEt,
@@ -18,7 +20,7 @@ import {
 let sonBakim = 0;
 let koridorImzaBellek = false;
 const KORIDOR_BAKIM_ANAHTAR = "koridor_temizlik_imza";
-const KORIDOR_BAKIM_IMZA = "2026-11-30-41il-siki-v1";
+const KORIDOR_BAKIM_IMZA = "2026-11-30-41il-omer-v3";
 
 async function semadaKoridorAyarTemizle(
   db: Pick<typeof anaPrisma, "ayar">,
@@ -80,14 +82,69 @@ export async function koridorBakimGaranti(): Promise<void> {
     const aktifKoridor = await semadaKoridorAyarTemizle(anaPrisma, haricSet);
     const koridorSet = new Set<string>(aktifKoridor);
 
-    // Üye şemalarında da eski il kalıntısı varsa temizle
+    // Üye şemalarında eski il kalıntılarını temizle + Ömer dahil kurulumda takılan/dorse bekleyen üyeleri hazırla
     const uyeler = await anaPrisma.uye
-      .findMany({ where: { aktif: true }, select: { id: true } })
+      .findMany({
+        where: { aktif: true },
+        select: {
+          id: true,
+          kullaniciAdi: true,
+          ad: true,
+          sehir: true,
+          kurulumBitti: true,
+        },
+      })
       .catch(() => []);
     for (const u of uyeler) {
-      await semadaKoridorAyarTemizle(uyeIstemcisi(u.id), haricSet).catch(
-        () => null
-      );
+      await uyeSemasiHazirla(u.id).catch(() => null);
+      const uDb = uyeIstemcisi(u.id);
+      await semadaKoridorAyarTemizle(uDb, haricSet).catch(() => null);
+
+      const adBirlesik = `${u.ad || ""} ${u.kullaniciAdi || ""}`.toLocaleLowerCase("tr-TR");
+      const omerMi = /\b(ömer|omer)\b/.test(adBirlesik) || adBirlesik.includes("ömer") || adBirlesik.includes("omer");
+      if (omerMi) {
+        // Ömer'e açık dorse + kapalı dorse + tenteli dorse tanımla, yük ekranını aç ve eski çevre/yön kısıtlarını kaldır!
+        for (const [anahtar, deger] of [
+          [AYAR_ANAHTARLARI.aiAracTipleri, "TENTELI,KAPALI_KASA,SAL_DORSE"],
+          [AYAR_ANAHTARLARI.aiMaxTonaj, "30"],
+          [AYAR_ANAHTARLARI.uyeYukler, "1"],
+          ["arac_konum", "TUM"],
+          ["arac_yon_iller", "[]"],
+        ] as const) {
+          await uDb.ayar
+            .upsert({
+              where: { anahtar },
+              create: { anahtar, deger },
+              update: { deger },
+            })
+            .catch(() => null);
+        }
+        yuklerAcikBellekSil(u.id);
+        const mevcutArac = await uDb.arac.findFirst({ orderBy: { id: "asc" } }).catch(() => null);
+        if (!mevcutArac) {
+          await uDb.arac
+            .create({
+              data: {
+                ad: "Tır · Tenteli",
+                sinif: "TIR",
+                kasaTipi: "TENTELI",
+                kapasiteTon: 28,
+                kasaUzunlukM: 13.6,
+                konumIl: u.sehir || "Ankara",
+                aktif: true,
+              },
+            })
+            .catch(() => null);
+        }
+        if (!u.kurulumBitti) {
+          await anaPrisma.uye
+            .update({
+              where: { id: u.id },
+              data: { kurulumAdim: 3, kurulumBitti: new Date() },
+            })
+            .catch(() => null);
+        }
+      }
     }
 
     // 1) Açıkça koridor dışı veya VARIS olan mevcut ilanları sil (alınmış/seferleşmiş işlere dokunma)

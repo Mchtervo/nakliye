@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import TelefonTuslari from "@/components/TelefonTuslari";
 import BildirimZili from "@/components/BildirimZili";
@@ -27,9 +28,11 @@ export default function AnaSayfaGorunum({
   alacaklar,
   acikAnahtar,
   tirlar,
+  yukBulAdet,
 }: {
   /** Tır (şoför) bazlı bu ayın gelir / gideri */
   tirlar?: ReactNode;
+  yukBulAdet?: number | null;
   selam: string;
   ayAdi: string;
   aylar: AyNetGorunum[];
@@ -76,6 +79,25 @@ export default function AnaSayfaGorunum({
 
           <div className="ana-ic relative z-10">
             <Kisayollar ogeler={kisayollar} />
+
+            {yukBulAdet != null && (
+              <Link
+                href="/ai/yukler"
+                className="mt-4 flex items-center justify-between gap-3 rounded-[1.5rem] bg-gradient-to-r from-[#3730a3] to-[#4f46e5] px-4 py-3.5 text-white shadow-[0_12px_28px_rgba(67,56,202,0.28)] transition active:scale-[0.99]"
+              >
+                <div className="min-w-0">
+                  <p className="text-[16px] font-extrabold leading-tight">
+                    🚛 Yük Bul {yukBulAdet > 0 ? `(${yukBulAdet} güncel ilan)` : ""}
+                  </p>
+                  <p className="mt-0.5 text-[12.5px] text-[#dfe4ff]">
+                    Şehri seç, açık / kapalı / tenteli tır yüklerini gör, tek tuşla yük sahibini ara
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-xl bg-white px-3 py-2 text-[13px] font-extrabold text-[#3730a3]">
+                  İlanları Aç →
+                </span>
+              </Link>
+            )}
 
             <div className="mt-5 space-y-5">
               {yaklasanlar}

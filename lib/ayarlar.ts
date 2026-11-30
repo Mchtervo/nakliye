@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/prisma";
-import { ARAC_TIPLERI, aracKodlariCozumle, standartTirGenislet, type AracTipiKodu } from "@/lib/arac";
+import { aktifBaglam } from "@/lib/baglam";
+import { anaPrisma } from "@/lib/prismaAna";
+import { ARAC_TIPLERI, STANDART_TIR_KODLARI, aracKodlariCozumle, standartTirGenislet, type AracTipiKodu } from "@/lib/arac";
 import {
   bolgeCozumle,
   kesifKelimeleriCozumle,
@@ -251,7 +253,8 @@ const KASADAN_ILAN: Record<string, AracTipiKodu> = {
 
 async function aractanAracTipleri(): Promise<AracTipiKodu[]> {
   const araclar = await prisma.arac.findMany({ select: { sinif: true, kasaTipi: true } }).catch(() => []);
-  if (araclar.length === 0) return [];
+  // Henüz araç kaydı olmayan üyede boş dönüp yanlış sınıfa düşmesin: standart 13.60 tır ailesi (açık/kapalı/tenteli) gelsin
+  if (araclar.length === 0) return [...STANDART_TIR_KODLARI];
   // Hesaptaki tüm araçların kasa tipleri birleşir (3 tırdan biri damperse damper ilanları da gelir)
   const kodlar = new Set<AracTipiKodu>();
   for (const a of araclar) {
@@ -263,12 +266,19 @@ async function aractanAracTipleri(): Promise<AracTipiKodu[]> {
       continue;
     }
     if (a.sinif && a.sinif !== "TIR" && a.sinif !== "DIGER") kodlar.add("KAMYON");
-    if (kasa) kodlar.add(kasa);
-    // Kasa tipi girilmemiş araç: sınıfına uygun her iş (eski davranış)
-    else if (a.sinif === "TIR") for (const t of ARAC_TIPLERI) if (t.kod !== "KAMYON") kodlar.add(t.kod);
-    else return [];
+    if (kasa) {
+      kodlar.add(kasa);
+      // Tır şoförü "Konteyner" seçmiş olsa bile açık/sal dorse ve standart tır yüklerini de taşıyabildiği için sıfır ilanda kalmasın
+      if (a.sinif === "TIR" && a.kasaTipi === "KONTEYNER") {
+        for (const st of STANDART_TIR_KODLARI) kodlar.add(st);
+      }
+    }
+    // Kasa tipi girilmemiş araç: sınıfına uygun her iş
+    else if (a.sinif === "TIR" || a.sinif === "DIGER" || !a.sinif) {
+      for (const t of ARAC_TIPLERI) if (t.kod !== "KAMYON") kodlar.add(t.kod);
+    }
   }
-  return [...kodlar];
+  return kodlar.size > 0 ? [...kodlar] : [...STANDART_TIR_KODLARI];
 }
 
 export async function aiTercihleriOku(): Promise<AiTercihleri> {
@@ -321,8 +331,30 @@ export async function aiTercihleriOku(): Promise<AiTercihleri> {
     .map((p) => ilBul(p.trim()))
     .filter((il): il is string => Boolean(il));
 
-  // Koridor ayarı yoksa varsayılan 8 il. Varsa aynen (ek iller birleştirilir).
-  const koridorHam = a[AYAR_ANAHTARLARI.aiKoridorIller];
+  // Üyelerde koridor listesi doğrudan yöneticinin ortak havuz koridoruyla aynıdır:
+  // admin panelde hangi koridor yükleri çıkıyorsa üyelerde de birebir çıkar!
+  const baglam = await aktifBaglam().catch(() => null);
+  let koridorHam = a[AYAR_ANAHTARLARI.aiKoridorIller];
+  let ortakMaxTonaj = 0;
+  if (baglam && baglam.uyeId !== null) {
+    const ortakAyarlar = await anaPrisma.ayar
+      .findMany({
+        where: {
+          anahtar: {
+            in: [AYAR_ANAHTARLARI.aiKoridorIller, AYAR_ANAHTARLARI.aiMaxTonaj],
+          },
+        },
+      })
+      .catch(() => []);
+    for (const k of ortakAyarlar) {
+      if (k.anahtar === AYAR_ANAHTARLARI.aiKoridorIller && k.deger.trim()) {
+        koridorHam = k.deger;
+      } else if (k.anahtar === AYAR_ANAHTARLARI.aiMaxTonaj) {
+        const n = Number(k.deger);
+        if (Number.isFinite(n) && n > 0) ortakMaxTonaj = Math.round(n);
+      }
+    }
+  }
   const koridorIller =
     koridorHam === undefined
       ? [...VARSAYILAN_KORIDOR_ILLER]
@@ -341,13 +373,18 @@ export async function aiTercihleriOku(): Promise<AiTercihleri> {
     a[AYAR_ANAHTARLARI.maliyetTonaj],
     VARSAYILAN_MALIYET.tonaj
   );
-  // Max tonaj: ayrı ayar varsa onu kullan; yoksa istiap (maliyet.tonaj)
-  const maxTonajCozulmus =
+  // Max tonaj: ayrı ayar varsa onu kullan; yoksa istiap (maliyet.tonaj).
+  // Üyede özel tonaj girilmediyse yöneticinin ortak tonaj üst sınırından (örn. 30t) düşük kalmasın.
+  const hamMaxTonaj =
     Number.isFinite(tonajHam) && tonajHam > 0
       ? Math.round(tonajHam)
       : Number.isFinite(maliyetTonajHam) && maliyetTonajHam > 0
         ? Math.round(maliyetTonajHam)
         : maliyetTonaj;
+  const maxTonajCozulmus =
+    baglam && baglam.uyeId !== null && !(Number.isFinite(tonajHam) && tonajHam > 0) && ortakMaxTonaj > hamMaxTonaj
+      ? ortakMaxTonaj
+      : hamMaxTonaj;
 
   return {
     sehir: a[AYAR_ANAHTARLARI.aiSehir] || null,

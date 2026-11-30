@@ -4,6 +4,23 @@ import Link from "next/link";
 import { m } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
+import { VARSAYILAN_KORIDOR_ILLER } from "@/lib/koridor";
+
+const HIZLI_SEHIRLER = [
+  ...VARSAYILAN_KORIDOR_ILLER,
+  "Gebze",
+  "Tuzla",
+  "Pendik",
+  "Orhanlı",
+  "Ostim",
+  "Kazan",
+  "Aliağa",
+  "İskenderun",
+  "Tarsus",
+  "İnegöl",
+  "Gerede",
+  "Ereğli",
+];
 
 export type RotaCip = { etiket: string; nereden: string; nereye: string };
 export type SekmeOge = { kod: string; ad: string; href: string; rozet: number | null };
@@ -77,15 +94,24 @@ export default function AramaTepsisi({
             git(from, to);
           }}
         >
+          <p className="mb-1.5 text-[12px] font-semibold text-[#5b6280]">
+            Şehir yazıp Yük Ara&apos;ya bas veya alttaki şehirlere dokun:
+          </p>
+          <datalist id="yuk-sehirler">
+            {HIZLI_SEHIRLER.map((il) => (
+              <option key={il} value={il} />
+            ))}
+          </datalist>
           <div className="flex items-stretch gap-1.5">
             <label className="yuk-alan">
               <PinIkon renk="#4f6bff" />
               <span className="min-w-0 flex-1">
-                <span className="yuk-alan-etiket">Nereden</span>
+                <span className="yuk-alan-etiket">Nereden (Çıkış)</span>
                 <input
                   value={from}
                   onChange={(e) => setFrom(e.target.value)}
-                  placeholder="Ankara, Ostim…"
+                  list="yuk-sehirler"
+                  placeholder="Ankara, Gebze, İzmir…"
                   disabled={bekliyor}
                   autoComplete="off"
                   enterKeyHint="search"
@@ -114,11 +140,12 @@ export default function AramaTepsisi({
             <label className="yuk-alan">
               <PinIkon renk="#8b5cf6" />
               <span className="min-w-0 flex-1">
-                <span className="yuk-alan-etiket">Nereye</span>
+                <span className="yuk-alan-etiket">Nereye (Boş bırakılabilir)</span>
                 <input
                   value={to}
                   onChange={(e) => setTo(e.target.value)}
-                  placeholder="Bolu, Gerede…"
+                  list="yuk-sehirler"
+                  placeholder="Tümü (isteğe bağlı)…"
                   disabled={bekliyor}
                   autoComplete="off"
                   enterKeyHint="search"
@@ -132,27 +159,25 @@ export default function AramaTepsisi({
               )}
             </label>
           </div>
-          {/* Ara: yalnız alan değişince (Enter da arar); ✕ ile boşaltıp Ara = filtreyi kaldır */}
-          {(from !== nereden || to !== nereye) && (
-            <div className="mt-2 flex gap-2">
-              <button type="submit" disabled={bekliyor} className="ana-ana-dugme !min-h-10 flex-1 !text-[14px] disabled:opacity-60">
-                {bekliyor ? "Aranıyor…" : "Ara"}
+          <div className="mt-2 flex gap-2">
+            <button type="submit" disabled={bekliyor} className="ana-ana-dugme !min-h-10 flex-1 !text-[14px] disabled:opacity-60">
+              {bekliyor ? "Aranıyor…" : "🔍 Yük Ara"}
+            </button>
+            {(filtreVar || from || to) && (
+              <button
+                type="button"
+                disabled={bekliyor}
+                onClick={() => {
+                  setFrom("");
+                  setTo("");
+                  if (filtreVar) git("", "");
+                }}
+                className="ana-hap !min-h-10 !px-3.5 !text-[13px] font-bold"
+              >
+                ✕ Tüm İlanlar
               </button>
-              {filtreVar && (
-                <button
-                  type="button"
-                  disabled={bekliyor}
-                  onClick={() => {
-                    setFrom(nereden);
-                    setTo(nereye);
-                  }}
-                  className="ana-hap !min-h-10 !px-4"
-                >
-                  Vazgeç
-                </button>
-              )}
-            </div>
-          )}
+            )}
+          </div>
         </form>
       )}
 
@@ -189,14 +214,21 @@ export default function AramaTepsisi({
 
       {alanlar && !ust && cipler.length > 0 && (
         <div className="-mx-3 mt-2.5 flex gap-1.5 overflow-x-auto px-3 [scrollbar-width:none]">
+          <Link
+            href={`/ai/yukler?sekme=${encodeURIComponent(sekme)}`}
+            onClick={gezinmeBaslat}
+            className={`ana-cip !min-h-8 shrink-0 whitespace-nowrap !px-3 !text-[12.5px] ${!nereden && !nereye ? "" : "ana-cip-oneri"}`}
+          >
+            Tüm İlanlar
+          </Link>
           {cipler.map((c) => {
             const secili =
               nereden.toLocaleLowerCase("tr-TR") === c.nereden.toLocaleLowerCase("tr-TR") &&
               nereye.toLocaleLowerCase("tr-TR") === c.nereye.toLocaleLowerCase("tr-TR");
             const p = new URLSearchParams();
             p.set("sekme", sekme);
-            p.set("nereden", c.nereden);
-            p.set("nereye", c.nereye);
+            if (c.nereden) p.set("nereden", c.nereden);
+            if (c.nereye) p.set("nereye", c.nereye);
             return (
               <Link
                 key={c.etiket}

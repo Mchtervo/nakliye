@@ -191,3 +191,68 @@ export async function kisiselTercihKaydet(_o: TercihSonuc, f: FormData): Promise
   revalidatePath("/", "layout");
   return { hata: null, tamam: true };
 }
+
+/** Yönetici: bir üyenin Yük Bul ekranında göreceği dorse/araç tiplerini doğrudan tanımlar (ve Yük Bul'u açar). */
+export async function yoneticiUyeDorseKaydet(uyeId: number, kodlar: string[]): Promise<void> {
+  await yoneticiGerekli();
+  if (!Number.isInteger(uyeId) || uyeId <= 0) throw new Error("Geçersiz üye.");
+  const { ARAC_TIPLERI, standartTirGenislet } = await import("@/lib/arac");
+  const { uyeIstemcisi } = await import("@/lib/prismaAna");
+  const { yuklerAcikBellekSil } = await import("@/lib/uyeIlan");
+
+  const gecerli = ARAC_TIPLERI.map((t) => t.kod).filter((k) => kodlar.includes(k));
+  const sonKodlar = standartTirGenislet(gecerli);
+  const deger = sonKodlar.join(",");
+
+  await uyeSemasiHazirla(uyeId);
+  const uDb = uyeIstemcisi(uyeId);
+  for (const [anahtar, v] of [
+    ["ai_arac_tipleri", deger],
+    ["ai_max_tonaj", "30"],
+    ["uye_yukler_acik", "1"],
+    ["arac_konum", "TUM"],
+    ["arac_yon_iller", "[]"],
+  ] as const) {
+    await uDb.ayar.upsert({ where: { anahtar }, create: { anahtar, deger: v }, update: { deger: v } });
+  }
+  const uye = await anaPrisma.uye.findUnique({ where: { id: uyeId }, select: { kurulumBitti: true, sehir: true } });
+  if (uye && !uye.kurulumBitti) {
+    const mevcutArac = await uDb.arac.findFirst({ orderBy: { id: "asc" } }).catch(() => null);
+    if (!mevcutArac) {
+      await uDb.arac
+        .create({
+          data: {
+            ad: "Tır · Tenteli",
+            sinif: "TIR",
+            kasaTipi: "TENTELI",
+            kapasiteTon: 28,
+            kasaUzunlukM: 13.6,
+            konumIl: uye.sehir || "Ankara",
+            aktif: true,
+          },
+        })
+        .catch(() => null);
+    }
+    await anaPrisma.uye.update({ where: { id: uyeId }, data: { kurulumAdim: 3, kurulumBitti: new Date() } });
+  }
+  yuklerAcikBellekSil(uyeId);
+  await yonetimKaydiYaz("UYE_DORSE_TANIMLA", uyeId, deger || "TUMU");
+  revalidatePath(`/yonetim/uyeler/${uyeId}`);
+  revalidatePath("/ai/yukler");
+}
+
+/** Üye (veya yönetici): Yük Bul ekranının üstünden tek dokunuşla dorse filtresini değiştirir. */
+export async function uyeDorseSec(kodlar: string[]): Promise<void> {
+  const b = await aktifBaglam();
+  if (b.rol === "anonim") return;
+  const { ARAC_TIPLERI, standartTirGenislet } = await import("@/lib/arac");
+  const { prisma } = await import("@/lib/prisma");
+  const gecerli = ARAC_TIPLERI.map((t) => t.kod).filter((k) => kodlar.includes(k));
+  const deger = standartTirGenislet(gecerli).join(",");
+  await prisma.ayar.upsert({
+    where: { anahtar: "ai_arac_tipleri" },
+    create: { anahtar: "ai_arac_tipleri", deger },
+    update: { deger },
+  });
+  revalidatePath("/ai/yukler");
+}

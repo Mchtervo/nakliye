@@ -1,9 +1,82 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { ilanKaldir, sikayetSonuclandir, uyeAktifDegistir, uyeOturumlariniKapat, uyePanelineGir, uyeSifreSifirla } from "@/app/uye-actions";
+import { ilanKaldir, sikayetSonuclandir, uyeAktifDegistir, uyeOturumlariniKapat, uyePanelineGir, uyeSifreSifirla, yoneticiUyeDorseKaydet } from "@/app/uye-actions";
 import AltPanel from "@/components/ana/AltPanel";
 import { Uyari } from "@/components/uyelik/Alanlar";
+
+const DORSE_SECENEKLER = [
+  { kod: "TENTELI", ad: "Tenteli dorse" },
+  { kod: "KAPALI_KASA", ad: "Kapalı dorse" },
+  { kod: "SAL_DORSE", ad: "Açık / Sal dorse" },
+  { kod: "FRIGO", ad: "Frigo" },
+  { kod: "DAMPER", ad: "Damper" },
+  { kod: "LOWBED", ad: "Lowbed" },
+  { kod: "KAMYON", ad: "Kamyon / Kırkayak" },
+] as const;
+
+/** Yönetici: üyeye hangi dorse yüklerinin çıkacağını tek tıkla tanımlar. */
+export function UyeDorseTanimla({ uyeId, ad, baslangic }: { uyeId: number; ad: string; baslangic: string[] }) {
+  const [bekliyor, baslat] = useTransition();
+  const [secili, setSecili] = useState<string[]>(baslangic);
+  const [bilgi, setBilgi] = useState<string | null>(null);
+
+  const degistir = (kod: string) => {
+    setBilgi(null);
+    setSecili((eski) => (eski.includes(kod) ? eski.filter((x) => x !== kod) : [...eski, kod]));
+  };
+
+  const kaydet = (hedefKodlar: string[]) => {
+    setBilgi(null);
+    setSecili(hedefKodlar);
+    baslat(async () => {
+      await yoneticiUyeDorseKaydet(uyeId, hedefKodlar);
+      setBilgi(`${ad} için yük dorse tipleri tanımlandı ve Yük Bul açıldı.`);
+    });
+  };
+
+  return (
+    <section className="rp-kart space-y-3 p-4" aria-label="Göreceği yük dorse tipleri">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-[15px] font-extrabold text-[var(--a-murekkep)]">Göreceği yük tipleri (Dorse)</h2>
+          <p className="text-[12px] text-[var(--a-ikincil)]">Seçilen dorselerin tüm koridor ilanları bu üyenin Yük Bul ekranında anında çıkar.</p>
+        </div>
+        <button
+          type="button"
+          disabled={bekliyor}
+          onClick={() => kaydet(["TENTELI", "KAPALI_KASA", "SAL_DORSE"])}
+          className="ana-hap !min-h-8 !bg-[#eef0ff] !px-3 !text-[12px] !font-bold !text-[#3730a3]"
+        >
+          Açık + Kapalı + Tenteli Tanımla
+        </button>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {DORSE_SECENEKLER.map((d) => {
+          const aktif = secili.includes(d.kod);
+          return (
+            <button
+              key={d.kod}
+              type="button"
+              disabled={bekliyor}
+              onClick={() => degistir(d.kod)}
+              className={`rounded-full border px-3 py-1.5 text-[12.5px] font-bold transition ${
+                aktif ? "border-[#4f46e5] bg-[#4f46e5] text-white" : "border-[var(--a-cizgi)] bg-white text-[#3b4262]"
+              }`}
+            >
+              {aktif ? "✓ " : ""}
+              {d.ad}
+            </button>
+          );
+        })}
+      </div>
+      {bilgi && <Uyari ton="tamam">{bilgi}</Uyari>}
+      <button type="button" disabled={bekliyor} onClick={() => kaydet(secili)} className="ana-ana-dugme w-full !min-h-10 !text-[14px]">
+        {bekliyor ? "Kaydediliyor…" : "Seçili dorse yüklerini tanımla"}
+      </button>
+    </section>
+  );
+}
 
 /** Üye ayrıntısındaki yönetici işlemleri; her biri onay ister, sonuç gerçekten bitince gösterilir. */
 export function UyeIslemleri({ uyeId, aktif, ad }: { uyeId: number; aktif: boolean; ad: string }) {

@@ -6,6 +6,7 @@ import "./globals.css";
 import Nav from "@/components/Nav";
 import UyeSeridi from "@/components/uye/UyeSeridi";
 import { aktifBaglam } from "@/lib/baglam";
+import { koridorBakimGaranti } from "@/lib/ayarlarBakim";
 import { yuklerAcikMi } from "@/lib/uyeIlan";
 import PwaKayit from "@/components/PwaKayit";
 import Guncelleme from "@/components/Guncelleme";
@@ -57,6 +58,7 @@ export default async function RootLayout({
     return null;
   });
   const rol = b?.rol === "admin" ? "admin" : "uye";
+  if (b !== null) await koridorBakimGaranti();
   // Üye "Yük bul"u kapattıysa menüde görünmez
   const yukler = b !== null && b.uyeId !== null ? await yuklerAcikMi() : true;
   return (

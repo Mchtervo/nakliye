@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { aktifBaglam } from "@/lib/baglam";
+import { koridorBakimGaranti } from "@/lib/ayarlarBakim";
+import { gorunurDurumKosulu } from "@/lib/kaynaklar/filtre";
 import { anaPrisma } from "@/lib/prismaAna";
 import { uyeDurumu } from "@/lib/uyeProfil";
 import { prisma } from "@/lib/prisma";
@@ -27,6 +29,7 @@ function selamlama(simdi: Date): string {
 }
 
 export default async function PanelSayfasi() {
+  await koridorBakimGaranti();
   // Yeni üye: kurulum (araç, şehir) bitmeden ana sayfa açılmaz; yarım kaldıysa oradan sürer
   const b = await aktifBaglam();
   if (b.uyeId !== null && !(await uyeDurumu(b.uyeId))?.kurulumBitti) redirect("/kurulum");
@@ -67,9 +70,8 @@ export default async function PanelSayfasi() {
     yuklerAcik
       ? (b.uyeId !== null ? anaPrisma : prisma).yukIlani.count({
           where: {
-            ...(b.uyeId !== null ? { durum: { notIn: ["ARSIV", "ELENDI"] } } : { durum: "YENI" }),
+            ...(b.uyeId !== null ? gorunurDurumKosulu(true) : { durum: "YENI" }),
             OR: [{ koridorTipi: null }, { koridorTipi: { not: "VARIS" } }],
-            // Yük bul sayfasıyla aynı tazelik penceresi (gece koruması dahil)
             sonGorulme: { gte: yeniIlanSinir(simdi) },
           },
         })
@@ -138,6 +140,7 @@ export default async function PanelSayfasi() {
       ayAdi={ayAdi}
       aylar={aylar}
       kisayollar={kisayollar}
+      yukBulAdet={yuklerAcik ? yeniIlan : null}
       yaklasanlar={
         <Suspense fallback={<div className="ana-iskelet h-36" />}>
           <Yaklasanlar />

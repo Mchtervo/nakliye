@@ -5,7 +5,7 @@ import { AnimatePresence, m } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { ilanDurumGuncelle, ilanSikayetEt, ilanSil, ilanYanlisNumara } from "@/app/ai-actions";
+import { ilanDurumGuncelle, ilanIletisimeGecildi, ilanSikayetEt, ilanSil, ilanYanlisNumara } from "@/app/ai-actions";
 import BilgiSorButonu from "@/components/BilgiSorButonu";
 import { aracBelirsizMi, aracTipiAdi } from "@/lib/arac";
 import { fiyatGorunumu, gecenSure } from "@/lib/ilanGorunum";
@@ -238,7 +238,8 @@ export default function YukKart({ ilan, gorunum = "liste" }: { ilan: IlanKartVer
   const varis = ilan.nereye || ilan.varisIl || null;
   const takipte = TAKIP_DURUMLARI.includes(durum);
   const rozet = DURUM_ROZET[durum] ?? (ilan.donusTalebiId || ilan.koridorTipi === "VARIS" ? { yazi: "Dönüş", sinif: "bg-[#ede9fe] text-[#6d28d9]" } : null);
-  const waUrl = ilan.telefon ? whatsappMesajUrl(ilan.telefon, "") : null;
+  const waMesaj = `Merhaba, ${cikis}${varis ? ` → ${varis}` : ""} yükü duruyor mu?`;
+  const waUrl = ilan.telefon ? whatsappMesajUrl(ilan.telefon, waMesaj) : null;
   const bilgi = bilgiSatiri(ilan);
 
   function durumYap(yeni: string) {
@@ -297,7 +298,7 @@ export default function YukKart({ ilan, gorunum = "liste" }: { ilan: IlanKartVer
           <div className="mt-3 space-y-2">
             <div className="grid grid-cols-2 gap-2">
               {ilan.telefon ? (
-                <a href={`tel:${ilan.telefon}`} className="yuk-iletisim">
+                <a href={`tel:${ilan.telefon}`} onClick={() => void ilanIletisimeGecildi(ilan.id)} className="yuk-iletisim">
                   <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4 text-[#16a34a]" aria-hidden>
                     <path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1z" />
                   </svg>
@@ -307,14 +308,14 @@ export default function YukKart({ ilan, gorunum = "liste" }: { ilan: IlanKartVer
                 <span className="yuk-iletisim opacity-40">Ara</span>
               )}
               {waUrl ? (
-                <a href={waUrl} target="_blank" rel="noopener noreferrer" className="yuk-iletisim">
+                <a href={waUrl} target="_blank" rel="noopener noreferrer" onClick={() => void ilanIletisimeGecildi(ilan.id)} className="yuk-iletisim">
                   <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4 text-[#16a34a]" aria-hidden>
                     <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z" />
                   </svg>
-                  Mesaj
+                  WhatsApp
                 </a>
               ) : (
-                <span className="yuk-iletisim opacity-40">Mesaj</span>
+                <span className="yuk-iletisim opacity-40">WhatsApp</span>
               )}
             </div>
             <label className="yuk-durum">
@@ -333,7 +334,40 @@ export default function YukKart({ ilan, gorunum = "liste" }: { ilan: IlanKartVer
             </label>
           </div>
         ) : (
-          <div className="mt-3 flex items-center justify-between gap-2">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {ilan.telefon ? (
+              <a
+                href={`tel:${ilan.telefon}`}
+                onClick={() => void ilanIletisimeGecildi(ilan.id)}
+                className="yuk-iletisim !min-h-10 flex-1 !bg-[#dcfce7] !text-[#15803d]"
+              >
+                <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4 shrink-0 text-[#15803d]" aria-hidden>
+                  <path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1z" />
+                </svg>
+                Ara
+              </a>
+            ) : null}
+            {waUrl ? (
+              <a
+                href={waUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => void ilanIletisimeGecildi(ilan.id)}
+                className="yuk-iletisim !min-h-10 flex-1"
+              >
+                <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4 shrink-0 text-[#16a34a]" aria-hidden>
+                  <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z" />
+                </svg>
+                WhatsApp
+              </a>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setDetay(true)}
+              className="ana-hap !min-h-10 !px-3.5 !text-[13px] font-bold"
+            >
+              Detay
+            </button>
             <button
               type="button"
               disabled={bekliyor || takipte}
@@ -344,13 +378,9 @@ export default function YukKart({ ilan, gorunum = "liste" }: { ilan: IlanKartVer
             >
               <Kalp dolu={takipte} />
             </button>
-            {gorunum === "liste" && rozet && <span className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-bold ${rozet.sinif}`}>{rozet.yazi}</span>}
-            <button type="button" onClick={() => setDetay(true)} className={gorunum === "donus" ? "ana-ana-dugme !min-h-10 flex-1 !text-[14px]" : fiyat.tutar ? "yuk-incele" : "yuk-incele yuk-incele-hafif"}>
-              {gorunum === "donus" ? "İlanı gör" : fiyat.tutar ? "İncele" : "Detayı gör"}
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden>
-                <path d="M5 12h14M13 6l6 6-6 6" />
-              </svg>
-            </button>
+            {gorunum === "liste" && rozet && (
+              <span className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-bold ${rozet.sinif}`}>{rozet.yazi}</span>
+            )}
           </div>
         )}
       </article>
@@ -403,7 +433,8 @@ function IlanDetay({
   const cikis = ilan.nereden || ilan.cikisIl || "?";
   const varis = ilan.nereye || ilan.varisIl || null;
   const takipte = TAKIP_DURUMLARI.includes(ilan.durum);
-  const waUrl = ilan.telefon ? whatsappMesajUrl(ilan.telefon, "") : null;
+  const waMesaj = `Merhaba, ${cikis}${varis ? ` → ${varis}` : ""} yükü duruyor mu?`;
+  const waUrl = ilan.telefon ? whatsappMesajUrl(ilan.telefon, waMesaj) : null;
   const iletisimVar = Boolean(ilan.gonderenUserId || ilan.telefon);
   const bugun = new Date().toDateString() === taze.toDateString();
   const uyarilar = [
@@ -525,7 +556,7 @@ function IlanDetay({
 
               <div className="mt-4 grid grid-cols-2 gap-2">
                 {ilan.telefon ? (
-                  <a href={`tel:${ilan.telefon}`} className="yuk-yesil">
+                  <a href={`tel:${ilan.telefon}`} onClick={() => void ilanIletisimeGecildi(ilan.id)} className="yuk-yesil">
                     <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5" aria-hidden>
                       <path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1z" />
                     </svg>
@@ -535,7 +566,7 @@ function IlanDetay({
                   <span className="yuk-yesil opacity-40">Ara</span>
                 )}
                 {waUrl ? (
-                  <a href={waUrl} target="_blank" rel="noopener noreferrer" className="yuk-yesil">
+                  <a href={waUrl} target="_blank" rel="noopener noreferrer" onClick={() => void ilanIletisimeGecildi(ilan.id)} className="yuk-yesil">
                     <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5" aria-hidden>
                       <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.8 14.2c-.24.68-1.42 1.3-1.96 1.35-.5.05-1.13.07-1.82-.11a16.6 16.6 0 0 1-1.65-.61 12.9 12.9 0 0 1-4.94-4.37c-.37-.5-.94-1.33-.94-2.54s.63-1.8.86-2.05a.9.9 0 0 1 .65-.3h.47c.15 0 .35-.06.55.42.2.5.69 1.7.75 1.83.06.12.1.27.02.43-.08.17-.12.27-.25.41l-.37.43c-.12.12-.25.26-.11.5.15.25.65 1.07 1.4 1.73.96.85 1.77 1.12 2.02 1.24.25.13.4.1.54-.06.15-.17.62-.72.78-.97.17-.25.33-.2.56-.12.23.08 1.45.68 1.7.81.25.12.41.18.47.29.06.1.06.6-.17 1.27z" />
                     </svg>

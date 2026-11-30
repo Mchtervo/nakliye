@@ -1,9 +1,11 @@
 import { notFound } from "next/navigation";
 import FirmaAvatar from "@/components/kasa/FirmaAvatar";
 import YonetimKabuk from "@/components/yonetim/YonetimKabuk";
-import { UyeIslemleri } from "@/components/yonetim/YonetimIslemleri";
+import { UyeDorseTanimla, UyeIslemleri } from "@/components/yonetim/YonetimIslemleri";
+import { aracKodlariCozumle, standartTirGenislet } from "@/lib/arac";
 import { aracEtiketi } from "@/lib/aracTip";
-import { anaPrisma } from "@/lib/prismaAna";
+import { anaPrisma, uyeIstemcisi } from "@/lib/prismaAna";
+import { uyeSemasiHazirMi } from "@/lib/uyeSema";
 import { telefonGoster, telefonTelHref } from "@/lib/telefon";
 import { yoneticiSayfasi } from "@/lib/yetki";
 import { ISLEM_ADI, dkOnce } from "@/lib/yonetimVeri";
@@ -19,10 +21,18 @@ export default async function YonetimUyeDetay({ params }: { params: Promise<{ id
   if (!Number.isInteger(id) || id <= 0) notFound();
   const u = await anaPrisma.uye.findUnique({ where: { id } });
   if (!u) notFound();
-  const [kayitlar, sikayet] = await Promise.all([
+  const [kayitlar, sikayet, uyeDorseAyar] = await Promise.all([
     anaPrisma.yonetimKaydi.findMany({ where: { uyeId: id }, orderBy: { id: "desc" }, take: 10 }),
     anaPrisma.ilanSikayet.count({ where: { uyeId: id } }),
+    uyeSemasiHazirMi(id)
+      ? uyeIstemcisi(id)
+          .ayar.findUnique({ where: { anahtar: "ai_arac_tipleri" } })
+          .catch(() => null)
+      : Promise.resolve(null),
   ]);
+  const seciliDorseler = uyeDorseAyar?.deger
+    ? standartTirGenislet(aracKodlariCozumle(uyeDorseAyar.deger))
+    : ["TENTELI", "KAPALI_KASA", "SAL_DORSE"];
   const t = (u.kurulumTaslak ?? {}) as { sinif?: string; kasaTipi?: string; anaUs?: string; kapasiteTon?: number; plaka?: string };
   const ad = u.ad || u.kullaniciAdi;
   const tel = u.telefon ? telefonTelHref(u.telefon) : null;
@@ -68,6 +78,8 @@ export default async function YonetimUyeDetay({ params }: { params: Promise<{ id
         <span aria-hidden>ⓘ</span>
         <span>Üyenin seferleri, giderleri ve kasası bu panelde gösterilmez. Gerekirse “Üyenin paneline gir” ile bakarsın; giriş işlem kaydına yazılır.</span>
       </p>
+
+      <UyeDorseTanimla uyeId={u.id} ad={ad} baslangic={seciliDorseler} />
 
       <UyeIslemleri uyeId={u.id} aktif={u.aktif} ad={ad} />
 

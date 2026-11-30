@@ -33,7 +33,7 @@ import { yakinCevredeMi, yakinlikYazisi, yuklemeYakinligi } from "@/lib/yakinlik
 
 /** Yakın çevre için aday çıkış illeri (il merkezi km); asıl süzme ilçe mesafesiyle */
 const ADAY_IL_KM = 110;
-import { aktifYolculukVarMi, aktifYolculuklar, yakinIller } from "@/lib/donus";
+import { aktifYolculuklar, yakinIller } from "@/lib/donus";
 
 export const dynamic = "force-dynamic";
 
@@ -51,11 +51,14 @@ const SEKMELER = [
 const DORT_SAAT_MS = 4 * 60 * 60 * 1000;
 
 const VARSAYILAN_CIPLER: RotaCip[] = [
-  { etiket: "Ankara→İstanbul", nereden: "Ankara", nereye: "İstanbul" },
-  { etiket: "İstanbul→Ankara", nereden: "İstanbul", nereye: "Ankara" },
-  { etiket: "Gebze→Ankara", nereden: "Gebze", nereye: "Ankara" },
-  { etiket: "Ankara→Bolu", nereden: "Ankara", nereye: "Bolu" },
-  { etiket: "Kocaeli→Ankara", nereden: "Kocaeli", nereye: "Ankara" },
+  { etiket: "Ankara", nereden: "Ankara", nereye: "" },
+  { etiket: "İstanbul", nereden: "İstanbul", nereye: "" },
+  { etiket: "Kocaeli / Gebze", nereden: "Kocaeli", nereye: "" },
+  { etiket: "Bursa", nereden: "Bursa", nereye: "" },
+  { etiket: "İzmir", nereden: "İzmir", nereye: "" },
+  { etiket: "Konya", nereden: "Konya", nereye: "" },
+  { etiket: "Mersin", nereden: "Mersin", nereye: "" },
+  { etiket: "Adana", nereden: "Adana", nereye: "" },
 ];
 
 
@@ -81,6 +84,7 @@ function rotaCipleri(rotalar: string[]): RotaCip[] {
     gorulen.add(k);
     sonuc.push(c);
   };
+  for (const c of VARSAYILAN_CIPLER) ekle(c);
   for (const r of rotalar) {
     const parca = r
       .split(/[->→]+/)
@@ -91,8 +95,7 @@ function rotaCipleri(rotalar: string[]): RotaCip[] {
     const b = ilBul(parca[1]) || parca[1];
     ekle({ etiket: `${a}→${b}`, nereden: a, nereye: b });
   }
-  for (const c of VARSAYILAN_CIPLER) ekle(c);
-  return sonuc.slice(0, 8);
+  return sonuc.slice(0, 10);
 }
 
 function sekmeHref(
@@ -129,6 +132,7 @@ export default async function AiYuklerSayfasi({
   // Üye: ilanlar ortak listeden (ana şema) salt okunur gelir; takip/gizleme
   // üyenin kendi defterinde. Yöneticinin ilan durumları, görüşmeleri, Telegram
   // kimlikleri üyeye geçmez.
+  await koridorBakimGaranti();
   const uye = (await aktifBaglam()).uyeId !== null;
   // Üye yükleri kapattıysa: ayarlardan açabileceği yere gönder
   if (uye && !(await yuklerAcikMi())) redirect("/profil");
@@ -156,7 +160,6 @@ export default async function AiYuklerSayfasi({
   const neredenHata = Boolean(neredenHam && !cikisIl);
   const nereyeHata = Boolean(nereyeHam && !varisIl);
 
-  await koridorBakimGaranti();
   const tercih = await aiTercihleriOku();
   const koridorIllerListe = koridorIlKumesi(tercih.koridorIller);
   const koridorSikiKosul: Prisma.YukIlaniWhereInput =
@@ -312,14 +315,13 @@ export default async function AiYuklerSayfasi({
   // 23.11: varsayılan çevre süzgeciyken 99 uygun ilanın yalnız 3'ü görünüyordu ("panelde yük yok").
   const [konum, yonler] = await Promise.all([aracKonumu(), aracYonleri()]);
   const yonCevreleri = Object.fromEntries(yonler.map((il) => [il, yakinIller(il).slice(1)]));
-  // Yolculuk açıkken (son 36 saatte boşaltma yeri yazılmış) liste kendiliğinden boşaltma çevresine süzülür;
-  // evdeyken veya 36 saati aşmış unutulan yolculukta tüm bölge görünür.
-  const yolculukAcik = await aktifYolculukVarMi().catch(() => false);
+  // Varsayılan: TÜM koridor ilanları görünür (yakın olanlar en üstte sıralanır).
+  // Yalnız kullanıcı bilerek «çevreye süz» (?yakin=1) dediğinde daraltılır; kimse farkında olmadan ilan kaçırmaz.
   const konumFiltresi = Boolean(
     (konum || yonler.length > 0) &&
       sekme === "YENI" &&
       !rotaFiltresiVar &&
-      (sp.yakin === "1" || (yolculukAcik && sp.her !== "1"))
+      sp.yakin === "1"
   );
   const filtre: Prisma.YukIlaniWhereInput = {
     AND: [
@@ -411,10 +413,10 @@ export default async function AiYuklerSayfasi({
   const siraliHam = yakinOnce
     ? [...ilanlarHam.filter((i) => yakinCevredeMi(konum, i)), ...ilanlarHam.filter((i) => !yakinCevredeMi(konum, i))]
     : ilanlarHam;
-  // İstanbul karşı yaka (Avrupa) yükleri yönetici listesinde gösterilmez (kayıtta kaçanlar dahil)
+  // İstanbul karşı yaka (Avrupa) yükleri yönetici ve üye listesinde gösterilmez (kayıtta kaçanlar dahil)
   const ilanlar = (odakEk ? [odakEk, ...siraliHam] : siraliHam)
     .filter((i) => !konumFiltresi || !konum || i.id === odak || yakinCevredeMi(konum, i))
-    .filter((i) => uye || i.id === odak || yakaKaydaUygunMu(i));
+    .filter((i) => i.id === odak || yakaKaydaUygunMu(i, tercih.koridorIller));
 
   const gorusmeMap = new Map<number, string>();
   // Yöneticinin WhatsApp görüşmeleri üyeye gösterilmez
@@ -630,6 +632,7 @@ export default async function AiYuklerSayfasi({
         konumFiltresi,
         konumLink: konumFiltresi ? "/ai/yukler?her=1" : "/ai/yukler?yakin=1",
         aracFiltreYazi,
+        seciliDorseler: tercih.aracTipleri,
         yonSeciciGoster: sekme === "YENI" && !rotaFiltresiVar,
         durumSatiri:
           iyiSayisi > 0
