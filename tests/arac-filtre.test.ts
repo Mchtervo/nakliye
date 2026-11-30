@@ -4,6 +4,7 @@ import {
   aracKoduBul,
   aracMetniUyuyorMu,
   aracYerAdiMi,
+  kucukAracYukuMu,
   standartTirGenislet,
   tirUzunlukMetre,
   type AracTipiKodu,
@@ -115,5 +116,38 @@ test("aracYerAdiMi, konteyner aktarma, kısa dorse olmaz ve hafif komple 13.60 t
       "MERSİN -> KONYA 1000 KG BİGBAG KOMPLE TIR\n0532 111 22 33"
     ),
     false
+  );
+});
+
+test("küçük kamyonet, Isuzu, on teker, kırkayak ve 1-15 paletlik kapalı araç yükleri kesin elenir", () => {
+  const gorsel3 = [
+    "KARAER NAKLİYAT",
+    "📞 0505 131 3306",
+    "▪ İZMİR ÇİĞLİ - ANKARA 3 PALET KAPALI ARAÇ",
+    "▪ İZMİR ÇİĞLİ - OSMANİYE BAHÇE 8 PALET 5.500 KG KAPALI ARAÇ",
+    "▪ İZMİR ÇİĞLİ - SİLİVRİ 7 PALET 6 TON KAPALI ARAÇ",
+    "▪ SANCAKTEPE - DİLOVASI AÇIK ISUZU",
+  ].join("\n");
+
+  assert.equal(aracKoduBul("AÇIK ISUZU"), "KAMYON");
+  assert.equal(aracKoduBul("kapalı kamyonet"), "KAMYON");
+  assert.equal(kucukAracYukuMu({ aracTipi: "AÇIK ISUZU" }, "SANCAKTEPE - DİLOVASI AÇIK ISUZU"), true);
+  assert.equal(kucukAracYukuMu({ aracTipi: "on teker" }), true);
+  assert.equal(kucukAracYukuMu({ aracTipi: "10 teker açık" }), true);
+  assert.equal(kucukAracYukuMu({ aracTipi: "kırkayak" }), true);
+  assert.equal(kucukAracYukuMu({ aracTipi: "panelvan" }), true);
+  assert.equal(kucukAracYukuMu({ aracTipi: "tır veya kırkayak" }), false);
+
+  assert.equal(
+    parcaYukMu({ yukTipi: "3 palet", tonaj: null, nereden: "İzmir Çiğli", nereye: "Ankara" }, gorsel3),
+    true
+  );
+  assert.equal(
+    parcaYukMu({ yukTipi: "8 palet", tonaj: 6, nereden: "İzmir Çiğli", nereye: "Osmaniye Bahçe" }, gorsel3),
+    true
+  );
+  assert.equal(
+    parcaYukMu({ yukTipi: "7 palet", tonaj: 6, nereden: "İzmir Çiğli", nereye: "Silivri" }, gorsel3),
+    true
   );
 });

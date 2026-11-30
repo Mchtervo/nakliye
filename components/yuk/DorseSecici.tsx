@@ -5,11 +5,10 @@ import { uyeDorseSec } from "@/app/uye-actions";
 
 const SECENEKLER: { ad: string; kodlar: string[] }[] = [
   { ad: "Açık · Kapalı · Tenteli", kodlar: ["TENTELI", "KAPALI_KASA", "SAL_DORSE"] },
-  { ad: "Tüm Dorseler", kodlar: [] },
+  { ad: "Tüm Tır Dorseleri", kodlar: [] },
   { ad: "Frigo", kodlar: ["FRIGO"] },
   { ad: "Damper", kodlar: ["DAMPER"] },
   { ad: "Lowbed", kodlar: ["LOWBED"] },
-  { ad: "Kamyon / Kırkayak", kodlar: ["KAMYON"] },
 ];
 
 function ayniSecimMi(mevcut: string[], hedef: string[]): boolean {

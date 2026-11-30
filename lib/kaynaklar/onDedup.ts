@@ -8,6 +8,8 @@ import { DEDUP_PENCERE_MS } from "@/lib/kaynaklar/kaydet";
 import {
   cepTelefonlariCikar,
   cepTelefonNormalize,
+  cokluYuklemeBasligiMi,
+  indirmeIfadesiVarMi,
   ortakBaglamSatirlari,
   rotaSatiriMi,
   satirlaraBol,
@@ -177,17 +179,22 @@ export function hamRotalariCikar(metin: string): HamRota[] {
   const satirlar = satirlaraBol(metin);
   if (satirlar.length === 0) return [];
 
-  const baglamMetin = satirlar.filter((s) => !rotaSatiriMi(s)).join("\n");
+  const yuklemeBaslikIl =
+    satirlar
+      .filter((s) => cokluYuklemeBasligiMi(s))
+      .flatMap((s) => illeriBul(s))[0] || null;
+  const baglamMetin = satirlar
+    .filter((s) => !rotaSatiriMi(s) && !indirmeIfadesiVarMi(s))
+    .join("\n");
   const baglamIller = illeriBul(baglamMetin);
-  const tumIller = illeriBul(metin);
-  let aktifCikis = baglamIller[0] || tumIller[0] || null;
+  let aktifCikis = yuklemeBaslikIl || baglamIller[0] || null;
 
   const sonuc: HamRota[] = [];
   const gorulen = new Set<string>();
 
   for (const satir of satirlar) {
     if (!rotaSatiriMi(satir)) {
-      if (yuklemeIfadesiVarMi(satir)) {
+      if (cokluYuklemeBasligiMi(satir) || yuklemeIfadesiVarMi(satir)) {
         const bIl = illeriBul(satir)[0];
         if (bIl) aktifCikis = bIl;
       }
@@ -196,8 +203,17 @@ export function hamRotalariCikar(metin: string): HamRota[] {
     const iller = illeriBul(satir);
     let cikis: string | null = null;
     let varis: string | null = null;
+    const ciftBosaltma =
+      iller.length >= 2 &&
+      Boolean(aktifCikis) &&
+      /[+&]/.test(satir) &&
+      !/[-–—>➡→▶►👉]/u.test(satir.replace(/\b\d+\s*-\s*\d+\b/g, "")) &&
+      !yuklemeIfadesiVarMi(satir);
 
-    if (iller.length >= 2) {
+    if (ciftBosaltma && aktifCikis) {
+      cikis = aktifCikis;
+      varis = iller[0];
+    } else if (iller.length >= 2) {
       const yon = satirYonuSec(satir, iller[0], iller[iller.length - 1]);
       cikis = yon.cikisIl;
       varis = yon.varisIl;

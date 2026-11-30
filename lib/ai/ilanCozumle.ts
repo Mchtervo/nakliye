@@ -24,6 +24,8 @@ import {
   AI_MAX_ROTA_PARCA,
   bosAracYukAriyorMu,
   cepTelefonNormalize,
+  cokluYuklemeBasligiMi,
+  indirmeIfadesiVarMi,
   mesajiAiParcalarinaBol,
   rotaSatiriMi,
   rotaSatirSayisi,
@@ -63,12 +65,24 @@ Kurallar:
 - "Ankara > Bolu", "Ankara-Bolu", "Ankaradan Boluya" gibi yazımların hepsi
   çıkış ve varış demektir.
 - YÖN KURALI (SERT): "-dan / -den / -tan / -ten" eki alan veya yanında
-  "yükleme / yükler / sarar / çıkış / çıkışlı" yazan yer HER ZAMAN nereden
-  (yükleme yeri); "-a / -e / -ya / -ye" eki alan veya yanında "iner / indirme /
+  "yükleme / yükler / yüklemeli / sarar / çıkış / çıkışlı" yazan yer HER ZAMAN nereden
+  (yükleme yeri); "-a / -e / -ya / -ye" eki alan veya yanında "iner / indirir / indirme /
   boşaltır / boşaltma / teslim" yazan yer HER ZAMAN nereye (boşaltma yeri) olur.
-  Cümlede önce boşaltma sonra yükleme yazılsa bile ("İzmir'e Ankara'dan",
-  "Bursa iner Konya yükler", "Gebze teslim Ostim çıkışlı") eki/fiili takip et,
-  boşaltma yerini asla nereden'e yazma.
+  Cümlede önce boşaltma sonra yükleme yazılsa veya yükleme satırı mesajın EN ALTINDA olsa bile
+  ("ADANA SARIÇAM İNDİRİR ... TUZLA+ŞEKERPINAR YÜKLER", "İzmir'e Ankara'dan",
+  "Bursa iner Konya yükler") eki/fiili takip et; "İNDİRİR / BOŞALTIR" yazan yeri ASLA nereden'e yazma!
+- ÇOKLU YÜKLEME VE ÇOKLU BOŞALTMA ("+" İŞARETİ — SERT):
+  * "GEBZE+TUZLA YÜKLEME", "TUZLA+ŞEKERPINAR YÜKLER" gibi yanında YÜKLEME/YÜKLER yazan
+    satırdaki TÜM yerler yükleme noktasıdır: nereden="Gebze + Tuzla" (veya "Tuzla + Şekerpınar").
+    Bu satırı ASLA kendi içinde "Gebze → Tuzla" veya "Tuzla → Şekerpınar" rotası sanma!
+    Boşaltma yerleri altındaki veya üstündeki diğer satırlardadır ("ÇORUM KAPALI TIR" → nereye="Çorum").
+  * Ortak yükleme başlığı altında "AKSARAY+MERSİN KAPALI TIR" gibi "+" ile birden çok boşaltma yeri
+    yazılmışsa, nereden ortak yükleme başlığıdır ("Gebze + Tuzla"), nereye="Aksaray + Mersin" olur;
+    ASLA "Aksaray → Mersin" yapma!
+- KÜÇÜK ARAÇ VE PARÇA YÜK YASAĞI (SERT): Sadece TIR / DORSE (13.60, tenteli, kapalı tır,
+  açık/sal dorse, frigo, damper, lowbed) yüklerini çıkar. Kamyonet, panelvan, pikap, açık/kapalı Isuzu,
+  Transit, Sprinter, Ducato, Daily, Canter, 6 teker, 8 teker, 10 teker (on teker), kırkayak ve
+  1–15 paletlik küçük araç / parça yüklerini ASLA listeye ekleme.
 - SATIR KURALI: Tek yük anlatan mesajda alt alta yazılmış Yükleme ve Boşaltma
   satırlarını birleştir ("Yükleme: Ankara" / "Boşaltma: Bursa" → Ankara→Bursa).
   Ancak ÇOK GÜZERGAHLI listelerde farklı satırlardaki şehirleri birbirine karıştırma.
@@ -344,6 +358,72 @@ function ilaniNormalize(
   if (!yerGecerliMi(nereye, baglam)) {
     nereye = null;
     skor = Math.min(skor, 35);
+  }
+
+  // Çoklu yükleme başlığı ve "İNDİRİR / YÜKLER" ters eşleşme koruması:
+  // 1) Model "TUZLA+ŞEKERPINAR YÜKLER" veya "GEBZE+TUZLA YÜKLEME" satırını kendi içinde nereden→nereye sandıysa düzelt.
+  // 2) Model "ADANA SARIÇAM İNDİRİR" satırını nereden'e koyduysa nereye'ye taşı, nereden'i yükleme başlığından al.
+  const tumSatirlar = satirlaraBol(baglam.ham);
+  const yuklemeBasliklari = tumSatirlar.filter((s) => cokluYuklemeBasligiMi(s));
+  const indirmeSatirlari = tumSatirlar.filter(
+    (s) => indirmeIfadesiVarMi(s) && !yuklemeIfadesiVarMi(s) && illeriBul(s).length > 0
+  );
+  const satirIcerir = (satir: string, yer: string | null): boolean => {
+    if (!yer) return false;
+    const sYer = sadelestir(yer);
+    const sSatir = sadelestir(satir);
+    if (sYer && sSatir.includes(sYer)) return true;
+    const il = ilBul(yer);
+    return il !== null && illeriBul(satir).includes(il);
+  };
+  const baslikTemizYer = (satir: string): string =>
+    satir
+      .replace(/\b(bugün|bu\s*gün|yarın|hemen|acil|yükleme\w*|yükl\w*|çıkış\w*|sarar|sarım|kapalı|açık|tır|dorse|13[.,]?60)\b/giu, " ")
+      .replace(/[🔥📍🚛🚚▪•●✅🔸]+/gu, " ")
+      .replace(/\s*\+\s*/g, " + ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+  if (nereden && yuklemeBasliklari.length > 0) {
+    const neredenSadeceIndirme =
+      indirmeSatirlari.some((s) => satirIcerir(s, nereden)) &&
+      !yuklemeBasliklari.some((s) => satirIcerir(s, nereden));
+    if (neredenSadeceIndirme) {
+      const yuklemeYeri = baslikTemizYer(yuklemeBasliklari[0]!) || illeriBul(yuklemeBasliklari[0]!)[0] || null;
+      if (!nereye && yuklemeYeri) {
+        nereye = nereden;
+        nereden = yuklemeYeri;
+      } else if (nereye && yuklemeBasliklari.some((s) => satirIcerir(s, nereye))) {
+        [nereden, nereye] = [nereye, nereden];
+      }
+    }
+  }
+
+  if (nereden && nereye) {
+    const ayniYuklemeBasligi = yuklemeBasliklari.find(
+      (s) => satirIcerir(s, nereden) && satirIcerir(s, nereye)
+    );
+    const baskaRotaSatiriVar = tumSatirlar.some(
+      (s) => !cokluYuklemeBasligiMi(s) && satirIcerir(s, nereden) && satirIcerir(s, nereye)
+    );
+    if (ayniYuklemeBasligi && !baskaRotaSatiriVar) {
+      nereden = baslikTemizYer(ayniYuklemeBasligi) || `${nereden} + ${nereye}`;
+      // Mesajda koridor içinde tek bir "İNDİRİR / BOŞALTIR" satırı varsa varış odur; yoksa varışsız çıkış olur.
+      const uygunIndirme = indirmeSatirlari.filter((s) => {
+        const iller = illeriBul(s);
+        return iller.length > 0 && (!koridor || koridor.size === 0 || iller.every((il) => koridor.has(il)));
+      });
+      if (uygunIndirme.length === 1) {
+        nereye =
+          uygunIndirme[0]!
+            .replace(/\b(iner|indirir|indirme\w*|boşalt\w*|teslim\w*|kapalı|açık|tır|dorse)\b/giu, " ")
+            .replace(/[🔥📍🚛🚚▪•●✅🔸]+/gu, " ")
+            .replace(/\s+/g, " ")
+            .trim() || illeriBul(uygunIndirme[0]!)[0]!;
+      } else {
+        nereye = null;
+      }
+    }
   }
 
   let cikisIl = ilBul(nereden);
@@ -1025,6 +1105,13 @@ function kapsamEleVeTip(
     tip === "TAM" ||
     (tip === "CIKIS" && !ilan.varisIl);
   if (!koridorGecerli) return { ele: "DISI", tip };
+  // Çok noktalı çıkış/varış ("Gebze + Çorlu" veya "Aksaray + Diyarbakır") içinde tek bir koridor dışı il bile varsa ele!
+  if (iller.size > 0 && iller.size < 70) {
+    const ucIller = [...illeriBul(ilan.nereden), ...illeriBul(ilan.nereye)];
+    if (ucIller.some((il) => !iller.has(il))) {
+      return { ele: "DISI", tip: "DISI" };
+    }
+  }
   // Kısa mesajda AI liste dışı varışı yutup varisIl=null bıraktıysa ("Ankara -> Samsun" / "Kayseri -> Malatya") yakala ve ele!
   if (
     !ilan.varisIl &&

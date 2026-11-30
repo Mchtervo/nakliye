@@ -1,5 +1,8 @@
+import { kucukAracYukuMu } from "@/lib/arac";
 import { AYAR_ANAHTARLARI } from "@/lib/ayarlar";
 import { illeriBul } from "@/lib/iller";
+import { parcaYukMu } from "@/lib/kaynaklar/parcaYuk";
+import { rotaSatiriniBul, rotaSatirSayisi } from "@/lib/kaynaklar/rotaDogrula";
 import {
   CIKARILAN_KORIDOR_ILLER,
   koridorIlleriCozumle,
@@ -20,7 +23,7 @@ import {
 let sonBakim = 0;
 let koridorImzaBellek = false;
 const KORIDOR_BAKIM_ANAHTAR = "koridor_temizlik_imza";
-const KORIDOR_BAKIM_IMZA = "2026-11-30-41il-omer-v3";
+const KORIDOR_BAKIM_IMZA = "2026-11-30-41il-tir-v4";
 
 async function semadaKoridorAyarTemizle(
   db: Pick<typeof anaPrisma, "ayar">,
@@ -174,6 +177,35 @@ export async function koridorBakimGaranti(): Promise<void> {
     if (sizintiIdler.length > 0) {
       await anaPrisma.yukIlani.deleteMany({
         where: { id: { in: sizintiIdler } },
+      });
+    }
+
+    // 2.5) Canlı DB'de kalmış kamyonet / Isuzu / on teker / kırkayak ve parça palet kayıtlarını da temizle
+    const kalanIlanlar = await anaPrisma.yukIlani.findMany({
+      where: { durum: { notIn: ["YUKE_DONDU", "ALINDI"] } },
+      select: {
+        id: true,
+        nereden: true,
+        nereye: true,
+        tonaj: true,
+        yukTipi: true,
+        aracTipi: true,
+        aracTipiKod: true,
+        hamMetin: true,
+      },
+    });
+    const kucukVeParcaIdler = kalanIlanlar
+      .filter((x) => {
+        if (x.hamMetin.startsWith("[parça yük]")) return true;
+        const ilgiliSatir =
+          (x.nereden && x.nereye ? rotaSatiriniBul(x.nereden, x.nereye, x.hamMetin) : null) ||
+          (x.hamMetin.length < 400 && rotaSatirSayisi(x.hamMetin) <= 1 ? x.hamMetin : null);
+        return kucukAracYukuMu(x, ilgiliSatir) || parcaYukMu(x, x.hamMetin);
+      })
+      .map((x) => x.id);
+    if (kucukVeParcaIdler.length > 0) {
+      await anaPrisma.yukIlani.deleteMany({
+        where: { id: { in: kucukVeParcaIdler } },
       });
     }
 

@@ -53,3 +53,26 @@ export function gecenSure(tarih: Date): string {
   if (saat < 24) return `${saat} saat önce`;
   return `${Math.floor(saat / 24)} gün önce`;
 }
+
+/**
+ * Ham ilan metnini şoförün rahat okuyacağı şekilde temizler:
+ * sistem etiketlerini, chatbridge.tr filigranını ve alt alta tekrarlanan birebir aynı satırları ayıklar.
+ */
+export function ilanMetniTemizle(hamMetin: string | null | undefined): string {
+  if (!hamMetin) return "";
+  const govde = hamMetin
+    .replace(/^\[(araç tipi|parça yük|tonaj aşımı|elendi)\]\s*/i, "")
+    .replace(/\r\n/g, "\n");
+  const satirlar = govde.split("\n");
+  const temiz: string[] = [];
+  for (const ham of satirlar) {
+    const s = ham.trim();
+    if (/^chatbridge\.tr$/i.test(s)) continue;
+    if (s && temiz.length > 0 && temiz[temiz.length - 1]!.toLocaleLowerCase("tr-TR") === s.toLocaleLowerCase("tr-TR")) {
+      continue;
+    }
+    if (!s && (temiz.length === 0 || temiz[temiz.length - 1] === "")) continue;
+    temiz.push(s);
+  }
+  return temiz.join("\n").trim();
+}

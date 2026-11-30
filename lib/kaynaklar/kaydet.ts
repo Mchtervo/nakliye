@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import type { CozulmusIlan } from "@/lib/ai/ilanCozumle";
+import { kucukAracYukuMu } from "@/lib/arac";
 import { aiTercihleriOku } from "@/lib/ayarlar";
-import { ilBul, sadelestir } from "@/lib/iller";
+import { ilBul, illeriBul, sadelestir } from "@/lib/iller";
 import { yakaKaydaUygunMu } from "@/lib/istanbulYaka";
 import { koridorIlKumesi, koridorKaydaAlinirMi, koridorTipiBelirle } from "@/lib/koridor";
+import { parcaYukMu } from "@/lib/kaynaklar/parcaYuk";
+import { rotaSatiriniBul, rotaSatirSayisi } from "@/lib/kaynaklar/rotaDogrula";
 import { guvenliKirp } from "@/lib/metin";
 import { YENI_ILAN_MS } from "@/lib/ilanTazelik";
 import { paylasimSay } from "@/lib/paylasimSayac";
@@ -363,11 +366,20 @@ export async function ilanlariKaydet(
       );
       continue;
     }
+    // Merkezi küçük araç / parça yük kapısı: web/bot dahil hiçbir kanaldan kamyonet, Isuzu, on teker, kırkayak veya parça palet kayda giremez!
+    const ilgiliSatir =
+      (ilan.nereden && ilan.nereye ? rotaSatiriniBul(ilan.nereden, ilan.nereye, hamMetin) : null) ||
+      (hamMetin.length < 400 && rotaSatirSayisi(hamMetin) <= 1 ? hamMetin : null);
+    if (kucukAracYukuMu(ilan, ilgiliSatir) || parcaYukMu(ilan, hamMetin)) {
+      continue;
+    }
     // Merkezi koridor + İstanbul Anadolu yakası kapısı: web/bot/yuklegel dahil hiçbir kanaldan koridor dışı ilan kayda giremez!
     if (aktifKoridor.size > 0) {
       ilan.koridorTipi = koridorTipiBelirle(aktifKoridor, ilan.cikisIl, ilan.varisIl);
+      const ucIller = [...illeriBul(ilan.nereden), ...illeriBul(ilan.nereye)];
       if (
         !koridorKaydaAlinirMi(aktifKoridor, ilan.cikisIl, ilan.varisIl) ||
+        ucIller.some((il) => !aktifKoridor.has(il)) ||
         !yakaKaydaUygunMu(
           {
             cikisIl: ilan.cikisIl,

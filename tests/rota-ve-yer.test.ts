@@ -4,6 +4,7 @@ import { ilBul, illeriBul } from "../lib/iller.ts";
 import { acikYonBul, hamRotalariCikar, irtibatTelefonuBul, satirYonuSec, telefonlariCikar } from "../lib/kaynaklar/onDedup.ts";
 import {
   bosAracYukAriyorMu,
+  cokluYuklemeBasligiMi,
   elemeSebebi,
   ortakBaglamSatirlari,
   rotaHashleri,
@@ -11,7 +12,9 @@ import {
   satirlaraBol,
   yeniSatirlariSec,
 } from "../lib/kaynaklar/onFiltre.ts";
-import { rotaSatiriniBul } from "../lib/kaynaklar/rotaDogrula.ts";
+import { rotaAyniSatirdaMi, rotaSatiriniBul } from "../lib/kaynaklar/rotaDogrula.ts";
+import { ilanMetniTemizle } from "../lib/ilanGorunum.ts";
+import { ilanPaylasCoz, ilanPaylasYolu } from "../lib/ilanPaylas.ts";
 import { istanbulYakaBul } from "../lib/istanbulYaka.ts";
 import { hepsiKoridorDisiMi } from "../lib/kaynaklar/koridorOnEleme.ts";
 import { batchRotaTekrariMi } from "../lib/kaynaklar/kaydet.ts";
@@ -532,4 +535,61 @@ test("OCR tablo düzleştirme, iPhone kıvrık kesme işareti, bitişik şehirle
     "08502223344",
   ]);
   assert.equal(elemeSebebi("ANKARA/İZMİR AÇIK TIR", new Set(["Ankara", "İzmir"])), null);
+});
+
+test("GEBZE+TUZLA YÜKLEME, TUZLA+ŞEKERPINAR YÜKLER / İNDİRİR ve paylaşım linki doğru çalışır", () => {
+  const gorsel1 = [
+    "TUZLA YÜKLEME",
+    "ODAK LOJİSTİK",
+    "05348245941",
+    "chatbridge.tr",
+    "GEBZE+TUZLA YÜKLEME",
+    "DİYARBAKIR KAPALI TIR 0-15 TON",
+    "ÇORUM KAPALI TIR 0-15 TON",
+    "AKSARAY+MERSİN KAPALI TIR 0-15 TON",
+  ].join("\n");
+
+  assert.equal(cokluYuklemeBasligiMi("GEBZE+TUZLA YÜKLEME"), true);
+  assert.equal(rotaSatiriMi("GEBZE+TUZLA YÜKLEME"), false);
+  assert.equal(rotaAyniSatirdaMi("Gebze", "Tuzla", gorsel1), false);
+  assert.equal(rotaAyniSatirdaMi("Gebze + Tuzla", "Çorum", gorsel1), true);
+  assert.equal(rotaAyniSatirdaMi("Gebze + Tuzla", "Aksaray + Mersin", gorsel1), true);
+
+  const secilen1 = yeniSatirlariSec(gorsel1, new Set());
+  assert.ok(!secilen1.metin.includes("chatbridge.tr"));
+  assert.ok(secilen1.metin.indexOf("GEBZE+TUZLA YÜKLEME") < secilen1.metin.indexOf("ÇORUM KAPALI TIR"));
+
+  const gorsel2 = [
+    "🔥BU GÜN YÜKLEME🔥",
+    "ADANA SARIÇAM İNDİRİR",
+    "🔥KAPALI TIR🔥",
+    "ÇANAKKALE MERKEZ İNDİRİR",
+    "🔥KAPALI TIR🔥",
+    "05449287328",
+    "THERMO LOJİSTİK",
+    "chatbridge.tr",
+    "TUZLA+ŞEKERPINAR YÜKLER",
+    "TUZLA+ŞEKERPINAR YÜKLER",
+  ].join("\n");
+
+  assert.equal(cokluYuklemeBasligiMi("TUZLA+ŞEKERPINAR YÜKLER"), true);
+  assert.equal(rotaSatiriMi("TUZLA+ŞEKERPINAR YÜKLER"), false);
+  assert.equal(rotaSatiriMi("ADANA SARIÇAM İNDİRİR"), true);
+  assert.equal(rotaAyniSatirdaMi("Tuzla", "Şekerpınar", gorsel2), false);
+  assert.equal(rotaAyniSatirdaMi("Tuzla + Şekerpınar", "Adana Sarıçam", gorsel2), true);
+
+  const rotalar2 = hamRotalariCikar(gorsel2);
+  assert.ok(rotalar2.some((r) => r.cikisIl === "İstanbul" && r.varisIl === "Adana"));
+  assert.ok(!rotalar2.some((r) => r.cikisIl === "İstanbul" && r.varisIl === "Kocaeli"));
+
+  // Temiz metin ve imzalı paylaşım linki doğrulaması
+  const temiz = ilanMetniTemizle(`[araç tipi] ${gorsel2}`);
+  assert.ok(!temiz.includes("chatbridge.tr"));
+  assert.equal((temiz.match(/TUZLA\+ŞEKERPINAR YÜKLER/g) || []).length, 1);
+
+  const yol = ilanPaylasYolu(1453);
+  assert.ok(yol.startsWith("/ilan/1453-"));
+  assert.equal(ilanPaylasCoz(yol.slice("/ilan/".length)), 1453);
+  assert.equal(ilanPaylasCoz(yol.slice("/ilan/".length).replace("1453-", "1454-")), null);
+  assert.equal(ilanPaylasCoz("1453-0000000000"), null);
 });

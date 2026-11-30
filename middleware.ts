@@ -29,6 +29,7 @@ export async function middleware(req: NextRequest) {
     pathname === "/kayit" ||
     pathname === "/kosullar" ||
     pathname === "/ilanlar" ||
+    pathname.startsWith("/ilan/") ||
     pathname === "/sifre-unuttum" ||
     pathname === "/oturum-kapandi" ||
     pathname.startsWith("/_next") ||
@@ -66,7 +67,7 @@ export async function middleware(req: NextRequest) {
 
   const url = req.nextUrl.clone();
   url.pathname = "/giris";
-  url.searchParams.set("next", pathname);
+  url.searchParams.set("next", pathname + req.nextUrl.search);
   return NextResponse.redirect(url);
 }
 

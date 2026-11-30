@@ -9,9 +9,12 @@ import { aiTercihleriOku } from "@/lib/ayarlar";
 import { koridorBakimGaranti } from "@/lib/ayarlarBakim";
 import { koridorIlKumesi } from "@/lib/koridor";
 import { aiKapaliMi, aiKullanilabilir } from "@/lib/ai/istemci";
-import { aracTipiAdi } from "@/lib/arac";
+import { aracTipiAdi, kucukAracYukuMu } from "@/lib/arac";
 import { ilBul, sadelestir, sehirHavzasi } from "@/lib/iller";
+import { ilanPaylasYolu } from "@/lib/ilanPaylas";
 import { yemIlanMi } from "@/lib/kaynaklar/onFiltre";
+import { parcaYukMu } from "@/lib/kaynaklar/parcaYuk";
+import { rotaSatiriniBul, rotaSatirSayisi } from "@/lib/kaynaklar/rotaDogrula";
 import { ARAC_ELENDI_ONEK, LISTE_GUVEN, SUPHE_SINIRI, aracKosulu, araciUyuyorMu, gorunurDurumKosulu, tercihKosulu, webKaynakHaricKosulu } from "@/lib/kaynaklar/filtre";
 import YukBulGorunum from "@/components/yuk/YukBulGorunum";
 import type { RotaCip } from "@/components/yuk/AramaTepsisi";
@@ -449,7 +452,16 @@ export default async function AiYuklerSayfasi({
     .filter((i) => !engelliNumaralar.has(numaraAnahtari(i.telefon)))
     // Uygulama satmak için atılan sahte (yem) listeler — kuyruğa girmeden önce de eleniyor
     .filter((i) => !yemIlanMi(sadelestir(i.hamMetin)))
-    // Üye: kendi aracına uymayan (kamyonet, kısa dorse…) ilan görünmez — kod yetmez, metne de bakılır
+    // Küçük kamyonet, Isuzu, on teker, kırkayak ve 1–15 paletlik parça yükler hiçbir listede görünmez
+    .filter((i) => {
+      if (i.id === odak) return true;
+      const temizHam = i.hamMetin.startsWith(ARAC_ELENDI_ONEK) ? i.hamMetin.slice(ARAC_ELENDI_ONEK.length) : i.hamMetin;
+      const ilgiliSatir =
+        (i.nereden && i.nereye ? rotaSatiriniBul(i.nereden, i.nereye, temizHam) : null) ||
+        (temizHam.length < 400 && rotaSatirSayisi(temizHam) <= 1 ? temizHam : null);
+      return !kucukAracYukuMu(i, ilgiliSatir) && !parcaYukMu(i, temizHam);
+    })
+    // Üye: kendi aracına uymayan (frigo, damper, lowbed…) ilan görünmez — kod yetmez, metne de bakılır
     .filter((i) => !uye || i.id === odak || araciUyuyorMu(i, tercih, i.hamMetin))
     .sort((a, b) => {
     // İki şehir: tam rota üstte, sonra aynı çıkış/varış, havza en sonda
@@ -674,6 +686,7 @@ export default async function AiYuklerSayfasi({
           sonGorulme: ilan.sonGorulme,
           donusTalebiId: ilan.donusTalebiId,
           kaynakAd: ilan.kaynak?.ad ?? null,
+          paylasYolu: ilanPaylasYolu(ilan.id),
           ucretYazi: ilan.ucret !== null ? kurustanGiris(ilan.ucret) : null,
           odakli: odak === ilan.id,
           soluk: solukMu(ilan.sonGorulme),

@@ -123,7 +123,7 @@ export function cepTelefonlariCikar(metin: string): string[] {
 const ROTA_ISARETI =
   /[→➡➜—–▶►👉\->]|(\/\s*[A-ZÇĞİÖŞÜa-zçğıöşü]{2,})/u;
 const ROTA_SADE_ISARETI =
-  /\b(den|dan|ten|tan|nereye|nereden|yukleme|yuklemeli|cikis|cikisli|teslim|bosaltma|varis)\b/;
+  /\b(den|dan|ten|tan|nereye|nereden|yukleme|yuklemeli|yukler|yuklenir|sarar|cikis|cikisli|iner|indirir|indirme|bosaltir|teslim|bosaltma|varis)\b/;
 const FIYAT_ISARETI =
   /(\d{3,})\s*(\+|tl|₺|kdv)|(\/\s*ton)|(\b(komple|navlun|bin)\b)/i;
 const ARAC_SADE_ISARETI =
@@ -292,15 +292,42 @@ export function satirlaraBol(metin: string): string[] {
   }
   return parcalar
     .map((s) => s.trim())
+    .filter((s) => !/^chatbridge\.tr$/i.test(s))
     .filter((s) => s.length >= 6 || (s.length >= 3 && illeriBul(s).length > 0));
 }
 
-/** "ANKARA YÜKLEME" / "çıkışlı" / "yüklemeli" — varışsız çıkış sinyali. */
-/** `sadelestir` çıktısında aranır: "YÜKLEMELİ" (İ) ve "çıkışlı" \b ile ham metinde eşleşmiyor. */
-const YUKLEME_KALIP = /\b(yukleme|yuklemeli|cikisli|cikis)\b/;
+/** "ANKARA YÜKLEME" / "GEBZE+TUZLA YÜKLER" / "çıkışlı" / "yüklemeli" — yükleme sinyali. */
+const YUKLEME_KALIP = /\b(yukleme|yuklemeli|yukler|yuklenir|yuklenecek|cikisli|cikis|sarar|sarim)\b/;
+/** "ADANA SARIÇAM İNDİRİR" / "boşaltır" / "iner" / "teslim" — boşaltma/varış sinyali. */
+const INDIRME_KALIP =
+  /\b(iner|indirir|indirme|indirilecek|indir|bosaltir|bosaltma|bosaltmali|bosaltilacak|teslim|teslimat)\b/;
 
 export function yuklemeIfadesiVarMi(metin: string): boolean {
   return YUKLEME_KALIP.test(sadelestir(metin));
+}
+
+export function indirmeIfadesiVarMi(metin: string): boolean {
+  return INDIRME_KALIP.test(sadelestir(metin));
+}
+
+/**
+ * Tek veya çok noktalı ortak yükleme başlığı ("ANKARA YÜKLEME", "GEBZE+TUZLA YÜKLEME",
+ * "TUZLA+ŞEKERPINAR YÜKLER", "DÜZCE YÜKLEMELİ 13.60 TIR").
+ * Bu satırlardaki tüm yerler YÜKLEME noktasıdır; kendi içinde A→B rotası değildir!
+ */
+export function cokluYuklemeBasligiMi(satir: string): boolean {
+  if (!yuklemeIfadesiVarMi(satir) || indirmeIfadesiVarMi(satir)) return false;
+  const farkliIller = new Set(illeriBul(satir));
+  if (farkliIller.size === 0) return false;
+  if (farkliIller.size === 1) return true;
+  if (/[→➡➜▶►👉]|->|=>/u.test(satir)) return false;
+  // 2+ il varsa: "+" / "&" ile birleştirilmişse ("GEBZE+TUZLA YÜKLEME", "TUZLA+ŞEKERPINAR YÜKLER") kesin çoklu yükleme;
+  // "-" varsa ("ANKARA - İSTANBUL BUGÜN YÜKLEME") gerçek A-B rotasıdır, başlık sayılmaz.
+  if (/[+&]/.test(satir)) return true;
+  const sade = sadelestir(satir);
+  const tireliRota = /[-–—]/.test(satir.replace(/\b\d+\s*-\s*\d+\b/g, ""));
+  if (tireliRota || /\b(bugun|bu gun|yarin|hemen|acil)\s+yukleme\b/.test(sade)) return false;
+  return true;
 }
 
 /** Telefon kontrolü — kurtarma / kayıt felsefesi için. */
@@ -316,9 +343,11 @@ export function rotaSatiriMi(satir: string): boolean {
   const sade = sadelestir(satir);
   if (sade.length < 5) return false;
   const iller = illeriBul(satir);
-  // "DÜZCE YÜKLEMELİ 13.60 TIR" veya "👉 ANKARA YÜKLEMELİ KOMPLE" gibi tek illi ortak çıkış başlıkları
-  // rota satırı DEĞİL, ortak bağlam başlığıdır (aksi halde satır tekrarında çıkış ili silinir!).
-  if (iller.length === 1 && yuklemeIfadesiVarMi(satir)) return false;
+  // "DÜZCE YÜKLEMELİ 13.60 TIR", "GEBZE+TUZLA YÜKLEME", "TUZLA+ŞEKERPINAR YÜKLER" gibi ortak yükleme başlıkları
+  // rota satırı DEĞİL, ortak çıkış bağlamıdır (aksi halde Gebze→Tuzla sanılır veya satır tekrarında silinir!).
+  if (cokluYuklemeBasligiMi(satir)) return false;
+  // "ADANA SARIÇAM İNDİRİR" / "ÇORUM BOŞALTIR" gibi açık boşaltma satırları tek illi olsa da rota/varış satırıdır.
+  if (iller.length >= 1 && indirmeIfadesiVarMi(satir) && !yuklemeIfadesiVarMi(satir)) return true;
   // Fiyat + yer veya ok işareti içeren satırlar rota adayıdır.
   if (FIYAT_ISARETI.test(satir) && iller.length > 0) return true;
   if (/[→➡➜▶►👉]/u.test(satir) && iller.length > 0) return true;
@@ -418,28 +447,39 @@ export function mesajiAiParcalarinaBol(
   return parcalar;
 }
 
-function mesajRotaSatirHashleri(metin: string): { satir: string; hash: string }[] {
+function mesajRotaSatirHashleri(metin: string): { satir: string; hash: string; idx: number }[] {
   const satirlar = satirlaraBol(metin);
   if (satirlar.length === 0) return [];
   const mesajTel = telefonAnahtarlariCikar(metin).join(",");
-  const baglamMetin = satirlar.filter((s) => !rotaSatiriMi(s)).join("\n");
-  const ilkBaglamIl = illeriBul(baglamMetin)[0] || "";
+  const baglamSatirlar = satirlar.filter((s) => !rotaSatiriMi(s));
+  const baglamMetin = baglamSatirlar.join("\n");
+  const varsayilanYukleme =
+    baglamSatirlar
+      .filter((s) => cokluYuklemeBasligiMi(s))
+      .map((s) => [...new Set(illeriBul(s))].join("+"))
+      .find(Boolean) ||
+    illeriBul(baglamMetin)[0] ||
+    "";
 
   let aktifYuklemeIl = "";
-  const sonuc: { satir: string; hash: string }[] = [];
-  for (const satir of satirlar) {
+  const sonuc: { satir: string; hash: string; idx: number }[] = [];
+  for (let i = 0; i < satirlar.length; i++) {
+    const satir = satirlar[i]!;
     if (!rotaSatiriMi(satir)) {
-      if (yuklemeIfadesiVarMi(satir)) {
-        const baslikIl = illeriBul(satir)[0];
-        if (baslikIl) aktifYuklemeIl = baslikIl;
+      if (cokluYuklemeBasligiMi(satir) || yuklemeIfadesiVarMi(satir)) {
+        const baslikIller = [...new Set(illeriBul(satir))].join("+");
+        if (baslikIller) aktifYuklemeIl = baslikIller;
       }
       continue;
     }
     const satirTel = telefonAnahtarlariCikar(satir).join(",") || mesajTel;
     const satirIller = [...new Set(illeriBul(satir))];
-    const baglamIl = satirIller.length < 2 ? aktifYuklemeIl || ilkBaglamIl : "";
+    const baglamIl =
+      satirIller.length < 2 || (aktifYuklemeIl && /[+&]/.test(satir) && !/[-–—>➡→▶►👉]/u.test(satir))
+        ? aktifYuklemeIl || varsayilanYukleme
+        : "";
     const ekBaglam = [satirTel, sadelestir(baglamIl)].filter(Boolean).join("|");
-    sonuc.push({ satir, hash: satirHashUret(satir, ekBaglam) });
+    sonuc.push({ satir, hash: satirHashUret(satir, ekBaglam), idx: i });
   }
   return sonuc;
 }
@@ -466,21 +506,23 @@ export function yeniSatirlariSec(
   }
 
   const rotaListesi = mesajRotaSatirHashleri(metin);
-  const yeniRotalar: string[] = [];
+  const yeniIdxSet = new Set<number>();
+  const rotaIdxSet = new Set<number>();
   const yeniHashler: string[] = [];
   let atlanan = 0;
 
-  for (const { satir, hash } of rotaListesi) {
+  for (const { hash, idx } of rotaListesi) {
+    rotaIdxSet.add(idx);
     if (bilinenHashler.has(hash)) {
       atlanan += 1;
       continue;
     }
-    yeniRotalar.push(satir);
+    yeniIdxSet.add(idx);
     yeniHashler.push(hash);
   }
 
   // Hiç rota satırı yoksa (tek güzergahlı düz metin) tüm mesajı hash'le.
-  if (yeniRotalar.length === 0 && atlanan === 0) {
+  if (yeniIdxSet.size === 0 && atlanan === 0) {
     const hash = metinHashUret(metin);
     if (bilinenHashler.has(hash)) {
       return { metin: "", yeniHashler: [], atlanan: 1 };
@@ -488,13 +530,28 @@ export function yeniSatirlariSec(
     return { metin: metin.trim(), yeniHashler: [hash], atlanan: 0 };
   }
 
-  if (yeniRotalar.length === 0) {
+  if (yeniIdxSet.size === 0) {
     return { metin: "", yeniHashler: [], atlanan };
   }
 
-  const baslik = ortakBaglamSatirlari(metin);
+  // Satırların orijinal alt-alta sırasını BOZMA ("GEBZE+TUZLA YÜKLEME" kendi varışlarının üstünde kalsın!)
+  const korunanSatirlar: string[] = [];
+  for (let i = 0; i < satirlar.length; i++) {
+    if (rotaIdxSet.has(i) && !yeniIdxSet.has(i)) continue;
+    const s = satirlar[i]!;
+    if (korunanSatirlar.length > 0 && sadelestir(korunanSatirlar[korunanSatirlar.length - 1]!) === sadelestir(s)) {
+      continue;
+    }
+    korunanSatirlar.push(s);
+  }
+  for (const tel of cepTelefonlariCikar(metin)) {
+    const son10 = tel.slice(-10);
+    if (!korunanSatirlar.some((b) => b.replace(/\D/g, "").includes(son10))) {
+      korunanSatirlar.push(`İrtibat: ${tel}`);
+    }
+  }
   return {
-    metin: [...baslik, ...yeniRotalar].join("\n"),
+    metin: korunanSatirlar.join("\n"),
     yeniHashler,
     atlanan,
   };

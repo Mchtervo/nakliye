@@ -12,7 +12,6 @@ const DORSE_SECENEKLER = [
   { kod: "FRIGO", ad: "Frigo" },
   { kod: "DAMPER", ad: "Damper" },
   { kod: "LOWBED", ad: "Lowbed" },
-  { kod: "KAMYON", ad: "Kamyon / Kırkayak" },
 ] as const;
 
 /** Yönetici: üyeye hangi dorse yüklerinin çıkacağını tek tıkla tanımlar. */

@@ -55,8 +55,15 @@ const TIP_KELIMELER: Record<AracTipiKodu, string[]> = {
     "kisadorse", "kisa dorse", "kisa-dorse", "kisadors",
     // "sal" tek başına çok kısa; kelime sınırı ile bakılır
   ],
-  // panelvan: küçük kapalı araç = kamyonet sınıfı (eskiden kapalı kasa sayılıp listeye giriyordu)
-  KAMYON: ["kamyonet", "kirkayak", "kirk ayak", "40 ayak", "10 teker", "6 teker", "kamyon", "panelvan", "panel van"],
+  // panelvan / isuzu / transit / on teker / kırkayak: küçük araç ve kamyon sınıfı (tır sistemine girmemeli)
+  KAMYON: [
+    "kamyonet", "kirkayak", "kirk ayak", "40 ayak",
+    "10 teker", "on teker", "8 teker", "sekiz teker", "6 teker", "alti teker",
+    "kamyon", "panelvan", "panel van", "pikap",
+    "isuzu", "npr", "nkr", "mitsubishi", "canter", "fuso",
+    "transit", "ducato", "sprinter", "master", "iveco daily",
+    "doblo", "fiorino", "crafter", "transporter", "bongo", "h100", "h 100",
+  ],
   // "konteyner" tek başına ("konteynerden aktarma 13.60 tenteli", "Mersin Konteyner Limanı") DIGER sayılmaz; şasi/dorse olmalı
   DIGER: ["tanker", "silobas", "konteyner sasi", "konteyner dorse", "kilcik dorse", "romork", "havuz dorse", "havuz kasa"],
 };
@@ -103,9 +110,11 @@ export function tirUzunlukMetre(metin: string | null | undefined): number | null
   return Math.round(n * 100) / 100;
 }
 
-/** Kamyon sınıfı araç (kamyonet, kamyon, panelvan, kırkayak, 6/10 teker; ek ve yazım hatası dahil). */
+/** Kamyon ve küçük ticari sınıfı araç (kamyonet, Isuzu, Transit, Sprinter, kırkayak, 6/8/10/on teker vb.). */
 export function kamyonSinifiMi(sade: string): boolean {
-  return /(^|\s)(ka?m[ay]{1,2}o?n+e?t\w*|kmayon\w*|kamyon\w*|panel ?van\w*|kirkayak\w*|kirk ayak|40 ayak|(6|8|10|on|alti|sekiz) ?teker\w*|minivan\w*)/.test(sade);
+  return /(^|\s)(ka?m[ay]{1,2}o?n+e?t\w*|kmayon\w*|kamyon\w*|panel ?van\w*|pikap\w*|kirkayak\w*|kirk ayak|40 ayak|(6|8|10|on|alti|sekiz) ?teker\w*|minivan\w*|isuzu\w*|npr|nkr|canter\w*|fuso\w*|transit\w*|ducato\w*|sprinter\w*|iveco daily|doblo\w*|fiorino\w*|crafter\w*|bongo\w*|h ?100)(\s|$)/.test(
+    sade
+  );
 }
 
 /** Metinde tır işareti var mı (ilan birden çok araç sayıyor olabilir: "kamyon / tır"). */
@@ -135,8 +144,11 @@ export function aracKoduBul(metin: string | null | undefined): AracTipiKodu | nu
     }
   }
 
-  // "tır / kamyon" gibi ilanlarda tır da kabul edildiğinden KAMYON koduyla kilitleme
+  // "tır / kamyon" gibi ilanlarda tır da kabul edildiğinden KAMYON koduyla kilitleme;
+  // ancak tır işareti YOKSA ve metinde kamyonet/isuzu/on teker/kırkayak geçiyorsa ("açık isuzu", "kapalı kamyonet")
+  // baştaki "açık/kapalı" sıfatına aldanmadan doğrudan KAMYON döndür!
   const tirDaVar = tirIsaretiVar(sade);
+  if (!tirDaVar && kamyonSinifiMi(sade)) return "KAMYON";
   let enIyi: { kod: AracTipiKodu; yer: number } | null = null;
   for (const { kod, kelimeler } of ANAHTARLAR) {
     if (kod === "KAMYON" && tirDaVar) continue;
@@ -301,4 +313,24 @@ export function aracYerAdiMi(yer: string | null | undefined): boolean {
     }
   }
   return aracKoduBul(yer) !== null && !sade.includes(" "); // tek kelime araç kodu
+}
+
+/**
+ * İlan (veya ilgili rota satırı) tır kabul etmeyen küçük araç / kamyonet / Isuzu /
+ * 6-8-10 (on) teker / kırkayak işi mi? ("tır veya kamyon" hariç — orada tır da olur.)
+ */
+export function kucukAracYukuMu(
+  ilan: {
+    aracTipi?: string | null;
+    aracTipiKod?: string | null;
+  },
+  satirVeyaMetin?: string | null
+): boolean {
+  const sadeArac = sadelestir(ilan.aracTipi || "");
+  const sadeSatir = sadelestir(satirVeyaMetin || "");
+  const birlesik = `${sadeArac} ${sadeSatir}`.trim();
+  if (!birlesik && ilan.aracTipiKod !== "KAMYON") return false;
+  if (tirIsaretiVar(birlesik)) return false;
+  if (ilan.aracTipiKod === "KAMYON") return true;
+  return kamyonSinifiMi(birlesik);
 }

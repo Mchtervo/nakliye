@@ -4,6 +4,8 @@
  */
 import { ilBul, illeriBul, sadelestir } from "@/lib/iller";
 import {
+  cokluYuklemeBasligiMi,
+  indirmeIfadesiVarMi,
   rotaSatiriMi,
   satirlaraBol,
   yuklemeIfadesiVarMi,
@@ -11,7 +13,7 @@ import {
 
 const KACIS = /[.*+?^${}()|[\]\\]/g;
 
-function yerSatirda(yer: string, satir: string): boolean {
+function tekYerSatirda(yer: string, satir: string): boolean {
   const sadeYer = sadelestir(yer);
   const sadeSatir = sadelestir(satir);
   if (!sadeYer || !sadeSatir) return false;
@@ -20,6 +22,18 @@ function yerSatirda(yer: string, satir: string): boolean {
   }
   const il = ilBul(yer);
   return il !== null && illeriBul(satir).includes(il);
+}
+
+function yerSatirda(yer: string, satir: string): boolean {
+  if (tekYerSatirda(yer, satir)) return true;
+  if (/[+/&]/.test(yer)) {
+    const parcalar = yer
+      .split(/[+/&]+/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    return parcalar.length > 0 && parcalar.every((p) => tekYerSatirda(p, satir));
+  }
+  return false;
 }
 
 /**
@@ -40,6 +54,8 @@ export function rotaAyniSatirdaMi(
   }
 
   for (const satir of satirlar) {
+    // "GEBZE+TUZLA YÜKLEME" veya "TUZLA+ŞEKERPINAR YÜKLER" satırı kendi içinde Gebze→Tuzla rotası DEĞİLDİR!
+    if (cokluYuklemeBasligiMi(satir)) continue;
     if (yerSatirda(nereden, satir) && yerSatirda(nereye, satir)) {
       return true;
     }
@@ -53,23 +69,36 @@ export function rotaAyniSatirdaMi(
     if (yerSatirda(nereden, a) && yerSatirda(nereye, b)) return true;
   }
 
-  // "GEBZE YÜKLEMELİ" başlığı + alt satırda "Urfa+Antep TIR": varış satırı
-  // kendisinden önceki EN YAKIN yükleme başlığına aittir
-  for (let j = 1; j < satirlar.length; j++) {
+  // "GEBZE+TUZLA YÜKLEME" başlığı + alt satırda "ÇORUM KAPALI TIR" / "AKSARAY+MERSİN KAPALI TIR":
+  // varış satırı kendisinden önceki EN YAKIN il içeren yükleme başlığına aittir ("BU GÜN YÜKLEME" gibi ilsiz satırlar atlanır).
+  for (let j = 0; j < satirlar.length; j++) {
+    if (cokluYuklemeBasligiMi(satirlar[j])) continue;
     if (!yerSatirda(nereye, satirlar[j])) continue;
+    let ustteBulundu = false;
     for (let k = j - 1; k >= 0; k--) {
       if (!yuklemeIfadesiVarMi(satirlar[k])) continue;
+      if (illeriBul(satirlar[k]).length === 0) continue;
+      ustteBulundu = true;
       if (yerSatirda(nereden, satirlar[k])) return true;
       break;
     }
+    // Üstte il içeren yükleme başlığı yoksa ve satır açıkça "İNDİRİR / BOŞALTIR" diyorsa alttaki yükleme satırına bak (chatbridge vb.)
+    if (!ustteBulundu && indirmeIfadesiVarMi(satirlar[j])) {
+      for (let k = j + 1; k < satirlar.length; k++) {
+        if (!yuklemeIfadesiVarMi(satirlar[k]) || illeriBul(satirlar[k]).length === 0) continue;
+        if (yerSatirda(nereden, satirlar[k])) return true;
+      }
+    }
   }
 
-  // Ortak çıkış: bağlamda çıkış, rota satırında yalnızca varış (başka çıkış ili yok)
+  // Ortak çıkış: bağlamda çıkış, rota satırında yalnızca varış (çoklu boşaltma "AKSARAY+MERSİN" dahil)
   const baglam = satirlar.filter((s) => !rotaSatiriMi(s)).join("\n");
+  const cIller = new Set(illeriBul(nereden));
+  const vIller = new Set(illeriBul(nereye));
   const cIl = ilBul(nereden);
   const vIl = ilBul(nereye);
-  if (!cIl || !vIl || cIl === vIl) return false;
-  if (!yerSatirda(nereden, baglam) && !illeriBul(baglam).includes(cIl)) {
+  if (!cIl || !vIl || (cIller.size === 1 && vIller.size === 1 && cIl === vIl)) return false;
+  if (!yerSatirda(nereden, baglam) && ![...cIller].some((il) => illeriBul(baglam).includes(il))) {
     return false;
   }
 
@@ -81,7 +110,7 @@ export function rotaAyniSatirdaMi(
     if (yerSatirda(nereden, satir) || illeriBul(satir).includes(cIl)) {
       return true;
     }
-    const baska = illeriBul(satir).filter((il) => il !== vIl && il !== cIl);
+    const baska = illeriBul(satir).filter((il) => !vIller.has(il) && !cIller.has(il));
     if (baska.length === 0) return true;
   }
 

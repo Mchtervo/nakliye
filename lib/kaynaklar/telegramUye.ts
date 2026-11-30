@@ -41,7 +41,9 @@ import { yeniIlanSinir } from "@/lib/ilanTazelik";
 import { kesintiMuafBaslangici } from "@/lib/ai/krediDurumu";
 import { ilBul, illeriBul, sadelestir } from "@/lib/iller";
 import { aiGeceMi, elemeArtir } from "@/lib/kaynaklar/elemeSayac";
+import { kucukAracYukuMu } from "@/lib/arac";
 import { araciUyuyorMu, ilgilileriSuz } from "@/lib/kaynaklar/filtre";
+import { rotaSatiriniBul, rotaSatirSayisi } from "@/lib/kaynaklar/rotaDogrula";
 import { grupOkumaArtir, grupOkumaToplu } from "@/lib/kaynaklar/grupOkumaSayac";
 import { grupIstatistikleri } from "@/lib/kaynaklar/grupTemizlik";
 import {
@@ -1152,24 +1154,20 @@ export async function kuyrugunuCoz(
       tonajMesaj.add(anahtar);
       continue;
     }
-    // Parça yük → kaydet ELENDI (kayıtta dursun, listeye ve bildirime girmesin)
+    // Küçük kamyonet / Isuzu / 6-8-10 (on) teker / kırkayak ve parça palet yükleri veritabanına HİÇ çekilmez!
+    const ilgiliSatir =
+      (ilan.nereden && ilan.nereye ? rotaSatiriniBul(ilan.nereden, ilan.nereye, hamMetin) : null) ||
+      (hamMetin.length < 400 && rotaSatirSayisi(hamMetin) <= 1 ? hamMetin : null);
+    if (kucukAracYukuMu(ilan, ilgiliSatir)) {
+      aracElenen += 1;
+      aracMesaj.add(anahtar);
+      console.log(`[kuyruk] kucukAracRed (kaydedilmedi) ham=#${anahtar} ${ilan.cikisIl}→${ilan.varisIl || "?"} tip=${ilan.aracTipi || "-"}`);
+      continue;
+    }
     if (!parcaGetir && ilan.cikisIl && parcaYukMu(ilan, hamMetin)) {
-      await ilanlariKaydet(
-        kaynaklar.get(anahtar) ?? null,
-        [
-          {
-            ilan: { ...ilan, guvenSkoru: Math.min(ilan.guvenSkoru, 40) },
-            hamMetin: `[parça yük] ${hamMetin}`,
-            gonderenUserId: gonderenler.get(anahtar) ?? null,
-            kaynakMesajId: kaynakMesajlar.get(anahtar) ?? null,
-            hamMesajId: anahtar,
-          },
-        ],
-        { durum: "ELENDI" }
-      );
       parcaElenen += 1;
       parcaMesaj.add(anahtar);
-      console.log(`[kuyruk] parcaYuk→ELENDI ham=#${anahtar} ${ilan.cikisIl}→${ilan.varisIl || "?"}`);
+      console.log(`[kuyruk] parcaYukRed (kaydedilmedi) ham=#${anahtar} ${ilan.cikisIl}→${ilan.varisIl || "?"}`);
       continue;
     }
     if (!ilanKaydaUygunMu(ilan, tercih, koridorSet, hamMetin)) {

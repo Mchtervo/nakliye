@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { ilanDurumGuncelle, ilanIletisimeGecildi, ilanSikayetEt, ilanSil, ilanYanlisNumara } from "@/app/ai-actions";
 import BilgiSorButonu from "@/components/BilgiSorButonu";
 import { aracBelirsizMi, aracTipiAdi } from "@/lib/arac";
-import { fiyatGorunumu, gecenSure } from "@/lib/ilanGorunum";
+import { fiyatGorunumu, gecenSure, ilanMetniTemizle } from "@/lib/ilanGorunum";
 import { tlYazKisa } from "@/lib/para";
 import { whatsappMesajUrl } from "@/lib/whatsapp";
 import RotaCizgi from "@/components/yuk/RotaCizgi";
@@ -57,6 +57,7 @@ export type IlanKartVeri = {
   sonGorulme?: Date | string | null;
   donusTalebiId: number | null;
   kaynakAd: string | null;
+  paylasYolu?: string | null;
   ucretYazi: string | null;
   odakli?: boolean;
   soluk?: boolean;
@@ -241,6 +242,21 @@ export default function YukKart({ ilan, gorunum = "liste" }: { ilan: IlanKartVer
   const waMesaj = `Merhaba, ${cikis}${varis ? ` → ${varis}` : ""} yükü duruyor mu?`;
   const waUrl = ilan.telefon ? whatsappMesajUrl(ilan.telefon, waMesaj) : null;
   const bilgi = bilgiSatiri(ilan);
+  const temizMetin = ilanMetniTemizle(ilan.hamMetin);
+
+  function whatsappPaylas() {
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const yol = ilan.paylasYolu || `/ai/yukler?id=${ilan.id}`;
+    const tamUrl = `${origin}${yol}`;
+    const satirlar = [
+      `🚛 *Yük İlanı:* ${cikis}${varis ? ` → ${varis}` : ""}`,
+      bilgi ? `📦 ${bilgi}` : null,
+      fiyat.tutar ? `💰 ${fiyat.tutar}${fiyat.ek} (${fiyat.alt})` : null,
+      `👉 İlanı aç ve ara: ${tamUrl}`,
+    ].filter(Boolean);
+    const url = `https://wa.me/?text=${encodeURIComponent(satirlar.join("\n"))}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
 
   function durumYap(yeni: string) {
     setDurum(yeni);
@@ -283,6 +299,14 @@ export default function YukKart({ ilan, gorunum = "liste" }: { ilan: IlanKartVer
               <span className="mt-2 block text-[15px] font-bold text-[#3b4262]">{fiyat.alt}</span>
             )}
             {fiyat.tutar && <span className="mt-1 block text-[12.5px] text-[var(--a-ikincil)]">{fiyat.alt}</span>}
+            {temizMetin && (
+              <span className="mt-1.5 line-clamp-2 block rounded-xl bg-[#f6f7fb] px-2.5 py-1.5 text-[12px] leading-snug text-[#3b4262]">
+                {temizMetin}
+              </span>
+            )}
+            <span className="mt-1 block text-[11.5px] font-semibold text-[var(--a-indigo)]">
+              İlanın tamamını görmek için üstüne dokun ›
+            </span>
             {gorunum !== "liste" && ilan.firmaAdi && (
               <span className="mt-1 block truncate text-[13px] font-medium text-[#3b4262]">{ilan.firmaAdi}</span>
             )}
@@ -363,8 +387,22 @@ export default function YukKart({ ilan, gorunum = "liste" }: { ilan: IlanKartVer
             ) : null}
             <button
               type="button"
+              onClick={whatsappPaylas}
+              aria-label="İlanı WhatsApp'tan birine paylaş"
+              className="ana-hap !min-h-10 !px-3 !text-[12.5px] font-bold !text-[#15803d]"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0" aria-hidden>
+                <circle cx="18" cy="5" r="3" />
+                <circle cx="6" cy="12" r="3" />
+                <circle cx="18" cy="19" r="3" />
+                <path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" />
+              </svg>
+              Paylaş
+            </button>
+            <button
+              type="button"
               onClick={() => setDetay(true)}
-              className="ana-hap !min-h-10 !px-3.5 !text-[13px] font-bold"
+              className="ana-hap !min-h-10 !px-3 !text-[12.5px] font-bold"
             >
               Detay
             </button>
@@ -405,8 +443,7 @@ function IlanDetay({
   bekliyor: boolean;
 }) {
   const router = useRouter();
-  const [maliyetAcik, setMaliyetAcik] = useState(true);
-  const [metinAcik, setMetinAcik] = useState(false);
+  const [maliyetAcik, setMaliyetAcik] = useState(false);
   const [islem, baslatIslem] = useTransition();
   // Portal yalnız tarayıcıda (sunucu ve ilk çizim: null)
   const hazir = useSyncExternalStore(bosAbone, () => true, () => false);
@@ -436,6 +473,22 @@ function IlanDetay({
   const waMesaj = `Merhaba, ${cikis}${varis ? ` → ${varis}` : ""} yükü duruyor mu?`;
   const waUrl = ilan.telefon ? whatsappMesajUrl(ilan.telefon, waMesaj) : null;
   const iletisimVar = Boolean(ilan.gonderenUserId || ilan.telefon);
+  const temizMetin = ilanMetniTemizle(ilan.hamMetin);
+  const bilgi = bilgiSatiri(ilan);
+
+  function whatsappPaylas() {
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const yol = ilan.paylasYolu || `/ai/yukler?id=${ilan.id}`;
+    const tamUrl = `${origin}${yol}`;
+    const satirlar = [
+      `🚛 *Yük İlanı:* ${cikis}${varis ? ` → ${varis}` : ""}`,
+      bilgi ? `📦 ${bilgi}` : null,
+      fiyat.tutar ? `💰 ${fiyat.tutar}${fiyat.ek} (${fiyat.alt})` : null,
+      `👉 İlanı aç ve ara: ${tamUrl}`,
+    ].filter(Boolean);
+    const url = `https://wa.me/?text=${encodeURIComponent(satirlar.join("\n"))}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
   const bugun = new Date().toDateString() === taze.toDateString();
   const uyarilar = [
     !ilan.varisIl && ilan.cikisIl ? "Varış belirtilmemiş" : null,
@@ -578,11 +631,15 @@ function IlanDetay({
               </div>
 
               <div className="mt-2 grid grid-cols-3 gap-2">
-                {iletisimVar ? (
-                  <BilgiSorButonu ilanId={ilan.id} gonderenUserId={ilan.gonderenUserId} telefon={ilan.telefon} etiket="Bilgi sor" sinif="yuk-ikincil yuk-ikincil-soru w-full disabled:opacity-50" />
-                ) : (
-                  <span className="yuk-ikincil opacity-40">Bilgi sor</span>
-                )}
+                <button type="button" onClick={whatsappPaylas} className="yuk-ikincil !text-[#15803d]">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden>
+                    <circle cx="18" cy="5" r="3" />
+                    <circle cx="6" cy="12" r="3" />
+                    <circle cx="18" cy="19" r="3" />
+                    <path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" />
+                  </svg>
+                  Paylaş
+                </button>
                 <button type="button" disabled={bekliyor || takipte} onClick={() => durumYap("ILGILENIYOR")} className="yuk-ikincil disabled:opacity-60">
                   <Ik ad="isaret" />
                   {takipte ? "Takipte" : "Takibe al"}
@@ -592,6 +649,27 @@ function IlanDetay({
                   {islem ? "Açılıyor…" : "Seferime ekle"}
                 </button>
               </div>
+              {iletisimVar && !ilan.uye && (
+                <div className="mt-2">
+                  <BilgiSorButonu ilanId={ilan.id} gonderenUserId={ilan.gonderenUserId} telefon={ilan.telefon} etiket="Asistanla bilgi sor" sinif="yuk-ikincil yuk-ikincil-soru w-full disabled:opacity-50" />
+                </div>
+              )}
+
+              {temizMetin && (
+                <section className="mt-4 rounded-2xl border border-[#dfe4f7] bg-[#f8f9fe] p-4">
+                  <p className="text-[14px] font-extrabold text-[var(--a-murekkep)]">
+                    📋 İlanın Tam Açıklaması (Yük Sahibinin Yazdığı)
+                  </p>
+                  <p className="mt-2 whitespace-pre-wrap text-[14px] leading-relaxed text-[#252b46]">
+                    {temizMetin}
+                  </p>
+                  {ilan.kaynakAd && (
+                    <p className="mt-2 border-t border-[#e5e9f7] pt-2 text-[11.5px] text-[var(--a-ikincil)]">
+                      Kaynak: {ilan.kaynakAd}
+                    </p>
+                  )}
+                </section>
+              )}
 
               {maliyetSatirlari.length > 0 && (
                 <section className="yuk-maliyet mt-4">
@@ -657,18 +735,6 @@ function IlanDetay({
                   </Link>
                 </p>
               )}
-
-              <div className="mt-4">
-                <button type="button" onClick={() => setMetinAcik((v) => !v)} aria-expanded={metinAcik} className="ana-link">
-                  {metinAcik ? "İlan metnini gizle" : "İlan metnini göster"}
-                </button>
-                {metinAcik && (
-                  <p className="mt-2 whitespace-pre-wrap rounded-2xl bg-[#f6f7fb] px-4 py-3 text-[13px] leading-relaxed text-[#3b4262]">
-                    {ilan.hamMetin}
-                    {ilan.kaynakAd && <span className="mt-2 block text-[11.5px] text-[var(--a-ikincil)]">Kaynak: {ilan.kaynakAd}</span>}
-                  </p>
-                )}
-              </div>
 
               <div className="mt-5 flex flex-wrap gap-2 border-t border-[var(--a-cizgi)] pt-4">
                 {ilan.durum !== "ALINDI" && (
