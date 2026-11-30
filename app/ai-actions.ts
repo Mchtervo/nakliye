@@ -650,7 +650,7 @@ export async function aiTercihKaydet(
     .split(/[,\n;]/)
     .map((p) => p.trim())
     .filter(Boolean)
-    .slice(0, 40);
+    .slice(0, 81);
   const koridorCozulmus: string[] = [];
   if (koridorParca.length === 0) {
     koridorCozulmus.push(...VARSAYILAN_KORIDOR_ILLER);

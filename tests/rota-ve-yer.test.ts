@@ -17,11 +17,15 @@ import { hepsiKoridorDisiMi } from "../lib/kaynaklar/koridorOnEleme.ts";
 import { batchRotaTekrariMi } from "../lib/kaynaklar/kaydet.ts";
 import { parcaYukMu } from "../lib/kaynaklar/parcaYuk.ts";
 import {
+  gonderenTelefonu,
   hizSiniriHatasiMi,
   whatsappLinkleri,
+  whatsappMetni,
   yukGrubuAdiMi,
 } from "../lib/kaynaklar/whatsapp.ts";
 import { katilimRedSebebi, yukBasligiMi } from "../lib/bolgeler.ts";
+import { koridorKaydaAlinirMi, VARSAYILAN_KORIDOR_ILLER } from "../lib/koridor.ts";
+import { ocrTabloDuzlestir } from "../lib/kaynaklar/fotoOku.ts";
 import { whatsappMesajUrl } from "../lib/whatsapp.ts";
 import {
   cookieEditoruPlaywrightaCevir,
@@ -362,7 +366,7 @@ test("fbGonderiTazeMi: Türkçe 15d (dakika), 2s (saat) ile 3g (gün) ve 2h (haf
   assert.equal(fbGonderiTazeMi("John Logistics · 3d · Public"), false);
 });
 
-test("yukGrubuAdiMi, katilimRedSebebi ve hepsiKoridorDisiMi: karma tır gruplarını, nakliye borsasını ve dönüş (VARIS) rotalarını korur", () => {
+test("yukGrubuAdiMi, katilimRedSebebi ve hepsiKoridorDisiMi: Sivas, Çanakkale, Malatya ve Samsun dahil tek ucu koridor dışı rotaları sıkı eler", () => {
   assert.equal(yukGrubuAdiMi("TÜRKİYE TIR KAMYON KAMYONET YÜK GRUBU"), true);
   assert.equal(yukGrubuAdiMi("NAKLİYECİLER YÜK PAZARI"), true);
   assert.equal(yukGrubuAdiMi("Sadece Panelvan Kamyonet Şehir İçi"), false);
@@ -371,12 +375,27 @@ test("yukGrubuAdiMi, katilimRedSebebi ve hepsiKoridorDisiMi: karma tır gruplar�
   assert.equal(katilimRedSebebi("Türkiye Nakliye Borsası (REKLAM YASAK - SOHBETSİZ)"), null);
   assert.equal(katilimRedSebebi("Ankara - Trabzon Tır Yük İlanları"), null);
   assert.equal(katilimRedSebebi("Karadeniz Yıldızı Lojistik"), null);
+  assert.ok(katilimRedSebebi("Sivas Yük ve Nakliye İlanları"));
+  assert.ok(katilimRedSebebi("Çanakkale Tır Garajı"));
+  assert.ok(katilimRedSebebi("Malatya Nakliyeciler Grubu"));
+  assert.ok(katilimRedSebebi("Samsun Yük Borsası"));
+
+  // Varsayılan 41 il içinde Sivas, Çanakkale, Malatya, Samsun yer almaz
+  assert.equal(VARSAYILAN_KORIDOR_ILLER.length, 41);
+  for (const cikarilan of ["Sivas", "Çanakkale", "Malatya", "Samsun"]) {
+    assert.equal(VARSAYILAN_KORIDOR_ILLER.includes(cikarilan), false, `${cikarilan} koridorda olmamalı`);
+    assert.equal(koridorKaydaAlinirMi(VARSAYILAN_KORIDOR_ILLER, "Ankara", cikarilan), false);
+    assert.equal(koridorKaydaAlinirMi(VARSAYILAN_KORIDOR_ILLER, cikarilan, "Ankara"), false);
+  }
+  assert.equal(koridorKaydaAlinirMi(VARSAYILAN_KORIDOR_ILLER, "Ankara", "Bursa"), true);
+  assert.equal(koridorKaydaAlinirMi(VARSAYILAN_KORIDOR_ILLER, "Ankara", null), true);
 
   const koridor = new Set(["Ankara", "Kocaeli"]);
-  // Dönüş yükü (Erzurum -> Ankara) varışı koridorda olduğu için ön elemede kapatılmaz
-  assert.equal(hepsiKoridorDisiMi("ERZURUM -> ANKARA 13.60 TIR\n0532 111 22 33", koridor), false);
-  // Varışı koridor dışına giden (Ankara -> Erzurum) kapatılır
-  assert.equal(hepsiKoridorDisiMi("ANKARA -> ERZURUM 13.60 TIR\n0532 111 22 33", koridor), true);
+  // Tek ucu koridor dışında olan rotalar (hem Erzurum -> Ankara hem Ankara -> Erzurum) AI'den önce kapatılır
+  assert.equal(hepsiKoridorDisiMi("ERZURUM -> ANKARA 13.60 TIR\n0532 111 22 33", koridor), true);
+  assert.equal(hepsiKoridorDisiMi("SAMSUN -> ANKARA 13.60 TIR\n0532 111 22 33", koridor), true);
+  assert.equal(hepsiKoridorDisiMi("ANKARA -> SİVAS 13.60 TIR\n0532 111 22 33", koridor), true);
+  assert.equal(hepsiKoridorDisiMi("ANKARA -> KOCAELİ 13.60 TIR\n0532 111 22 33", koridor), false);
   // Karma listede bir rota koridor dışı olsa bile diğer satır çözülmemişse tüm mesaj çöpe atılmaz
   assert.equal(
     hepsiKoridorDisiMi("ANKARA -> ERZURUM 13.60 TIR\nORGANİZE SANAYİ -> KOCAELİ 13.60 TIR\n0532 111 22 33", koridor),
@@ -413,9 +432,9 @@ test("fbBudama: yabancı/alakasız grup adlarını yakalar, tır koridor yük si
   assert.equal(fbGrupAdiKesinCikisSebebi("TÜRKİYE TIR KAMYON YÜK İLANLARI", koridor), null);
   assert.equal(fbGrupAdiKesinCikisSebebi("ANKARA BURSA NAKLİYE BORSASI", koridor), null);
 
-  // Dedup öncesi koridor yük sinyali kalkanı
+  // Dedup öncesi koridor yük sinyali kalkanı (iki ucu da koridorda veya açık varışlı koridor yüklemesi)
   assert.equal(fbKoridorYukSinyaliMi("ANKARA -> BURSA 13.60 KAPALI TIR 0532 111 22 33", koridor), true);
-  assert.equal(fbKoridorYukSinyaliMi("ERZURUM -> ANKARA DÖNÜŞ YÜKÜ 13.60 TIR 0532 111 22 33", koridor), true);
+  assert.equal(fbKoridorYukSinyaliMi("ERZURUM -> ANKARA DÖNÜŞ YÜKÜ 13.60 TIR 0532 111 22 33", koridor), false);
   assert.equal(fbKoridorYukSinyaliMi("MERSİN YÜKLEMELİ 13.60 TENTELİ 0532 111 22 33", koridor), true);
 
   // Yurt dışı / kamyonet / boş araç koridor yük sinyali sayılmaz, çöp sayılır
@@ -425,4 +444,92 @@ test("fbBudama: yabancı/alakasız grup adlarını yakalar, tır koridor yük si
   assert.equal(fbCopGonderiMi("İSTANBUL -> ALMANYA FRİGO 0532 111 22 33"), true);
   assert.equal(fbCopGonderiMi("ANKARA -> BURSA DOBLO PANELVAN 0532 111 22 33"), true);
   assert.equal(fbCopGonderiMi("ANKARA -> BURSA 13.60 TIR KAMYON KAMYONET 0532 111 22 33"), false);
+});
+
+test("whatsappMetni ve gonderenTelefonu: düzenlenen mesajları, alıntıları, iPhone vCard'ı ve şoför sorusu korumasını doğru işler", () => {
+  // Baileys v7 editedMessage -> protocolMessage.editedMessage katmanı
+  const duzenlenen = whatsappMetni({
+    editedMessage: {
+      message: {
+        protocolMessage: {
+          editedMessage: {
+            extendedTextMessage: { text: "ANKARA -> BURSA 13.60 TIR 0532 111 22 33" },
+          },
+        },
+      },
+    },
+  });
+  assert.equal(duzenlenen, "ANKARA -> BURSA 13.60 TIR 0532 111 22 33");
+
+  // Aynı komisyoncu eski ilanını alıntılayıp "GÜNCEL" yazdığında birleşir
+  const ayniKisiAlinti = whatsappMetni(
+    {
+      extendedTextMessage: {
+        text: "GÜNCEL ACİL ARAÇ LAZIM",
+        contextInfo: {
+          participant: "905321112233@s.whatsapp.net",
+          quotedMessage: { conversation: "ANKARA -> İZMİR 13.60 TENTELİ TIR" },
+        },
+      },
+    },
+    0,
+    "905321112233@s.whatsapp.net"
+  );
+  assert.ok(ayniKisiAlinti?.includes("ANKARA -> İZMİR") && ayniKisiAlinti?.includes("GÜNCEL"));
+
+  // Farklı bir şoför "Fiyat nedir?" diye sorduğunda alıntı birleştirilip şoförün numarası ilana yapıştırılmaz!
+  const soforSorusu = whatsappMetni(
+    {
+      extendedTextMessage: {
+        text: "Abi kaç ton fiyat nedir?",
+        contextInfo: {
+          participant: "905321112233@s.whatsapp.net",
+          quotedMessage: { conversation: "ANKARA -> İZMİR 13.60 TENTELİ TIR" },
+        },
+      },
+    },
+    0,
+    "905449998877@s.whatsapp.net"
+  );
+  assert.equal(soforSorusu, "Abi kaç ton fiyat nedir?");
+
+  // iPhone parantezli vCard ve kurumsal/hosted JID telefon çıkarımı
+  const vcard = whatsappMetni({
+    contactMessage: {
+      displayName: "Özkan Lojistik",
+      vcard: "BEGIN:VCARD\nTEL;type=CELL:+90 (532) 444 55 66\nEND:VCARD",
+    },
+  });
+  assert.ok(vcard?.includes("05324445566"));
+  assert.equal(gonderenTelefonu({ participantAlt: "905351234567_1:0@hosted" }), "05351234567");
+  assert.equal(gonderenTelefonu({ participant: "903124445566@s.whatsapp.net" }), "03124445566");
+});
+
+test("OCR tablo düzleştirme, iPhone kıvrık kesme işareti, bitişik şehirler, emoji ve sabit hat telefonlar eksiksiz çözülür", () => {
+  const mdTablo = ocrTabloDuzlestir(
+    "<think>tablo okunuyor</think>\n| ÇIKIŞ | VARIŞ | ARAÇ |\n| --- | --- | --- |\n| ANKARA OSTİM | İZMİR ALİAĞA | 13.60 TENTELİ |"
+  );
+  assert.ok(mdTablo.includes("ANKARA OSTİM - İZMİR ALİAĞA - 13.60 TENTELİ"));
+
+  // Çok sütunlu pipe (|) satırı parçalanmaz, aynı satırda kalır
+  const satirlar = satirlaraBol("ANKARA OSTİM | İZMİR ALİAĞA | 13.60 TENTELİ | 24 TON");
+  assert.equal(satirlar.length, 1);
+  assert.ok(satirlar[0].includes("ANKARA") && satirlar[0].includes("İZMİR"));
+
+  // iPhone kıvrık kesme işareti (’), bitişik şehirler ve noktalı il kısaltmaları
+  const yon = acikYonBul("İZMİR’E ANKARA’DAN 13.60 TIR");
+  assert.deepEqual(yon, { cikisIl: "Ankara", varisIl: "İzmir" });
+  assert.deepEqual(illeriBul("BOLUBURSA 13.60 TIR"), ["Bolu", "Bursa"]);
+  assert.deepEqual(illeriBul("ANKARADANİZMİRE KAPALI TIR"), ["Ankara", "İzmir"]);
+  assert.equal(ilBul("Ç.KALE"), "Çanakkale");
+  assert.equal(ilBul("K.KALE"), "Kırıkkale");
+
+  // Emoji rakamlı cep, geniş OCR boşluklu cep, sabit hat ve 0850 kurumsal numara + büyük Türkçe İ/Ç sinyal testi
+  assert.deepEqual(telefonlariCikar("İrtibat: 0️⃣5️⃣3️⃣2️⃣ 111 22 33"), ["05321112233"]);
+  assert.deepEqual(telefonlariCikar("Tel: 0544   123   45   67 / 0312 345 67 89 / 0850 222 33 44"), [
+    "05441234567",
+    "03123456789",
+    "08502223344",
+  ]);
+  assert.equal(elemeSebebi("ANKARA/İZMİR AÇIK TIR", new Set(["Ankara", "İzmir"])), null);
 });

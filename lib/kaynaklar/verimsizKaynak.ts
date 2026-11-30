@@ -64,8 +64,7 @@ function yukAdayiMi(metin: string, koridor: Set<string>): boolean {
   if (tumIller.length === 0) return false;
   const koridorSayisi = tumIller.filter((il) => koridor.has(il)).length;
   if (koridorSayisi >= 2) return true;
-  if (tumIller.length >= 2 && koridorSayisi >= 1) return true; // dönüş yükü (VARIS)
-  return koridorSayisi >= 1 && yuklemeIfadesiVarMi(metin); // açık varışlı yükleme (CIKIS)
+  return tumIller.length === 1 && koridorSayisi === 1 && yuklemeIfadesiVarMi(metin); // açık varışlı yükleme (CIKIS)
 }
 
 /** Kaynak başına son penceredeki mesaj ve yük adayı sayısı (susturulmuş mesajlar dahil). */
@@ -115,7 +114,7 @@ export async function verimsizKaynaklariGuncelle(simdi = new Date()): Promise<Se
   const bugun = new Date(simdi.getTime() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const son = await prisma.ayar.findUnique({ where: { anahtar: SON_KONTROL_ANAHTAR } });
   // ":aday4" eki: GSM/OCR/Facebook tazelik düzeltmeleri sonrası eski hatalı "7 günde..." susturmaları bir kez temizlenir
-  if (son?.deger === `${bugun}:aday4`) return sessizKaynaklar(simdi);
+  if (son?.deger === `${bugun}:aday5`) return sessizKaynaklar(simdi);
 
   const bas = new Date(simdi.getTime() - PENCERE_GUN * GUN_MS);
   const koridor = new Set(koridorIlKumesi((await aiTercihleriOku()).koridorIller));
@@ -144,7 +143,7 @@ export async function verimsizKaynaklariGuncelle(simdi = new Date()): Promise<Se
   const ilanSay = new Map(ilanlar.map((i) => [i.kaynakId, i._count]));
   for (const i of ilanMesaj) ilanSay.set(i.kaynakId, Math.max(ilanSay.get(i.kaynakId) ?? 0, i._count));
   // Eski (hatalı sayımla) susturulanlar bir kez bırakılır; gerçekten verimsizse yeniden susturulur
-  const mevcut = son?.deger?.endsWith(":aday4") ? mevcutHam : mevcutHam.filter((s) => !s.sebep.startsWith("7 günde"));
+  const mevcut = son?.deger?.endsWith(":aday5") ? mevcutHam : mevcutHam.filter((s) => !s.sebep.startsWith("7 günde"));
   const korumaSinir = new Date(simdi.getTime() - 3 * GUN_MS);
   const kaynaklar = await prisma.ilanKaynagi
     .findMany({
@@ -192,8 +191,8 @@ export async function verimsizKaynaklariGuncelle(simdi = new Date()): Promise<Se
   });
   await prisma.ayar.upsert({
     where: { anahtar: SON_KONTROL_ANAHTAR },
-    create: { anahtar: SON_KONTROL_ANAHTAR, deger: `${bugun}:aday4` },
-    update: { deger: `${bugun}:aday4` },
+    create: { anahtar: SON_KONTROL_ANAHTAR, deger: `${bugun}:aday5` },
+    update: { deger: `${bugun}:aday5` },
   });
 
   const eklenen = liste.filter((s) => !mevcut.some((m) => m.id === s.id));

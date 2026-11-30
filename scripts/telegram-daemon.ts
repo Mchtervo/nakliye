@@ -136,18 +136,24 @@ function gorselMedyaVarMi(msg: Api.Message): boolean {
   return false;
 }
 
+const sonTgGonderenTel = new Map<string, { tel: string; ms: number }>();
+
 /**
- * Telegram mesajının metnini, buton/entity linklerini, varsa fotoğraf OCR tablosunu
- * ve numarasızsa yazar/kanal başlığı telefonunu birleştirir.
+ * Telegram mesajının metnini, buton/entity linklerini, varsa yanıtlanan (replyTo) mesajı,
+ * fotoğraf OCR tablosunu, çoklu fotoğraf albümü telefon mirasını ve yazar/kanal telefonunu birleştirir.
  */
 async function zenginTelegramMetni(
   client: TelegramClient | null,
   msg: Api.Message,
   kaynakAd: string,
-  ocrIzin = true
+  ocrIzin = true,
+  alintiDerinlik = 0
 ): Promise<string | null> {
   const ham = typeof msg.message === "string" ? msg.message.trim() : "";
   let metin = butonVeLinkleriEkle(ham, msg);
+  const peerAnahtar = String(msg.peerId ? utils.getPeerId(msg.peerId) : "");
+  const gonderenUid = gonderenUserIdBul(msg) || String(msg.groupedId || "");
+  const mirasAnahtar = `${peerAnahtar}:${gonderenUid}`;
 
   if (
     ocrIzin &&
@@ -155,12 +161,11 @@ async function zenginTelegramMetni(
     gorselMedyaVarMi(msg) &&
     fotoOkunabilir() &&
     (!metin ||
-      metin.length < 220 ||
-      rotaSatirSayisi(metin) < 2 ||
+      rotaSatirSayisi(metin) < 4 ||
       new Set(illeriBul(metin)).size < 2 ||
       cepTelefonlariCikar(metin).length === 0)
   ) {
-    const anahtar = `${String(msg.peerId ? utils.getPeerId(msg.peerId) : "")}:${msg.id}`;
+    const anahtar = `${peerAnahtar}:${msg.id}`;
     let ocrYazi = tgOkunanFotolar.get(anahtar);
     if (ocrYazi === undefined) {
       try {
@@ -170,38 +175,85 @@ async function zenginTelegramMetni(
             msg.document instanceof Api.Document && msg.document.mimeType
               ? msg.document.mimeType
               : "image/jpeg";
-          ocrYazi = await fotoMetni(veri, mime).catch(() => null);
+          const okunan = await fotoMetni(veri, mime);
+          ocrYazi = okunan ?? null;
+          if (tgOkunanFotolar.size > 1500) tgOkunanFotolar.clear();
+          tgOkunanFotolar.set(anahtar, ocrYazi);
         } else {
           ocrYazi = null;
         }
       } catch {
         ocrYazi = null;
       }
-      if (tgOkunanFotolar.size > 1500) tgOkunanFotolar.clear();
-      tgOkunanFotolar.set(anahtar, ocrYazi ?? null);
     }
     if (ocrYazi) {
       metin = metin ? `${metin}\n${ocrYazi}` : ocrYazi;
     }
   }
 
+  // Komisyoncu önceki ilanına/fotoğrafına "Günceldir / 0532..." diye yanıt (reply) attıysa üst mesajla birleştir
+  if (
+    alintiDerinlik === 0 &&
+    client &&
+    msg.replyTo &&
+    (!metin || metin.length < 180 || illeriBul(metin).length === 0 || cepTelefonlariCikar(metin).length === 0)
+  ) {
+    const quoteText = (msg.replyTo as { quoteText?: string }).quoteText?.trim() || "";
+    if (quoteText && quoteText.length >= 10) {
+      metin = metin ? `${quoteText}\n${metin}` : quoteText;
+    } else {
+      try {
+        const ust = await msg.getReplyMessage();
+        if (ust instanceof Api.Message) {
+          const ustUid = gonderenUserIdBul(ust);
+          const ayniGonderen = !gonderenUid || !ustUid || gonderenUid === ustUid;
+          if (ayniGonderen || cepTelefonlariCikar(metin).length > 0) {
+            const ustMetin = await zenginTelegramMetni(client, ust, kaynakAd, false, 1);
+            if (ustMetin) metin = metin ? `${ustMetin}\n${metin}` : ustMetin;
+          }
+        }
+      } catch {
+        /* üst mesaj silinmiş olabilir */
+      }
+    }
+  }
+
   if (!metin) return null;
 
-  if (cepTelefonlariCikar(metin).length === 0) {
-    const sender = (msg as { _sender?: { phone?: string; firstName?: string; lastName?: string } })._sender;
-    const adayMetin = [
-      msg.postAuthor || "",
-      msg.fwdFrom?.fromName || "",
-      sender?.phone ? `+${sender.phone.replace(/\D/g, "")}` : "",
-      sender?.firstName || "",
-      sender?.lastName || "",
-      kaynakAd,
-    ]
-      .filter(Boolean)
-      .join(" ");
-    const yedekTel = cepTelefonlariCikar(adayMetin)[0] || null;
-    if (yedekTel) {
-      metin = `${metin}\nİrtibat: ${yedekTel}`;
+  const acikTeller = cepTelefonlariCikar(metin);
+  if (acikTeller.length > 0 && gonderenUid) {
+    if (sonTgGonderenTel.size > 1500) {
+      for (const [k, v] of sonTgGonderenTel) if (Date.now() - v.ms > 120_000) sonTgGonderenTel.delete(k);
+    }
+    sonTgGonderenTel.set(mirasAnahtar, { tel: acikTeller[0], ms: Date.now() });
+  }
+
+  if (acikTeller.length === 0) {
+    const miras = gonderenUid ? sonTgGonderenTel.get(mirasAnahtar) : undefined;
+    if (miras && Date.now() - miras.ms <= 120_000) {
+      metin = `${metin}\nPaylasan: ${miras.tel}`;
+    } else {
+      let sender = (msg as { _sender?: { phone?: string; firstName?: string; lastName?: string } })._sender;
+      if (!sender && client) {
+        sender = (await msg.getSender().catch(() => undefined)) as typeof sender;
+      }
+      const fwdChatTitle = (msg as { _forward?: { chat?: { title?: string } } })._forward?.chat?.title || "";
+      const adayMetin = [
+        msg.postAuthor || "",
+        msg.fwdFrom?.fromName || "",
+        msg.fwdFrom?.postAuthor || "",
+        fwdChatTitle,
+        sender?.phone ? `+${sender.phone.replace(/\D/g, "")}` : "",
+        sender?.firstName || "",
+        sender?.lastName || "",
+        kaynakAd,
+      ]
+        .filter(Boolean)
+        .join(" ");
+      const yedekTel = cepTelefonlariCikar(adayMetin)[0] || null;
+      if (yedekTel) {
+        metin = `${metin}\nPaylasan: ${yedekTel}`;
+      }
     }
   }
 
@@ -391,9 +443,12 @@ async function kacanlariYakala(client: TelegramClient) {
             gonderenUserId: string | null;
           }[] = [];
           let sayfaOcrSayac = 0;
+          const simdiSn = Math.floor(Date.now() / 1000);
           for (const m of hamGelen) {
-            const zMetin = await zenginTelegramMetni(client, m, k.ad, sayfaOcrSayac < 4);
-            if (gorselMedyaVarMi(m)) sayfaOcrSayac += 1;
+            const tazeMi = !m.date || simdiSn - m.date <= 4 * 3600;
+            const oncekiOcrBoyut = tgOkunanFotolar.size;
+            const zMetin = await zenginTelegramMetni(client, m, k.ad, tazeMi && sayfaOcrSayac < 6);
+            if (tgOkunanFotolar.size > oncekiOcrBoyut) sayfaOcrSayac += 1;
             if (!zMetin) continue;
             metinler.push({
               mesajId: m.id,

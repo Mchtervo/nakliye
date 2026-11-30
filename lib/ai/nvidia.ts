@@ -99,17 +99,24 @@ export async function nvidiaIstek(govde: Record<string, unknown>, zamanAsimiMs: 
 }
 
 /** Fotoğraftaki yazı (OCR yedeği). */
-export async function nvidiaGorselMetni(dataUrl: string, zamanAsimiMs = 40_000): Promise<string | null> {
+export async function nvidiaGorselMetni(dataUrl: string, zamanAsimiMs = 45_000): Promise<string | null> {
   if (!nvidiaAnahtariVar()) return null;
   const y = await nvidiaIstek(
     {
       model: NVIDIA_ONEK + NVIDIA_GORSEL_MODELI,
-      max_output_tokens: 1500,
+      max_output_tokens: 3500,
       input: [
         {
           role: "user",
           content: [
-            { type: "input_text", text: "Görseldeki yazıyı aynen, satır satır yaz. Başka hiçbir şey yazma. Yazı yoksa boş bırak." },
+            {
+              type: "input_text",
+              text:
+                "Görseldeki nakliye/yük ilanı veya tablosundaki tüm yazıları eksiksiz çıkar. " +
+                "Tablo varsa üstteki ortak başlığı/çıkış ilini koru, her yatay tablo satırını tek satırda " +
+                "'Çıkış - Varış Araç Tonaj Fiyat' şeklinde yan yana yaz (| kullanma), tüm telefon numaralarını yaz. " +
+                "Başka açıklama yazma; yazı yoksa boş bırak.",
+            },
             { type: "input_image", image_url: dataUrl },
           ],
         },
@@ -117,5 +124,6 @@ export async function nvidiaGorselMetni(dataUrl: string, zamanAsimiMs = 40_000):
     },
     zamanAsimiMs
   );
-  return y.output_text.trim() || null;
+  const temiz = y.output_text.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  return temiz || null;
 }

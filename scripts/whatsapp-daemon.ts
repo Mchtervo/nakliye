@@ -13,6 +13,7 @@ import makeWASocket, {
   Browsers,
   DisconnectReason,
   downloadMediaMessage,
+  extractMessageContent,
   fetchLatestWaWebVersion,
   getBinaryNodeChild,
   getBinaryNodeChildren,
@@ -25,13 +26,14 @@ import makeWASocket, {
   type WAMessage,
   type WASocket,
 } from "baileys";
+import ExcelJS from "exceljs";
 import { rm } from "node:fs/promises";
 import { AYAR_ANAHTARLARI, ayarOku } from "@/lib/ayarlar";
 import { telegramGonder } from "@/lib/bildirim/telegram";
 import { nabizYaz, waYeniKodIstendiMi, type NabizDurum } from "@/lib/kaynaklar/daemonNabiz";
 import { illeriBul } from "@/lib/iller";
 import { telefonlariCikar } from "@/lib/kaynaklar/onDedup";
-import { rotaSatirSayisi } from "@/lib/kaynaklar/onFiltre";
+import { cepTelefonNormalize, rotaSatirSayisi } from "@/lib/kaynaklar/onFiltre";
 import { FOTO_MAX_BAYT, fotoMetni, fotoOkunabilir, fotoSayac } from "@/lib/kaynaklar/fotoOku";
 import { mesajlariKuyrugaAl, type GelenGrup } from "@/lib/kaynaklar/telegramUye";
 import {
@@ -511,20 +513,25 @@ async function kanallaraGir(sock: WASocket): Promise<void> {
   }
 }
 
-function mesajMetni(m: WAMessage, yerine?: string): string | null {
-  const metin = yerine ?? whatsappMetni(m.message);
-  if (!metin || metin.length < MIN_METIN) return null;
-  if (telefonlariCikar(metin).length > 0) return metin;
-  // Numarasız ilan: irtibat gönderende, profil görünen adında (pushName: "Özkan Nakliyat 0532...") ya da kanal başlığında
-  const tel = gonderenTelefonu(m.key);
-  if (tel) return `${metin}\nTel: ${tel}`;
+function katilimciJidBul(m: WAMessage): { participant?: string | null; participantAlt?: string | null } {
+  const ustKatilimci = (m as { participant?: string | null }).participant ?? null;
+  const altKatilimci = (m.key as { participantAlt?: string | null }).participantAlt ?? null;
+  return {
+    participant: m.key.participant || ustKatilimci,
+    participantAlt: altKatilimci,
+  };
+}
+
+function yedekGonderenTelefonu(m: WAMessage): string | null {
+  const kat = katilimciJidBul(m);
+  const tel = gonderenTelefonu(kat);
+  if (tel) return tel;
   const gorunenAd = `${m.pushName || ""} ${(m as { verifiedBizName?: string | null }).verifiedBizName || ""}`;
-  const profilTel = telefonlariCikar(gorunenAd)[0] || "";
-  if (profilTel) return `${metin}\nTel: ${profilTel}`;
+  const profilTel = telefonlariCikar(gorunenAd)[0] || null;
+  if (profilTel) return profilTel;
   const jid = m.key.remoteJid;
   const kanalBilgi = jid ? `${kanalAdlari.get(jid) || ""} ${kanalAciklamalari.get(jid) || ""}` : "";
-  const baslikTel = telefonlariCikar(kanalBilgi)[0] || "";
-  return baslikTel ? `${metin}\nTel: ${baslikTel}` : metin;
+  return telefonlariCikar(kanalBilgi)[0] || null;
 }
 
 /** Yurt dışı / kamyonet ağırlıklı, işe yaramayan gruplardan çık (günde en çok 2). */
@@ -641,16 +648,70 @@ const fotoIstat = { denenen: 0, okunan: 0, hata: 0 };
 
 function icMesajiAc(msg: proto.IMessage | null | undefined): proto.IMessage | null | undefined {
   let m = msg;
-  if (m?.associatedChildMessage?.message) m = m.associatedChildMessage.message;
-  if (m?.groupStatusMessageV2?.message) m = m.groupStatusMessageV2.message;
-  return normalizeMessageContent(m);
+  for (let i = 0; i < 4 && m; i++) {
+    if (m.associatedChildMessage?.message) {
+      m = m.associatedChildMessage.message;
+      continue;
+    }
+    if (m.groupStatusMessageV2?.message) {
+      m = m.groupStatusMessageV2.message;
+      continue;
+    }
+    if ((m as { groupStatusMessage?: { message?: proto.IMessage | null } }).groupStatusMessage?.message) {
+      m = (m as { groupStatusMessage?: { message?: proto.IMessage | null } }).groupStatusMessage!.message!;
+      continue;
+    }
+    if ((m as { commentMessage?: { message?: proto.IMessage | null } }).commentMessage?.message) {
+      m = (m as { commentMessage?: { message?: proto.IMessage | null } }).commentMessage!.message!;
+      continue;
+    }
+    if (m.editedMessage?.message) {
+      m = m.editedMessage.message;
+      continue;
+    }
+    if (m.protocolMessage?.editedMessage) {
+      m = m.protocolMessage.editedMessage;
+      continue;
+    }
+    const norm = normalizeMessageContent(m);
+    if (norm && norm !== m) {
+      m = norm;
+      continue;
+    }
+    break;
+  }
+  return extractMessageContent(m) ?? normalizeMessageContent(m) ?? m;
+}
+
+function belgeGorselMime(doc: proto.Message.IDocumentMessage): string | null {
+  const mime = (doc.mimetype || "").toLowerCase();
+  if (/^image\/(jpeg|jpg|png|webp)$/.test(mime)) return mime === "image/jpg" ? "image/jpeg" : mime;
+  const ad = (doc.fileName || doc.title || "").toLowerCase();
+  const uz = ad.match(/\.(jpe?g|png|webp)$/)?.[1];
+  if (!uz) return null;
+  return uz === "png" ? "image/png" : uz === "webp" ? "image/webp" : "image/jpeg";
+}
+
+function belgeTabloTuru(doc: proto.Message.IDocumentMessage): "xlsx" | "csv" | null {
+  const mime = (doc.mimetype || "").toLowerCase();
+  const ad = (doc.fileName || doc.title || "").toLowerCase();
+  if (ad.endsWith(".xlsx") || mime.includes("spreadsheetml")) return "xlsx";
+  if (ad.endsWith(".csv") || mime === "text/csv") return "csv";
+  return null;
 }
 
 function gorselMedyaBul(m: WAMessage) {
   const ic = icMesajiAc(m.message);
-  if (ic?.imageMessage) return ic.imageMessage;
+  if (ic?.imageMessage) {
+    const w = Number(ic.imageMessage.width || 0);
+    const h = Number(ic.imageMessage.height || 0);
+    if (w > 0 && h > 0 && w < 180 && h < 110) return null; // ufak ikon/çıkartma
+    return ic.imageMessage;
+  }
+  const headerImg = ic?.interactiveMessage?.header?.imageMessage;
+  if (headerImg) return headerImg;
   const doc = ic?.documentMessage;
-  if (doc && /^image\/(jpeg|jpg|png|webp)/i.test(doc.mimetype || "")) return doc;
+  if (doc && belgeGorselMime(doc)) return doc;
   return null;
 }
 
@@ -661,9 +722,76 @@ function fotoOnbellekAnahtari(m: WAMessage, medya: { fileSha256?: Uint8Array | n
   return `${m.key.remoteJid || ""}:${m.key.id || medya.url || ""}`;
 }
 
+/** Alıntılanan mesaj yazısız bir yük tablosu fotoğrafıysa ("GÜNCEL" yanıtı için) önbellekten OCR metnini getirir. */
+function alintiFotoMetniBul(m: WAMessage): string | null {
+  const ic = icMesajiAc(m.message);
+  const ctx =
+    ic?.extendedTextMessage?.contextInfo ||
+    ic?.imageMessage?.contextInfo ||
+    ic?.videoMessage?.contextInfo ||
+    ic?.documentMessage?.contextInfo ||
+    ic?.contactMessage?.contextInfo ||
+    ic?.contactsArrayMessage?.contextInfo;
+  const q = ctx?.quotedMessage ? icMesajiAc(ctx.quotedMessage) : null;
+  const qMedya = q?.imageMessage || (q?.documentMessage && belgeGorselMime(q.documentMessage) ? q.documentMessage : null);
+  if (!qMedya?.fileSha256 || qMedya.fileSha256.length === 0) return null;
+  const sha = Buffer.from(qMedya.fileSha256).toString("hex");
+  return okunanFotolar.get(sha) || null;
+}
+
+/** Excel (.xlsx) veya .csv belge olarak atılan fabrika/komisyoncu yük listelerini 0 AI maliyetiyle okur. */
+async function belgeTabloMetni(m: WAMessage): Promise<string | null> {
+  const ic = icMesajiAc(m.message);
+  const doc = ic?.documentMessage;
+  if (!doc) return null;
+  const tur = belgeTabloTuru(doc);
+  if (!tur) return null;
+  const boyut = Number(doc.fileLength ?? 0);
+  if (boyut > 4 * 1024 * 1024) return null;
+  try {
+    const veri = (await Promise.race([
+      downloadMediaMessage(
+        { ...m, message: ic },
+        "buffer",
+        {},
+        aktifSock ? { logger: aktifSock.logger, reuploadRequest: aktifSock.updateMediaMessage } : undefined
+      ),
+      new Promise<never>((_, red) => setTimeout(() => red(new Error("belge indirme zaman aşımı")), 25_000)),
+    ])) as Buffer;
+    if (!veri || veri.length === 0) return null;
+    const alt = (doc.caption || doc.title || doc.fileName || "").trim();
+    if (tur === "csv") {
+      const yazi = veri.toString("utf8").split(/\r?\n/).slice(0, 80).join("\n").trim();
+      return yazi ? (alt ? `${alt}\n${yazi}` : yazi) : null;
+    }
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(veri as unknown as ArrayBuffer);
+    const satirlar: string[] = [];
+    for (const ws of wb.worksheets.slice(0, 2)) {
+      ws.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+        if (rowNumber > 60 || satirlar.length >= 60) return;
+        const degerler = (Array.isArray(row.values) ? row.values.slice(1) : [])
+          .map((v) => {
+            if (v == null) return "";
+            if (typeof v === "object" && "text" in v) return String((v as { text: unknown }).text || "").trim();
+            if (typeof v === "object" && "result" in v) return String((v as { result: unknown }).result || "").trim();
+            return String(v).trim();
+          })
+          .filter(Boolean);
+        if (degerler.length > 0) satirlar.push(degerler.join(" - "));
+      });
+    }
+    if (satirlar.length === 0) return null;
+    return alt ? `${alt}\n${satirlar.join("\n")}` : satirlar.join("\n");
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Yazısız (ya da kısa başlıklı) fotoğraf / görsel belge: ilan tablosu olabilir.
- * İndirip OCR'a okutur; önbellek sayesinde 10 dk'lık kanal taramalarında aynı görsel tekrar okunmaz.
+ * İndirip OCR'a okutur; geçici API/ağ hatalarında önbelleği zehirlemez (null yazmaz).
+ * Ham OCR metni döndürür (gönderen JID telefonu sonradan albüm mirası kontrolünden sonra eklenir!).
  */
 async function fotoIlanMetni(m: WAMessage): Promise<string | null> {
   const foto = gorselMedyaBul(m);
@@ -673,14 +801,13 @@ async function fotoIlanMetni(m: WAMessage): Promise<string | null> {
     const kayitli = okunanFotolar.get(anahtar);
     if (!kayitli) return null;
     const alt = ("caption" in foto ? foto.caption || "" : "").trim();
-    return mesajMetni(m, alt ? `${alt}\n${kayitli}` : kayitli);
+    return alt ? `${alt}\n${kayitli}` : kayitli;
   }
   if (!fotoOkunabilir()) return null;
   const boyut = Number(foto.fileLength ?? 0);
   if (boyut > FOTO_MAX_BAYT) return null;
   fotoIstat.denenen += 1;
   try {
-    // Kanal fotoğrafları şifresizdir (medya anahtarı yok): doğrudan adresinden indirilir
     const sifresiz = !foto.mediaKey || foto.mediaKey.length === 0;
     const adres = foto.url || (foto.directPath ? `https://mmg.whatsapp.net${foto.directPath}` : null);
     const veri = sifresiz
@@ -688,20 +815,26 @@ async function fotoIlanMetni(m: WAMessage): Promise<string | null> {
         ? Buffer.from(await (await fetch(adres, { signal: AbortSignal.timeout(30_000) })).arrayBuffer())
         : null
       : ((await Promise.race([
-          downloadMediaMessage({ ...m, message: icMesajiAc(m.message) ?? m.message }, "buffer", {}),
+          downloadMediaMessage(
+            { ...m, message: icMesajiAc(m.message) ?? m.message },
+            "buffer",
+            {},
+            aktifSock ? { logger: aktifSock.logger, reuploadRequest: aktifSock.updateMediaMessage } : undefined
+          ),
           new Promise<never>((_, red) => setTimeout(() => red(new Error("indirme zaman aşımı")), 30_000)),
         ])) as Buffer);
     if (!veri || veri.length > FOTO_MAX_BAYT) {
-      okunanFotolar.set(anahtar, null);
       return null;
     }
-    const yazi = await fotoMetni(veri, foto.mimetype || "image/jpeg");
+    const mime = "fileName" in foto ? belgeGorselMime(foto) || "image/jpeg" : foto.mimetype || "image/jpeg";
+    const yazi = await fotoMetni(veri, mime);
     if (okunanFotolar.size > 2000) okunanFotolar.clear();
+    // fotoMetni hata fırlatmadıysa görsel gerçekten okunmuştur (yazı yoksa null olarak önbelleklenebilir)
     okunanFotolar.set(anahtar, yazi ?? null);
     if (!yazi) return null;
     fotoIstat.okunan += 1;
     const alt = ("caption" in foto ? foto.caption || "" : "").trim();
-    return mesajMetni(m, alt ? `${alt}\n${yazi}` : yazi);
+    return alt ? `${alt}\n${yazi}` : yazi;
   } catch (e) {
     fotoIstat.hata += 1;
     if (fotoIstat.hata % 20 === 1) uyari("Fotoğraf okunamadı:", e instanceof Error ? ilkSatir(e.message) : e);
@@ -713,24 +846,21 @@ async function fotoIlanMetni(m: WAMessage): Promise<string | null> {
 const akis = { grup: 0, cozulemedi: 0, metinsiz: 0, kurtarilan: 0, lidTel: 0, nedenler: new Map<string, number>() };
 /** Bağlı soket: gizli kimlik (LID) → telefon eşlemesi için. */
 let aktifSock: WASocket | null = null;
-/** "1234@lid" → "05xxxxxxxxx"; bulunamazsa null. Numarasız ilanlar "telefon yok" diye düşüyordu. */
+/** "1234@lid" veya "@hosted.lid" → "05xxxxxxxxx"; bulunamazsa null. */
 async function lidTelefonu(katilimci?: string | null, yedek?: string | null): Promise<string | null> {
   for (const aday of [katilimci, yedek]) {
-    if (!aday || !aday.endsWith("@lid")) continue;
-    const haritadan = lidTelHaritasi.get(aday);
+    if (!aday || (!aday.endsWith("@lid") && !aday.endsWith("@hosted.lid"))) continue;
+    const lidSaf = aday.replace(/@hosted\.lid$/, "@lid");
+    const haritadan = lidTelHaritasi.get(lidSaf) || lidTelHaritasi.get(aday);
     if (haritadan) return haritadan;
     if (!aktifSock) continue;
     try {
-      const pn = await aktifSock.signalRepository.lidMapping.getPNForLID(aday);
-      const rakam = (pn || "").split("@")[0].split(":")[0].replace(/\D/g, "");
-      if (/^905\d{9}$/.test(rakam)) {
-        const norm = `0${rakam.slice(2)}`;
-        lidTelHaritasi.set(aday, norm);
+      const pn = await aktifSock.signalRepository.lidMapping.getPNForLID(lidSaf);
+      const rakam = (pn || "").split("@")[0].split(":")[0].split("_")[0].replace(/\D/g, "");
+      const norm = cepTelefonNormalize(rakam);
+      if (norm) {
+        lidTelHaritasi.set(lidSaf, norm);
         return norm;
-      }
-      if (/^05\d{9}$/.test(rakam)) {
-        lidTelHaritasi.set(aday, rakam);
-        return rakam;
       }
     } catch {
       /* sıradaki aday */
@@ -745,6 +875,8 @@ let sonGrupMesaji = Date.now();
 const SESSIZLIK_MS = Number(process.env.WA_SESSIZLIK_DK || 10) * 60 * 1000;
 /** Çoklu fotoğraf albümünde 1. mesajdaki telefonu 2 dk boyunca aynı gönderenin numarasız 2./3. görseline miras ver. */
 const sonGonderenTel = new Map<string, { tel: string; ms: number }>();
+/** Gönderenin numarasız attığı ilanın hemen arkasından (90 sn içinde) attığı kartvizit/numarayı birleştirmek için. */
+const sonNumarasizMesaj = new Map<string, { metin: string; ms: number }>();
 
 async function mesajlariIsle(mesajlar: WAMessage[]) {
   const simdiSn = Math.floor(Date.now() / 1000);
@@ -814,15 +946,28 @@ async function mesajlariIsle(mesajlar: WAMessage[]) {
     const zaman = Number(m.messageTimestamp ?? 0);
     const maxYas = kanalMu ? MAX_KANAL_YASI_SN : MAX_MESAJ_YASI_SN;
     if (zaman > 0 && simdiSn - zaman > maxYas) continue;
-    let metin = mesajMetni(m);
-    // Fotoğrafın altında "Ankara ve İstanbul bölgelerine güncel listemiz ektedir" gibi 2 il içeren başlık olsa bile
-    // asıl 20-30 satırlık yük tablosu görselin içindedir: görsel varsa ve metin kısa / <2 rota satırlı / numarasız / <2 illiyse OCR ile oku!
+    const kat = katilimciJidBul(m);
+    let metin = whatsappMetni(m.message as Parameters<typeof whatsappMetni>[0], 0, kat.participantAlt || kat.participant);
+
+    // Eski yük tablosu fotoğrafını alıntılayıp "GÜNCEL / 0532..." yazıldıysa alıntıdaki fotoğrafın OCR metnini birleştir!
+    const alintiFoto = alintiFotoMetniBul(m);
+    if (alintiFoto && (!metin || metin.length < 240 || new Set(illeriBul(metin)).size < 2)) {
+      metin = metin ? `${alintiFoto}\n${metin}` : alintiFoto;
+    }
+
+    // Excel (.xlsx) veya CSV belge olarak atılan yük tablolarını oku
+    if (!metin || rotaSatirSayisi(metin) < 2) {
+      const tabloYazi = await belgeTabloMetni(m);
+      if (tabloYazi) metin = tabloYazi;
+    }
+
+    // Görsel tablo / fotoğraf varsa ve altındaki yazı çok satırlı bir rota listesi değilse (<4 rota satırı)
+    // gönderen telefonu eklenmeden ÖNCE görseli OCR ile oku!
     const gorselVar = Boolean(gorselMedyaBul(m));
     if (
       !metin ||
       (gorselVar &&
-        (metin.length < 240 ||
-          rotaSatirSayisi(metin) < 2 ||
+        (rotaSatirSayisi(metin) < 4 ||
           new Set(illeriBul(metin)).size < 2 ||
           telefonlariCikar(metin).length === 0))
     ) {
@@ -830,27 +975,44 @@ async function mesajlariIsle(mesajlar: WAMessage[]) {
       if (fotoYazi) metin = fotoYazi;
     }
     if (!metin) continue;
-    const gonderenAnahtar = `${kaynakId}:${m.key.participant || m.key.remoteJid || ""}`;
-    const mevcutTeller = telefonlariCikar(metin);
-    if (mevcutTeller.length > 0 && m.key.participant) {
+    if (metin.length < 10 && illeriBul(metin).length === 0 && telefonlariCikar(metin).length === 0) continue;
+
+    const gonderenKimlik = kat.participant || kat.participantAlt || "";
+    const gonderenAnahtar = `${kaynakId}:${gonderenKimlik || m.key.remoteJid || ""}`;
+    const acikTeller = telefonlariCikar(metin);
+
+    // Açık telefon varsa: 1) albüm mirası için kaydet, 2) 90 sn önce numarasız ilan atıldıysa ve bu mesajda il yoksa birleştir!
+    if (acikTeller.length > 0 && gonderenKimlik) {
       if (sonGonderenTel.size > 1500) {
         for (const [k, v] of sonGonderenTel) if (Date.now() - v.ms > 120_000) sonGonderenTel.delete(k);
       }
-      sonGonderenTel.set(gonderenAnahtar, { tel: mevcutTeller[0], ms: Date.now() });
+      sonGonderenTel.set(gonderenAnahtar, { tel: acikTeller[0], ms: Date.now() });
+
+      if (illeriBul(metin).length === 0) {
+        const oncekiNumarasiz = sonNumarasizMesaj.get(gonderenAnahtar);
+        if (oncekiNumarasiz && Date.now() - oncekiNumarasiz.ms <= 90_000) {
+          metin = `${oncekiNumarasiz.metin}\n${metin}`;
+          sonNumarasizMesaj.delete(gonderenAnahtar);
+        }
+      }
     }
-    // Numarasız ilan: önce aynı gönderenin son 2 dk içindeki albüm/ön mesaj telefonuna, yoksa LID eşlemesine bak
-    if (grupMu && mevcutTeller.length === 0) {
-      const sonTelKayit = m.key.participant ? sonGonderenTel.get(gonderenAnahtar) : undefined;
+
+    // Açık telefon yoksa: 1) aynı gönderenin son 2 dk albüm telefonu, 2) gönderen JID/profil/kanal, 3) LID eşlemesi
+    if (acikTeller.length === 0) {
+      const sonTelKayit = gonderenKimlik ? sonGonderenTel.get(gonderenAnahtar) : undefined;
       const mirasTel = sonTelKayit && Date.now() - sonTelKayit.ms <= 120_000 ? sonTelKayit.tel : null;
       const tel =
         mirasTel ||
-        (await lidTelefonu(
-          m.key.participant,
-          (m.key as { participantAlt?: string | null }).participantAlt
-        ));
+        yedekGonderenTelefonu(m) ||
+        (grupMu ? await lidTelefonu(kat.participant, kat.participantAlt) : null);
       if (tel) {
-        metin = `${metin}\nTel: ${tel}`;
+        metin = `${metin}\nPaylasan: ${tel}`;
         akis.lidTel += 1;
+      } else if (grupMu && gonderenKimlik && illeriBul(metin).length > 0) {
+        if (sonNumarasizMesaj.size > 1000) {
+          for (const [k, v] of sonNumarasizMesaj) if (Date.now() - v.ms > 90_000) sonNumarasizMesaj.delete(k);
+        }
+        sonNumarasizMesaj.set(gonderenAnahtar, { metin, ms: Date.now() });
       }
     }
     const liste = grupBazli.get(kaynakId) ?? [];
@@ -859,7 +1021,11 @@ async function mesajlariIsle(mesajlar: WAMessage[]) {
   }
   if (grupBazli.size === 0) return;
 
-  const gelen: GelenGrup[] = [...grupBazli].map(([id, liste]) => ({ id, mesajlar: liste }));
+  // HistorySync ters kronolojik gelebildiği için her grubun mesajlarını eskiden yeniye sırala (slice(-200) en yenileri korusun)
+  const gelen: GelenGrup[] = [...grupBazli].map(([id, liste]) => ({
+    id,
+    mesajlar: liste.sort((a, b) => (a.zaman?.getTime() ?? 0) - (b.zaman?.getTime() ?? 0)),
+  }));
   try {
     // Veritabanı anlık koparsa mesajlar kaybolmasın: bir kez daha dene
     const rapor = await mesajlariKuyrugaAl(gelen).catch(async (e) => {
@@ -1147,6 +1313,21 @@ async function baglan(): Promise<void> {
   sock.ev.on("messages.upsert", ({ messages }) => {
     // notify = canlı, append = bildirim, prepend = geçmiş senkronu
     void mesajlariIsle(messages);
+  });
+
+  // Komisyoncu mesajı attıktan sonra düzenleyip telefon veya şehir eklediğinde messages.update ile de yakala
+  sock.ev.on("messages.update", (guncellemeler) => {
+    const duzenlenenler: WAMessage[] = [];
+    for (const g of guncellemeler) {
+      if (g.update?.message && g.key?.remoteJid) {
+        duzenlenenler.push({
+          key: g.key,
+          message: g.update.message,
+          messageTimestamp: g.update.messageTimestamp ?? Math.floor(Date.now() / 1000),
+        } as WAMessage);
+      }
+    }
+    if (duzenlenenler.length > 0) void mesajlariIsle(duzenlenenler);
   });
 
   const sohbetKanallari = (chats: { id?: string | null; name?: string | null }[]) => {

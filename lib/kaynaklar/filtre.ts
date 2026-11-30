@@ -92,16 +92,15 @@ export function ilgiliMi(ilan: KaydedilenIlan, tercih: AiTercihleri): boolean {
   ) {
     return false;
   }
+  if (
+    !koridoraUyuyorMu(tercih.koridorIller, ilan.cikisIl, ilan.varisIl)
+  ) {
+    return false;
+  }
   if (ilan.donusTalebiId) return true;
 
   const komple = ilan.ucret;
   if (tercih.minUcret && komple !== null && komple < tercih.minUcret) {
-    return false;
-  }
-
-  if (
-    !koridoraUyuyorMu(tercih.koridorIller, ilan.cikisIl, ilan.varisIl)
-  ) {
     return false;
   }
 

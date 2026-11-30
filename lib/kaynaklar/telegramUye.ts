@@ -529,41 +529,42 @@ type PartiMesaj = { id: number; metin: string };
  * Araç belirsiz (kod/metin yok) → geçir; sadece açık uyumsuz elenir.
  * DISI burada false — üst katmanda sayılır.
  */
+function koridorVeYakaUygunMu(
+  ilan: CozulmusIlan,
+  koridorSet: Set<string>,
+  hamMetin?: string
+): boolean {
+  if (!ilan.cikisIl) return false;
+  const tip =
+    ilan.koridorTipi ||
+    koridorTipiBelirle(koridorSet, ilan.cikisIl, ilan.varisIl);
+  ilan.koridorTipi = tip;
+  // Yalnız TAM (iki uç da koridorda) ve gerçek varışsız CIKIS (varisIl === null) kayda alınır.
+  const koridorGecerli =
+    tip === "TAM" ||
+    (tip === "CIKIS" && !ilan.varisIl);
+  if (!koridorGecerli) return false;
+
+  return yakaKaydaUygunMu(
+    {
+      cikisIl: ilan.cikisIl,
+      varisIl: ilan.varisIl,
+      nereden: ilan.nereden,
+      nereye: ilan.nereye,
+      hamMetin,
+    },
+    koridorSet
+  );
+}
+
 function ilanKaydaUygunMu(
   ilan: CozulmusIlan,
   tercih: AiTercihleri,
   koridorSet: Set<string>,
   hamMetin?: string
 ): boolean {
+  if (!koridorVeYakaUygunMu(ilan, koridorSet, hamMetin)) return false;
   if (!araciUyuyorMu(ilan, tercih, hamMetin)) return false;
-  if (!ilan.cikisIl) return false;
-
-  const tip =
-    ilan.koridorTipi ||
-    koridorTipiBelirle(koridorSet, ilan.cikisIl, ilan.varisIl);
-  ilan.koridorTipi = tip;
-  // TAM (iki uç koridorda), VARIS (Dönüş sekmesi için) ve varışsız CIKIS (varisIl === null) kayda alınır.
-  const koridorGecerli =
-    tip === "TAM" ||
-    tip === "VARIS" ||
-    (tip === "CIKIS" && !ilan.varisIl);
-  if (!koridorGecerli) return false;
-
-  // İstanbul Avrupa yakası (köprünün ilerisi) kayda girmez.
-  if (
-    !yakaKaydaUygunMu(
-      {
-        cikisIl: ilan.cikisIl,
-        varisIl: ilan.varisIl,
-        nereden: ilan.nereden,
-        nereye: ilan.nereye,
-        hamMetin,
-      },
-      koridorSet
-    )
-  ) {
-    return false;
-  }
   return true;
 }
 
@@ -1109,6 +1110,24 @@ export async function kuyrugunuCoz(
   const istiap = tercih.maliyet.tonaj;
   for (const { anahtar, ilan } of cozulenler) {
     const hamMetin = hamTam.get(anahtar) ?? metinler.get(anahtar) ?? "";
+    // ÖNCE KORİDOR + YAKA KONTROLÜ: Sivas/Çanakkale/Malatya/Samsun vb. koridor dışı ilanlar
+    // tonaj/parça/araç reddiyle bile ELENDI olarak veritabanına ASLA yazılmaz!
+    if (!koridorVeYakaUygunMu(ilan, koridorSet, hamMetin)) {
+      const tip = koridorTipiBelirle(koridorSet, ilan.cikisIl, ilan.varisIl);
+      if (tip === "CIKIS" && ilan.varisIl) {
+        cikisMesaj.add(anahtar);
+        console.log(
+          `[kuyruk] cikisSay ham=#${anahtar} g=${ilan.guvenSkoru} ${ilan.cikisIl}→${ilan.varisIl}`
+        );
+      } else {
+        uzakElenen += 1;
+        bolgeMesaj.add(anahtar);
+        console.log(
+          `[kuyruk] bolgeRed ham=#${anahtar} g=${ilan.guvenSkoru} ${ilan.cikisIl || "?"}→${ilan.varisIl || "?"}`
+        );
+      }
+      continue;
+    }
     // Tonaj aşımı → kaydet ELENDI (Şüpheli'de görünsün)
     if (
       ilan.tonaj != null &&

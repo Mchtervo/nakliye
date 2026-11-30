@@ -11,6 +11,7 @@ import {
   ortakBaglamSatirlari,
   rotaSatiriMi,
   satirlaraBol,
+  yuklemeIfadesiVarMi,
 } from "@/lib/kaynaklar/onFiltre";
 
 export type HamRota = {
@@ -179,13 +180,19 @@ export function hamRotalariCikar(metin: string): HamRota[] {
   const baglamMetin = satirlar.filter((s) => !rotaSatiriMi(s)).join("\n");
   const baglamIller = illeriBul(baglamMetin);
   const tumIller = illeriBul(metin);
-  const ortakCikis = baglamIller[0] || tumIller[0] || null;
+  let aktifCikis = baglamIller[0] || tumIller[0] || null;
 
   const sonuc: HamRota[] = [];
   const gorulen = new Set<string>();
 
   for (const satir of satirlar) {
-    if (!rotaSatiriMi(satir)) continue;
+    if (!rotaSatiriMi(satir)) {
+      if (yuklemeIfadesiVarMi(satir)) {
+        const bIl = illeriBul(satir)[0];
+        if (bIl) aktifCikis = bIl;
+      }
+      continue;
+    }
     const iller = illeriBul(satir);
     let cikis: string | null = null;
     let varis: string | null = null;
@@ -194,19 +201,27 @@ export function hamRotalariCikar(metin: string): HamRota[] {
       const yon = satirYonuSec(satir, iller[0], iller[iller.length - 1]);
       cikis = yon.cikisIl;
       varis = yon.varisIl;
-    } else if (iller.length === 1 && ortakCikis && iller[0] !== ortakCikis) {
-      cikis = ortakCikis;
+    } else if (iller.length === 1 && aktifCikis && iller[0] !== aktifCikis) {
+      cikis = aktifCikis;
       varis = iller[0];
     } else {
       continue;
     }
 
-    // "Manisa → Esenyurt" — Esenyurt ilçe → İstanbul
+    // "Manisa → Esenyurt" ve "Manisa → Tuzla" aynı listede birbirini ezmesin diye yaka farkını anahtara kat
     const cIl = ilBul(cikis) || cikis;
     const vIl = ilBul(varis) || varis;
     if (!cIl || !vIl || cIl === vIl) continue;
 
-    const anahtar = `${cIl}|${vIl}`;
+    const istYaka =
+      cIl === "İstanbul" || vIl === "İstanbul"
+        ? /\b(esenyurt|ikitelli|hadimkoy|avcilar|beylikduzu|arnavutkoy|silivri|catalca|bagcilar|mahmutbey|yenibosna)\b/i.test(
+            sadelestir(satir)
+          )
+          ? ":AVRUPA"
+          : ""
+        : "";
+    const anahtar = `${cIl}|${vIl}${istYaka}`;
     if (gorulen.has(anahtar)) continue;
     gorulen.add(anahtar);
     sonuc.push({ cikisIl: cIl, varisIl: vIl, satir });

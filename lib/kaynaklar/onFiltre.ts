@@ -69,55 +69,65 @@ export function bosAracYukAriyorMu(metin: string): boolean {
 }
 
 /**
- * Türkiye GSM cep telefonu kalıbı (501/505/506/507, 510/516, 53x, 54x, 551-559, 561).
- * - Başında +90, 0090, 0, parantez "(532)" veya doğrudan "532 123 45 67" yazımlarını yakalar.
- * - \n satır atlamaz ([ \t.\-]{0,2}), URL içindeki 10 haneli grup/gönderi ID'lerini yakalamaz.
+ * Türkiye GSM cep + kurumsal sabit/0850 telefon kalıbı:
+ * - Başında +90, 0090, 0, parantez "(532)" veya doğrudan "532 123 45 67", OCR geniş boşluklu "0532   123  45  67",
+ *   "/" ayırıcılı "0532/123/45/67", emoji rakamlı "0️⃣5️⃣3️⃣2️⃣..." ve sabit hat/0850 ("0312...", "0216...", "0850...") yakalar.
+ * - \n satır atlamaz, URL içindeki 10 haneli grup/gönderi ID'lerini yakalamaz.
  */
 const GSM_HAM_KALIP =
-  /(?<![\d/@=+#A-Za-z])(?:(?:\+|00)?90[ \t.\-()]{0,3}|0[ \t.\-()]{0,2})?\(?0?(?:50[1567]|51[06]|53\d|54\d|55[1-9]|561)\)?(?:[ \t.\-]{0,2}\d){7}(?![\d/@A-Za-z])/g;
+  /(?<![\d/@=+#A-Za-z])(?:(?:\+|00)?90[ \t.\-()/]{0,4}|0[ \t.\-()/]{0,3})?\(?0?(?:50[156789]|51[06]|53\d|54\d|55[1-9]|561)\)?(?:[ \t.\-/]{0,4}\d){7}(?![\d/@A-Za-z])/g;
+const SABIT_HAT_KALIP =
+  /(?<![\d/@=+#A-Za-z])(?:(?:\+|00)?90[ \t.\-()/]{0,4}|0[ \t.\-()/]{0,2})\(?(?:2[1-8]\d|3[1-9]\d|4[1-8]\d|850)\)?(?:[ \t.\-/]{0,4}\d){7}(?![\d/@A-Za-z])/g;
 
 function urlMaskeleTelefonKoru(metin: string): string {
   return metin
-    .replace(/https?:\/\/(?:wa\.me|api\.whatsapp\.com\/send\?[^\s]*?phone=)\/?(\+?905\d{9})/gi, " $1 ")
-    .replace(/tel:(\+?905\d{9}|0?5\d{9})/gi, " $1 ")
+    .replace(/[\uFE0E\uFE0F\u20E3\u200B-\u200F\uFEFF]/g, "")
+    .replace(/https?:\/\/(?:wa\.me|api\.whatsapp\.com\/send\?[^\s]*?phone=)\/?(\+?90\d{10})/gi, " $1 ")
+    .replace(/tel:(\+?90\d{10}|0?[23458]\d{9})/gi, " $1 ")
     .replace(/https?:\/\/\S+/gi, " ");
 }
 
-/** 05xxxxxxxxx biçimine çevir; geçerli Türkiye GSM numarası değilse null. */
+/** 05xxxxxxxxx veya 02xx/03xx/04xx/0850xxxxxxx biçimine çevir; geçerli Türkiye numarası değilse null. */
 export function cepTelefonNormalize(ham: string | null | undefined): string | null {
   if (!ham) return null;
-  let r = ham.replace(/\D/g, "");
+  let r = ham.replace(/[\uFE0E\uFE0F\u20E3]/g, "").replace(/\D/g, "");
   if (r.length === 14 && r.startsWith("0090")) r = `0${r.slice(4)}`;
   else if (r.length === 13 && r.startsWith("090")) r = `0${r.slice(3)}`;
   else if (r.length === 12 && r.startsWith("90")) r = `0${r.slice(2)}`;
-  else if (r.length === 10 && r.startsWith("5")) r = `0${r}`;
+  else if (r.length === 10 && /^[58]/.test(r)) r = `0${r}`;
   if (r.length >= 11 && r.startsWith("05")) {
     const aday = r.slice(0, 11);
-    if (/^0(50[1567]|51[06]|53\d|54\d|55[1-9]|561)\d{7}$/.test(aday)) return aday;
+    if (/^0(50[156789]|51[06]|53\d|54\d|55[1-9]|561)\d{7}$/.test(aday)) return aday;
+  }
+  if (r.length === 11 && /^0(2[1-8]\d|3[1-9]\d|4[1-8]\d|850)\d{7}$/.test(r)) {
+    return r;
   }
   return null;
 }
 
-/** Metindeki tüm geçerli Türkiye GSM cep telefonlarını 05xxxxxxxxx biçiminde çıkarır. */
+/** Metindeki tüm geçerli Türkiye GSM + kurumsal sabit/0850 telefonlarını 0xxxxxxxxxx biçiminde çıkarır. */
 export function cepTelefonlariCikar(metin: string): string[] {
   if (!metin) return [];
   const temiz = urlMaskeleTelefonKoru(metin);
-  const eslesmeler = temiz.match(GSM_HAM_KALIP) || [];
+  const gsm = temiz.match(GSM_HAM_KALIP) || [];
+  const sabit = temiz.match(SABIT_HAT_KALIP) || [];
   const sonuc = new Set<string>();
-  for (const ham of eslesmeler) {
+  for (const ham of [...gsm, ...sabit]) {
     const norm = cepTelefonNormalize(ham);
     if (norm) sonuc.add(norm);
   }
   return [...sonuc];
 }
 
-/** İlan sinyali: rota / fiyat / telefon / araç tipi. */
+/** İlan sinyali: rota / fiyat / telefon / araç tipi (Türkçe büyük İ/Ç/Ş sorunsuz çalışsın diye sade metin de kontrol edilir). */
 const ROTA_ISARETI =
-  /[→➡➜—–▶►👉\->]|(\b(den|dan|ten|tan|nereye|nereden|yukleme|yuklemeli|cikisli|teslim)\b)|(\/\s*[a-zçğıöşü])/iu;
+  /[→➡➜—–▶►👉\->]|(\/\s*[A-ZÇĞİÖŞÜa-zçğıöşü]{2,})/u;
+const ROTA_SADE_ISARETI =
+  /\b(den|dan|ten|tan|nereye|nereden|yukleme|yuklemeli|cikis|cikisli|teslim|bosaltma|varis)\b/;
 const FIYAT_ISARETI =
   /(\d{3,})\s*(\+|tl|₺|kdv)|(\/\s*ton)|(\b(komple|navlun|bin)\b)/i;
-const ARAC_ISARETI =
-  /\b(tenteli|tente|kapali|kapalı|acik|açık|frigo|damper|lowbed|kamyon|kamyonet|tir|tır|dorse|sal\b|kirkayak|13[.,\s]?60|1360)/i;
+const ARAC_SADE_ISARETI =
+  /\b(tenteli|tente|kapali|acik|frigo|damper\w*|lowbed|kamyon|kamyonet|tir|dorse|sal|kirkayak|13\s*60|1360|palet|ton|tonaj)\b/;
 
 export type ElemeSebebi =
   | "KISA"
@@ -162,8 +172,8 @@ function telefonAnahtarlariCikar(metin: string): string[] {
  * sayıldığı "Kapalı/Tenteli/Yüksek Yan/Açık/Frigo/Damperli". Gerçek yükçü böyle yazmaz.
  */
 const YEM_ARAC = "(kapali|tenteli|acik|frigo|damperli|yuksek yan)";
-/** Araç tiplerini art arda 4+ sayma ("Kapalı/Tenteli/Yüksek Yan/Açık…"). */
-const YEM_ARAC_LISTESI = new RegExp(`(${YEM_ARAC} ){3,}${YEM_ARAC}`);
+/** Sahte yem ilan kalıbı: "yuksek yan" içeren veya art arda 5+ araç tipi sayan şablonlar (gerçek 4 sütunlu tabloyu vurmasın). */
+const YEM_ARAC_LISTESI = new RegExp(`yuksek yan.*${YEM_ARAC}|(${YEM_ARAC} ){4,}${YEM_ARAC}`);
 const YEM_BASLIK =
   /(^|\s)((bugun(ku)?|gunun|gunluk)( icin)? (nakliye|tasima|sevkiyat|lojistik) gorevi|bugun (yapilacak|planlanan) (sevkiyat|tasima|nakliye))/;
 const YEM_CUMLE =
@@ -187,11 +197,13 @@ function spamMi(hamMetin: string, sade: string): boolean {
 
 /** Rota / fiyat / telefon / araç — ilan sinyali (keşif + budama paylaşır). */
 export function ilanSinyaliVarMi(metin: string): boolean {
+  const sade = sadelestir(metin);
   return (
     ROTA_ISARETI.test(metin) ||
+    ROTA_SADE_ISARETI.test(sade) ||
     FIYAT_ISARETI.test(metin) ||
     telefonVarMi(metin) ||
-    ARAC_ISARETI.test(metin)
+    ARAC_SADE_ISARETI.test(sade)
   );
 }
 
@@ -265,8 +277,15 @@ export function satirlaraBol(metin: string): string[] {
       .split("|")
       .map((d) => d.trim())
       .filter(Boolean);
-    if (dilimler.length >= 2 && dilimler.every((d) => d.length >= 6)) {
+    // Yalnız her dilimi kendi başına çift illi ayrı rota olan satırları ("ANKARA-BURSA TIR | KONYA-İZMİR TIR") alt satıra böl;
+    // aksi halde tablo sütunlarını ("ANKARA | İZMİR | 13.60 TIR | 24 TON" veya "BOLU | ANKARA 13.60 TIR") aynı satırda tut!
+    if (
+      dilimler.length >= 2 &&
+      dilimler.every((d) => d.length >= 6 && new Set(illeriBul(d)).size >= 2)
+    ) {
       parcalar.push(...dilimler);
+    } else if (dilimler.length >= 3) {
+      parcalar.push(dilimler.join(" - "));
     } else {
       parcalar.push(ham);
     }
@@ -310,11 +329,11 @@ export function rotaSatiriMi(satir: string): boolean {
   ) {
     return illeriBul(satir).length > 0;
   }
-  // Ortak çıkış listeleri: "EDREMİT TIR", "ADANA KAPALI TIR", "BURSA 13.60 AÇIK" (tek il + araç/tonaj)
+  // Ortak çıkış listeleri: "EDREMİT TIR", "ADANA KAPALI TIR", "BURSA 24 PALET" (tek il + araç/tonaj/yük birimi)
   // → rota say ki DÜZCE YÜKLEMELİ + satır varış istisnası çalışsın.
   if (
     illeriBul(satir).length === 1 &&
-    /\b(tir|tır|kamyon|kamyonet|dorse|tenteli|tente|kapali|acik|sal|damper\w*|lowbed|frigo|kirkayak|10\s*teker|13\s*60|1360|ton|komple)\b/i.test(
+    /\b(tir|tır|kamyon|kamyonet|dorse|tenteli|tente|kapali|acik|sal|damper\w*|lowbed|frigo|kirkayak|10\s*teker|13\s*60|1360|ton|komple|palet\w*|bigbag|rulo|sac|koli|parsiyel|kapak|adet)\b/i.test(
       sade
     )
   ) {
@@ -348,9 +367,9 @@ export function ortakBaglamSatirlari(metin: string): string[] {
     hamBaglam.push(satir);
   }
 
-  // Önce metin bağlamını 8 satırla sınırla, ardından altta kalmış telefonları ZORUNLU ekle
-  // (aksi halde uzun üst başlıklarda en alttaki telefon satırı .slice(0, 10) ile kesiliyordu!).
-  const baglam = hamBaglam.slice(0, 8);
+  // Önce metin bağlamını sınırla (ortak çıkış başlığı varsa il içeren satırları kesme!), ardından altta kalmış telefonları ZORUNLU ekle
+  const ortakCikisVar = hamBaglam.some((b) => yuklemeIfadesiVarMi(b));
+  const baglam = ortakCikisVar ? hamBaglam.slice(0, 18) : hamBaglam.slice(0, 8);
   for (const tel of cepTelefonlariCikar(metin)) {
     const son10 = tel.slice(-10);
     if (!baglam.some((b) => b.replace(/\D/g, "").includes(son10))) {
@@ -358,7 +377,7 @@ export function ortakBaglamSatirlari(metin: string): string[] {
     }
   }
 
-  return baglam.slice(0, 12);
+  return baglam.slice(0, ortakCikisVar ? 22 : 12);
 }
 
 /**

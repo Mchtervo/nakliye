@@ -514,12 +514,16 @@ function kullanilamazSebebi(
   return "rotaYok";
 }
 
-/** Aynı il çifti (ilçe→il sonrası) tek kalsın; varışsız da tekil. */
+/** Aynı il çifti (ilçe→il sonrası) tek kalsın; özel kasa (DAMPER/FRIGO/LOWBED) standart tırı ezmesin. */
 function rotaNormDedup(ilanlar: CozulmusIlan[]): CozulmusIlan[] {
   const map = new Map<string, CozulmusIlan>();
   for (const i of ilanlar) {
     if (!i.cikisIl) continue;
-    const k = `${i.telefon || ""}|${i.cikisIl}|${i.varisIl || "_"}`;
+    const ozelKasa =
+      i.aracTipiKod && ["DAMPER", "FRIGO", "LOWBED", "KAMYONET"].includes(i.aracTipiKod)
+        ? `:${i.aracTipiKod}`
+        : "";
+    const k = `${i.telefon || ""}|${i.cikisIl}|${i.varisIl || "_"}${ozelKasa}`;
     const eski = map.get(k);
     if (!eski || i.guvenSkoru > eski.guvenSkoru) map.set(k, i);
   }
@@ -544,6 +548,15 @@ function yuklemeOlarakKurtar(
   if (
     cikis === "İstanbul" &&
     kopruGecisliMi({ cikisIl: cikis, nereden: ilan.nereden, hamMetin: ham }, koridor)
+  ) {
+    return null;
+  }
+  // Tek rotalı/kısa mesajda koridor dışı il geçiyorsa ("KAYSERİ YÜKLEMELİ MALATYA" gibi),
+  // varışsız yükleme diye uydurma kayda çevirme!
+  if (
+    koridor.size > 0 &&
+    satirlaraBol(ham).length <= 3 &&
+    illeriBul(ham).some((il) => !koridor.has(il))
   ) {
     return null;
   }
@@ -979,12 +992,10 @@ function kapsamTalimati(iller: string[]): string {
   if (iller.length === 0 || iller.length >= 70) return "";
   return `
 
-KAPSAM (KORİDOR):
-- İki uç da listedeyse YAZ (Ankara→İzmir, Konya→Kocaeli, Denizli→Gebze,
-  Kayseri→Mersin, Zonguldak→Bursa, Hatay→Ankara).
-- Boşaltma (varış) yeri listedeyse dönüş yükü olarak YAZ (örn. Samsun→Ankara, Erzurum→Kocaeli).
-- Boşaltma (varış) yeri AÇIKÇA liste dışındaysa YAZMA (örn. Ankara→Van, Konya→Erzurum, Gebze→Edirne).
-- "ANKARA YÜKLEME", "GEBZE YÜKLEMELİ" gibi hiçbir varış yazılmamış açık varışlı yüklerde çıkış listedeyse nereye=null olarak YAZ.
+KAPSAM (KORİDOR — HEM ÇIKIŞ HEM VARIŞ LİSTEDE OLMALI):
+- YALNIZ hem yükleme (çıkış) hem boşaltma (varış) yeri aşağıdaki il listesindeyse YAZ (Ankara→İzmir, Konya→Kocaeli, Denizli→Gebze, Kayseri→Mersin, Zonguldak→Bursa, Hatay→Ankara).
+- Çıkışı VEYA varışı liste dışındaysa ASLA YAZMA (örn. Samsun→Ankara, Ankara→Samsun, Malatya→Kayseri, Sivas→Ankara, Çanakkale→Bursa, Ankara→Van, Konya→Erzurum, Gebze→Edirne YAZILMAZ; varışı silip nereye=null uydurma!).
+- "ANKARA YÜKLEME", "GEBZE YÜKLEMELİ" gibi mesajda HİÇBİR varış ili yazılmamış açık varışlı yüklerde çıkış listedeyse nereye=null olarak YAZ.
 - İstanbul'da yalnız köprünün bu tarafı (Anadolu): Pendik, Tuzla, Kartal,
   Kurtköy, Ataşehir, Ümraniye, Sancaktepe, Sultanbeyli, Çekmeköy, Gebze. Bunları YAZ.
 - Köprünün ilerisi YAZMA: İkitelli, Bağcılar, Esenyurt, Hadımköy,
@@ -1000,9 +1011,8 @@ Yahşihan→Kırıkkale, Gölbaşı→Ankara, Beypazarı→Ankara, Gerede→Bolu
 
 /**
  * Kayda alınmayacak mı?
- * - TAM (iki uç koridorda), VARIS (dönüş sekmesi için varış koridorda) ve
- *   varışsız CIKIS (varisIl === null, çıkışı koridorda) kalır.
- * - Varışı koridor dışı olanlar ve İstanbul Avrupa yakası elenir.
+ * - Yalnız TAM (iki uç koridorda) ve gerçek varışsız CIKIS (varisIl === null, çıkışı koridorda) kalır.
+ * - Çıkışı veya varışı koridor dışı olanlar (VARIS dahil) ve İstanbul Avrupa yakası elenir.
  */
 function kapsamEleVeTip(
   ilan: CozulmusIlan,
@@ -1013,9 +1023,18 @@ function kapsamEleVeTip(
   ilan.koridorTipi = tip;
   const koridorGecerli =
     tip === "TAM" ||
-    tip === "VARIS" ||
     (tip === "CIKIS" && !ilan.varisIl);
   if (!koridorGecerli) return { ele: "DISI", tip };
+  // Kısa mesajda AI liste dışı varışı yutup varisIl=null bıraktıysa ("Ankara -> Samsun" / "Kayseri -> Malatya") yakala ve ele!
+  if (
+    !ilan.varisIl &&
+    hamMetin &&
+    iller.size > 0 &&
+    satirlaraBol(hamMetin).length <= 3 &&
+    illeriBul(hamMetin).some((il) => !iller.has(il))
+  ) {
+    return { ele: "DISI", tip: "DISI" };
+  }
   // Köprünün Avrupa yakası elenir. Anadolu yakası kalır.
   if (
     kopruGecisliMi(
@@ -1362,7 +1381,18 @@ async function paketKesilmeyeDiren(
     // Tek dilim: daha küçük rota chunk'larıyla tek-mesaj yoluna düş.
     const m = paket[0];
     const inceLimit = Math.max(2, Math.floor(AI_MAX_ROTA_PARCA / 2));
-    const dilimler = mesajiAiParcalarinaBol(m.metin, inceLimit);
+    let dilimler = mesajiAiParcalarinaBol(m.metin, inceLimit);
+    if (dilimler.length <= 1) {
+      const hamSatirlar = m.metin.split(/\r?\n/).filter((s) => s.trim());
+      if (hamSatirlar.length >= 6) {
+        const orta = Math.ceil(hamSatirlar.length / 2);
+        const teller = telefonlariCikar(m.metin).map((t) => `İrtibat: ${t}`);
+        dilimler = [
+          [...hamSatirlar.slice(0, orta), ...teller].join("\n"),
+          [hamSatirlar[0]!, ...hamSatirlar.slice(orta), ...teller].join("\n"),
+        ];
+      }
+    }
     if (dilimler.length <= 1 && derinlik >= 2) {
       console.warn(
         `[ilanCozumle] KESILDI vazgeçildi ${kaynak} — ~${tahmini} rota kaybedildi`
@@ -1582,7 +1612,7 @@ export async function mesajlariCozumle(
       const ikiIl =
         new Set(illeriBul(r.satir)).size >= 2 &&
         !r.satir.includes(",") &&
-        /[-–—>→➡➜▶►👉]|\b(dan|den|tan|ten|yukler|yukleme|iner|teslim)\b|(dan|den|tan|ten)\s/iu.test(sadelestir(r.satir) + " " + r.satir);
+        /[-–—/>→➡➜▶►👉]|\b(dan|den|tan|ten|yukler|yukleme|iner|teslim)\b|(dan|den|tan|ten)\s/iu.test(sadelestir(r.satir) + " " + r.satir);
       const tekIl = new Set(illeriBul(r.satir)).size === 1;
       if (!ikiIl && !(tekIl && (ortakCikisAcik || fiyatListesi))) continue;
       const uzunluk = tirUzunlukMetre(r.satir) || tirUzunlukMetre(m.metin) || null;

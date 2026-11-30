@@ -5,23 +5,32 @@
 import { ilBul } from "@/lib/iller";
 
 /**
- * Çalışılan bölge: Ankara'dan ~500 km (Ege ve Hatay biraz öte, bilerek dahil).
- * İç Anadolu + Batı Karadeniz + Marmara'nın Anadolu tarafı + Ege + Mersin–Hatay hattı.
- * Doğu, Güneydoğu, Doğu Karadeniz ve Trakya yok. İstanbul'un Avrupa yakası
- * bu listeye rağmen ayrıca elenir (istanbulYaka).
+ * Çalışılan bölge (41 il):
+ * İç Anadolu (Sivas hariç) + Batı Karadeniz + Marmara (Trakya ve Çanakkale hariç)
+ * + Ege + Mersin–Hatay–Antalya hattı.
+ * Doğu, Güneydoğu, Orta/Doğu Karadeniz (Samsun vb.), Sivas, Malatya, Çanakkale ve Trakya yok.
+ * İstanbul'un Avrupa yakası bu listeye rağmen ayrıca elenir (istanbulYaka).
  */
 export const VARSAYILAN_KORIDOR_ILLER: readonly string[] = [
-  // İç Anadolu
+  // İç Anadolu (Sivas hariç)
   "Ankara", "Kırıkkale", "Çankırı", "Kırşehir", "Yozgat", "Aksaray", "Eskişehir",
-  "Konya", "Nevşehir", "Kayseri", "Niğde", "Karaman", "Sivas",
+  "Konya", "Nevşehir", "Kayseri", "Niğde", "Karaman",
   // Batı Karadeniz (Ankara–İstanbul yolu ve yakını)
   "Bolu", "Düzce", "Zonguldak", "Karabük", "Bartın", "Kastamonu", "Çorum",
-  // Marmara (Trakya hariç)
-  "İstanbul", "Kocaeli", "Sakarya", "Bilecik", "Bursa", "Yalova", "Balıkesir", "Çanakkale",
+  // Marmara (Trakya ve Çanakkale hariç)
+  "İstanbul", "Kocaeli", "Sakarya", "Bilecik", "Bursa", "Yalova", "Balıkesir",
   // Ege
   "Afyonkarahisar", "Kütahya", "Uşak", "Denizli", "Manisa", "İzmir", "Aydın", "Muğla",
   // Akdeniz
   "Mersin", "Adana", "Osmaniye", "Hatay", "Antalya", "Isparta", "Burdur",
+] as const;
+
+/** Kullanıcının kesin olarak hariç tuttuğu iller (canlı DB bakımında da temizlenir). */
+export const CIKARILAN_KORIDOR_ILLER = [
+  "Sivas",
+  "Çanakkale",
+  "Malatya",
+  "Samsun",
 ] as const;
 
 /** Virgüllü / satırlı ham metinden geçerli il listesi. */
@@ -99,14 +108,18 @@ export function koridoraUyuyorMu(
 
 /**
  * Kayda alınır mı?
- * TAM + VARIS + CIKIS (varış dışarıda veya belirsiz). Sadece DISI hayır.
+ * HEM çıkış HEM varış koridorda olmalı (`TAM`), veya hiçbir varış yazılmamış
+ * açık varışlı koridor çıkışlı yükleme (`CIKIS` ve `varisIl === null`).
+ * Tek ucu koridor dışı olanlar (`VARIS`: Samsun→Ankara, Malatya→Kayseri ve
+ * varışlı `CIKIS`: Ankara→Samsun, Kayseri→Sivas) kayda alınmaz.
  */
 export function koridorKaydaAlinirMi(
   koridorIller: string[] | Set<string> | null | undefined,
   cikisIl: string | null | undefined,
   varisIl: string | null | undefined
 ): boolean {
-  return koridorTipiBelirle(koridorIller, cikisIl, varisIl) !== "DISI";
+  const tip = koridorTipiBelirle(koridorIller, cikisIl, varisIl);
+  return tip === "TAM" || (tip === "CIKIS" && !ilBul(varisIl));
 }
 
 /** Panel placeholder / doğrulama için. */

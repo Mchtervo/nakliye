@@ -31,10 +31,9 @@ export function hepsiKoridorDisiMi(metin: string, koridor: Set<string>): boolean
   return rotalar.every((s) => {
     const iller = [...new Set(illeriBul(s))];
     if (iller.length !== 2) return false;
-    // Hem çıkışı hem varışı koridor dışıysa veya varışı koridor dışına gidiyorsa (VARIS/TAM değilse) kapat.
-    // Dönüş sekmesi (VARIS) için varışı koridorda olan ("Erzurum → Ankara") rotalar elenmez!
+    // HEM çıkış HEM varış koridorda olmalı; tek ucu bile koridor dışıysa (örn. Samsun→Ankara, Malatya→Kayseri, Ankara→Sivas) kapat!
     const yon = satirYonuSec(s, iller[0], iller[1]);
-    return !koridor.has(yon.varisIl);
+    return !koridor.has(yon.cikisIl) || !koridor.has(yon.varisIl);
   });
 }
 

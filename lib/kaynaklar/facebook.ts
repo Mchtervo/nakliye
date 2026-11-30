@@ -22,6 +22,7 @@ export const FACEBOOK_ORTAK_HEDEF = "feed:ortak";
 export const FB_DIZIN = process.env.FB_TARAYICI_DIR || "/home/yukavci/fbtest";
 export const FB_OTURUM = process.env.FB_OTURUM || `${FB_DIZIN}/oturum.json`;
 const GORULEN_DOSYA = `${FB_DIZIN}/gorulen.json`;
+const OCR_ONBELLEK_DOSYA = `${FB_DIZIN}/ocr-onbellek.json`;
 const KILIT_DOSYA = `${FB_DIZIN}/facebook.lock`;
 const KILIT_ZAMAN_ASIMI_MS = 8 * 60 * 1000;
 
@@ -555,7 +556,31 @@ export function fbDisBaglantiCoz(href: string): string | null {
   return m ? m[0] : null;
 }
 
-const fbOkunanGorseller = new Map<string, string | null>();
+let fbOcrDiskYuklendi = false;
+const fbOkunanGorseller = new Map<string, string>();
+
+function fbOcrOnbellekYukle(): void {
+  if (fbOcrDiskYuklendi) return;
+  fbOcrDiskYuklendi = true;
+  try {
+    if (!fs.existsSync(OCR_ONBELLEK_DOSYA)) return;
+    const ham = JSON.parse(fs.readFileSync(OCR_ONBELLEK_DOSYA, "utf8")) as Record<string, string>;
+    for (const [k, v] of Object.entries(ham)) {
+      if (typeof v === "string") fbOkunanGorseller.set(k, v);
+    }
+  } catch {
+    /* bozuk önbellek yoksayılır */
+  }
+}
+
+function fbOcrOnbellekKaydet(): void {
+  try {
+    const kayitlar = [...fbOkunanGorseller.entries()].slice(-2000);
+    atomikYaz(OCR_ONBELLEK_DOSYA, JSON.stringify(Object.fromEntries(kayitlar)));
+  } catch {
+    /* disk yazma hatası taramayı durdurmasın */
+  }
+}
 
 function gorselOnbellekAnahtari(url: string): string {
   try {
@@ -566,35 +591,99 @@ function gorselOnbellekAnahtari(url: string): string {
   }
 }
 
-async function akisKartlariniOku(sayfa: Sayfa, kaydirma: number, ocrLimiti: number): Promise<FbOrtakGonderi[]> {
+async function fbGorseliIndir(sayfa: Sayfa, url: string): Promise<{ buf: Buffer; mime: string } | null> {
+  try {
+    const istek = sayfa?.context?.()?.request;
+    if (istek) {
+      const r = await istek.get(url, { timeout: 15_000 });
+      if (r.ok()) {
+        const buf = Buffer.from(await r.body());
+        const mime = String(r.headers()["content-type"] || "image/jpeg").split(";")[0] || "image/jpeg";
+        if (buf.byteLength > 1000 && buf.byteLength <= FOTO_MAX_BAYT) return { buf, mime };
+      }
+    }
+  } catch {
+    /* yedek fetch'e düş */
+  }
+  const resp = await fetch(url, {
+    headers: {
+      Referer: "https://www.facebook.com/",
+      "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+    },
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const buf = Buffer.from(await resp.arrayBuffer());
+  if (buf.byteLength <= 1000 || buf.byteLength > FOTO_MAX_BAYT) return null;
+  const mime = resp.headers.get("content-type")?.split(";")[0] || "image/jpeg";
+  return { buf, mime };
+}
+
+async function akisKartlariniOku(
+  sayfa: Sayfa,
+  kaydirma: number,
+  ocrLimiti: number,
+  hedefAnahtar?: string
+): Promise<FbOrtakGonderi[]> {
+  fbOcrOnbellekYukle();
+  const tumGorulen = gorulenOku();
+  const bilinenAnahtarlar = new Set<string>();
+  if (hedefAnahtar) {
+    for (const a of tumGorulen[hedefAnahtar] ?? []) bilinenAnahtarlar.add(a);
+  } else {
+    for (const liste of Object.values(tumGorulen)) {
+      for (const a of liste) bilinenAnahtarlar.add(a);
+    }
+  }
+
   await sayfa.mouse.move(680, 450).catch(() => null);
   const toplanan = new Map<string, FbOrtakGonderi>();
   let grupOcrSayac = 0;
+  let ocrDegisti = false;
 
-  for (let i = 0; i < kaydirma; i++) {
-    // Sabit üst çubuk (sticky header) Playwright pointer tıklamasını kestiği için doğrudan DOM click() çalıştır
-    await sayfa
+  const devaminiGorAc = async (): Promise<number> => {
+    const tiklanan = await sayfa
       .evaluate(() => {
+        let say = 0;
         const dugmeler = Array.from(document.querySelectorAll("div[role=button], span[role=button]"));
         for (const el of dugmeler) {
-          const t = String((el as HTMLElement).innerText || "").replace(/^[\s….·]+/, "").trim();
-          if (/^(Daha fazlasını gör|Devamını Gör|Devamını gör|See more)$/i.test(t)) {
+          if (el.closest?.("[aria-label*='yorum' i], [aria-label*='comment' i], form")) continue;
+          const t = String((el as HTMLElement).innerText || "")
+            .replace(/[\u200B-\u200F\uFEFF]/g, "")
+            .replace(/^[\s…\u2026.·]+/, "")
+            .trim();
+          if (/^(Daha fazlasını gör|Daha fazla gör|Devamını Gör|Devamını gör|See more)$/i.test(t)) {
             try {
               (el as HTMLElement).click();
+              say += 1;
             } catch {
               // yoksay
             }
           }
         }
+        return say;
       })
-      .catch(() => null);
-    await bekle(700);
+      .catch(() => 0);
+    return Number(tiklanan) || 0;
+  };
+
+  for (let i = 0; i < kaydirma; i++) {
+    // 1. geçiş + paylaşılan iç kartlar için 2. kısa geçiş (yorumlar hariç)
+    const ilkTik = await devaminiGorAc();
+    await bekle(ilkTik > 0 ? 850 : 450);
+    if (ilkTik > 0) {
+      const ikinciTik = await devaminiGorAc();
+      if (ikinciTik > 0) await bekle(650);
+    }
+
     const hamKartlar: {
       metin: string;
       baslik: string;
+      icBasliklar: string;
+      yazarYorumMetni: string;
       linkler: string[];
       altMetinler: string[];
-      gorselUrl: string | null;
+      gorselUrller: string[];
       grupId: string | null;
       grupAdi: string | null;
     }[] = await sayfa.$$eval(
@@ -604,38 +693,55 @@ async function akisKartlariniOku(sayfa: Sayfa, kaydirma: number, ocrLimiti: numb
           .filter((x) => {
             const etiket = String(x.getAttribute?.("aria-label") || "");
             if (/yorum|comment/i.test(etiket)) return false;
-            // Başka bir article içindeki alıntı kartı çift okuma
             if (x.getAttribute?.("role") === "article" && x.parentElement?.closest?.("div[role=article]")) {
               return false;
             }
             return true;
           })
           .map((x) => {
-            const mesajKutulari = Array.from(
-              x.querySelectorAll("div[data-ad-preview=message], div[data-ad-comet-preview=message]")
-            ) as any[];
-            let metin = mesajKutulari
+            const yorumMu = (el: any) =>
+              Boolean(el?.closest?.("[aria-label*='yorum' i], [aria-label*='comment' i], form"));
+
+            const mesajKutulari = (
+              Array.from(
+                x.querySelectorAll("div[data-ad-preview=message], div[data-ad-comet-preview=message]")
+              ) as any[]
+            ).filter((el) => !yorumMu(el));
+
+            const mesajMetni = mesajKutulari
               .map((el) => String(el?.innerText || "").trim())
               .filter(Boolean)
               .join("\n");
 
-            // Renkli arka planlı büyük yazılı Facebook yük kartlarında data-ad-preview olmaz:
-            // kart içindeki yaprak div[dir=auto] metinlerini topla (10-11 haneli telefon ve kısa şehir adları silinmesin diye >=4 karakter).
+            // Renkli arka planlı kartlar VEYA üst yazıyla yeniden paylaşılmış (repost) renkli/özel kartlar:
+            // yorum kutuları ve mesajKutulari dışındaki yaprak div[dir=auto] satırlarını da topla ("VAN", "MUŞ" >=3 kr korunur).
+            const ekDirAuto = (Array.from(x.querySelectorAll("div[dir=auto]")) as any[])
+              .filter(
+                (el) =>
+                  !yorumMu(el) &&
+                  !el.querySelector("div[dir=auto]") &&
+                  !el.closest?.("div[data-ad-preview=message], div[data-ad-comet-preview=message]") &&
+                  !el.closest?.("h2, h3, h4")
+              )
+              .map((el) => String(el?.innerText || "").trim())
+              .filter(
+                (s) =>
+                  s.length >= 3 &&
+                  !/^(Beğen|Yorum Yap|Paylaş|Gönder|Takip Et|Katıl|Yorum yaz\.\.\.|Tüm yorumları gör|Daha fazla yorum gör|En ilgili|Like|Comment|Share|Follow|Join|Write a comment\.\.\.|\d+\s*(beğeni|yorum|paylaşım|görünüm))$/i.test(
+                    s
+                  )
+              );
+
+            let metin = mesajMetni;
             if (!metin) {
-              const dirAuto = (Array.from(x.querySelectorAll("div[dir=auto]")) as any[])
-                .filter((el) => !el.querySelector("div[dir=auto]"))
-                .map((el) => String(el?.innerText || "").trim())
-                .filter(
-                  (s) =>
-                    s.length >= 4 &&
-                    !/^(Beğen|Yorum Yap|Paylaş|Gönder|Yorum yaz\.\.\.|Tüm yorumları gör|En ilgili|Like|Comment|Share|Write a comment\.\.\.)$/i.test(
-                      s
-                    )
-                );
-              metin = [...new Set(dirAuto)].join("\n");
+              metin = [...new Set(ekDirAuto)].join("\n");
+            } else if (ekDirAuto.length > 0) {
+              const ekSatirlar = [...new Set(ekDirAuto)].filter((s) => s.length >= 6 && !metin.includes(s));
+              if (ekSatirlar.length > 0) metin = `${metin}\n${ekSatirlar.join("\n")}`;
             }
 
             const linkler = (Array.from(x.querySelectorAll("a[href]")) as any[])
+              .filter((a) => !yorumMu(a))
               .map((a) => String(a?.href || ""))
               .filter(Boolean);
 
@@ -644,7 +750,7 @@ async function akisKartlariniOku(sayfa: Sayfa, kaydirma: number, ocrLimiti: numb
             let grupAdi: string | null = null;
             const grupLinkleri = Array.from(x.querySelectorAll("a[href*='/groups/']")) as any[];
             for (const a of grupLinkleri) {
-              if (a.closest?.("div[data-ad-preview=message], div[data-ad-comet-preview=message]")) continue;
+              if (yorumMu(a) || a.closest?.("div[data-ad-preview=message], div[data-ad-comet-preview=message]")) continue;
               const href = String(a?.href || "");
               const m = href.match(/facebook\.com\/groups\/([^/?#]+)(?:\/([^/?#]+))?/i);
               if (!m) continue;
@@ -673,143 +779,206 @@ async function akisKartlariniOku(sayfa: Sayfa, kaydirma: number, ocrLimiti: numb
               }
             }
 
-            const gorseller = Array.from(x.querySelectorAll("img")) as any[];
+            // Çoklu görsel desteği (kart başına en fazla 4 tablo/fotoğraf, srcset en yüksek çözünürlük + büyük svg image)
             const altMetinler: string[] = [];
-            let gorselUrl: string | null = null;
+            const gorselUrller: string[] = [];
+            const gorulenPath = new Set<string>();
+            const urlEkle = (adayUrl: string) => {
+              if (!adayUrl || gorselUrller.length >= 4) return;
+              if (!/(?:scontent|fbcdn\.net)/i.test(adayUrl)) return;
+              if (/emoji|static\.xx\.fbcdn|rsrc\.php/i.test(adayUrl)) return;
+              const temizAnahtar = adayUrl.split("?")[0];
+              if (gorulenPath.has(temizAnahtar)) return;
+              gorulenPath.add(temizAnahtar);
+              gorselUrller.push(adayUrl);
+            };
+
+            const gorseller = Array.from(x.querySelectorAll("img")) as any[];
             for (const img of gorseller) {
-              const src = String(img?.src || "");
-              if (!src || /emoji|static\.xx\.fbcdn/i.test(src)) continue;
-              const w = Number(img?.naturalWidth || img?.width || 0);
-              const h = Number(img?.naturalHeight || img?.height || 0);
-              if (w > 0 && w < 140 && h > 0 && h < 140) continue; // profil avatarı
+              if (yorumMu(img)) continue;
+              const srcset = String(img?.srcset || "").trim();
+              let enBuyukSrc = String(img?.src || "");
+              if (srcset) {
+                const parcalar = srcset
+                  .split(",")
+                  .map((p) => p.trim().split(/\s+/)[0])
+                  .filter(Boolean);
+                if (parcalar.length > 0) enBuyukSrc = parcalar[parcalar.length - 1]!;
+              }
+              if (!enBuyukSrc || /emoji|static\.xx\.fbcdn|rsrc\.php/i.test(enBuyukSrc)) continue;
+              const rect = img.getBoundingClientRect?.() || { width: 0, height: 0 };
+              const w = Math.max(Number(img?.naturalWidth || 0), Number(img?.width || 0), Number(rect.width || 0));
+              const h = Math.max(Number(img?.naturalHeight || 0), Number(img?.height || 0), Number(rect.height || 0));
+              if (w < 140 && h < 140) continue; // 36-60px profil avatarlarını ele, 165px+ 3'lü/4'lü kolaj karelerini koru!
+
               const alt = String(img?.getAttribute?.("alt") || "").trim();
               if (alt.length >= 15 && !/profil resmi|profile picture/i.test(alt)) {
                 altMetinler.push(
                   alt.replace(/^(Görselde şunlar olabilir:\s*|May be an image of\s*(?:text that says\s*)?)/i, "").trim()
                 );
               }
-              if (!gorselUrl && /scontent/i.test(src) && (w === 0 || w >= 200)) {
-                gorselUrl = src;
-              }
+              urlEkle(enBuyukSrc);
             }
 
-            // Zaman damgası + paylaşan adı (ilk 220 karakter): gövdedeki "13.60 m" başlığa karışmasın
+            const svgGorseller = Array.from(x.querySelectorAll("svg image")) as any[];
+            for (const sv of svgGorseller) {
+              if (yorumMu(sv)) continue;
+              const rect = sv.getBoundingClientRect?.() || { width: 0, height: 0 };
+              const w = Math.max(Number(sv?.width?.baseVal?.value || 0), Number(rect.width || 0));
+              const h = Math.max(Number(sv?.height?.baseVal?.value || 0), Number(rect.height || 0));
+              if (w < 150 && h < 150) continue;
+              const href = String(sv?.href?.baseVal || sv?.getAttribute?.("xlink:href") || sv?.getAttribute?.("href") || "");
+              urlEkle(href);
+            }
+
+            // Zaman damgası + paylaşan adı (ilk 220 karakter) + varsa paylaşılan orijinal sayfa/kişi başlığı
             const tamIcMetin = String(x?.innerText || "");
             const ilkMesajYeri = metin ? tamIcMetin.indexOf(metin.slice(0, 25)) : -1;
             const ustKisim =
               ilkMesajYeri > 0 ? tamIcMetin.slice(0, ilkMesajYeri) : tamIcMetin.slice(0, 160);
+            const icBasliklar = (Array.from(x.querySelectorAll("h2, h3, h4, strong")) as any[])
+              .filter((el) => !yorumMu(el))
+              .map((el) => String(el?.innerText || "").trim())
+              .filter(Boolean)
+              .join(" · ")
+              .slice(0, 320);
+
+            // Yalnız "Yazar / Author" rozeti taşıyan yorum kutusu varsa (gönderi sahibinin ilk yoruma bıraktığı numara!)
+            const yazarYorumMetni = (
+              Array.from(x.querySelectorAll("[aria-label*='yorum' i], [aria-label*='comment' i]")) as any[]
+            )
+              .map((el) => String(el?.innerText || "").trim())
+              .filter((t) => /\b(Yazar|Author)\b/i.test(t))
+              .slice(0, 2)
+              .join("\n")
+              .slice(0, 400);
 
             return {
               metin,
               baslik: ustKisim.slice(0, 220),
+              icBasliklar,
+              yazarYorumMetni,
               linkler,
               altMetinler,
-              gorselUrl,
+              gorselUrller,
               grupId,
               grupAdi,
             };
           })
     );
+
     for (const k of hamKartlar) {
       const disLinkler = [
         ...new Set(k.linkler.map((h) => fbDisBaglantiCoz(h)).filter((u): u is string => Boolean(u))),
       ];
       let hamGovde = k.metin
-        .replace(/\s*(…\s*)?(Daha fazlasını gör|Daha azını gör|Devamını Gör|Devamını gör|See more)\s*$/i, "")
+        .replace(/\s*(…\s*)?(Daha fazlasını gör|Daha fazla gör|Daha azını gör|Devamını Gör|Devamını gör|See more)\s*$/i, "")
         .trim();
       for (const link of disLinkler) {
         if (!hamGovde.includes(link)) {
           hamGovde = hamGovde ? `${hamGovde}\n${link}` : link;
         }
       }
-      for (const alt of k.altMetinler) {
-        if (alt && !hamGovde.includes(alt.slice(0, 25))) {
-          hamGovde = hamGovde ? `${hamGovde}\n${alt}` : alt;
-        }
-      }
 
-      const anahtarKaynagi = hamGovde || (k.gorselUrl ? gorselOnbellekAnahtari(k.gorselUrl) : "");
+      const anahtarKaynagi =
+        hamGovde ||
+        (k.gorselUrller.length > 0 ? k.gorselUrller.map(gorselOnbellekAnahtari).join("|") : "");
       if (anahtarKaynagi.length < 12) continue;
       const anahtar = gonderiAnahtari(anahtarKaynagi);
-      if (toplanan.has(anahtar)) continue;
+      const mevcutKayit = toplanan.get(anahtar);
+      if (mevcutKayit && hamGovde.length <= mevcutKayit.metin.length) continue;
 
       const tazeMi = fbGonderiTazeMi(k.baslik);
       const bayatMi = fbGonderiBayatMi(k.baslik);
+      const dahaOnceGoruldu = bilinenAnahtarlar.has(anahtar);
       let metin = hamGovde;
+      let ocrBasarili = false;
 
-      // Görsel tablo / kağıt ilanlarında (uzun tanıtım başlığı olsa bile gerçek rota satırı <2 ise) OCR ile oku
+      // Görsel tablo / çoklu fotoğraf ilanlarında (üstte uzun komisyoncu tanıtımı olsa bile rota satırı <4 ise) OCR ile oku!
+      // Önceki turlarda gorulen.json'a girmiş eski gönderiler yeni OCR kotası yakmaz (yalnız disk önbelleğindeyse eklenir).
       if (
         !bayatMi &&
-        k.gorselUrl &&
-        grupOcrSayac < ocrLimiti &&
-        fotoOkunabilir() &&
+        k.gorselUrller.length > 0 &&
         (!metin ||
-          metin.length < 220 ||
-          rotaSatirSayisi(metin) < 2 ||
+          rotaSatirSayisi(metin) < 4 ||
           new Set(illeriBul(metin)).size < 2 ||
           cepTelefonlariCikar(metin).length === 0)
       ) {
-        const gAnahtar = gorselOnbellekAnahtari(k.gorselUrl);
-        let ocrMetin = fbOkunanGorseller.get(gAnahtar);
-        if (ocrMetin === undefined) {
-          grupOcrSayac += 1;
-          try {
-            const resp = await fetch(k.gorselUrl, { signal: AbortSignal.timeout(12_000) });
-            if (resp.ok) {
-              const buf = Buffer.from(await resp.arrayBuffer());
-              if (buf.byteLength > 1000 && buf.byteLength <= FOTO_MAX_BAYT) {
-                const mime = resp.headers.get("content-type")?.split(";")[0] || "image/jpeg";
-                ocrMetin = await fotoMetni(buf, mime).catch(() => null);
-              } else {
-                ocrMetin = null;
+        for (const gUrl of k.gorselUrller) {
+          const gAnahtar = gorselOnbellekAnahtari(gUrl);
+          let ocrMetin = fbOkunanGorseller.get(gAnahtar);
+          if (ocrMetin === undefined && !dahaOnceGoruldu && grupOcrSayac < ocrLimiti && fotoOkunabilir()) {
+            grupOcrSayac += 1;
+            try {
+              const indirilen = await fbGorseliIndir(sayfa, gUrl);
+              if (indirilen) {
+                const okunan = await fotoMetni(indirilen.buf, indirilen.mime);
+                ocrMetin = okunan || "";
+                if (fbOkunanGorseller.size > 2000) {
+                  const ilk = fbOkunanGorseller.keys().next().value;
+                  if (ilk) fbOkunanGorseller.delete(ilk);
+                }
+                fbOkunanGorseller.set(gAnahtar, ocrMetin);
+                ocrDegisti = true;
               }
-            } else {
-              ocrMetin = null;
+            } catch {
+              /* geçici ağ/OCR hatasını önbelleğe yazma ki sonraki turda tekrar denensin */
             }
-          } catch {
-            ocrMetin = null;
           }
-          if (fbOkunanGorseller.size > 1500) fbOkunanGorseller.clear();
-          fbOkunanGorseller.set(gAnahtar, ocrMetin ?? null);
-        }
-        if (ocrMetin) {
-          metin = metin ? `${metin}\n${ocrMetin}` : ocrMetin;
+          if (ocrMetin) {
+            ocrBasarili = true;
+            metin = metin ? `${metin}\n${ocrMetin}` : ocrMetin;
+          }
         }
       }
 
-      // Komisyoncu profil/sayfa adında telefon yazıp gönderi gövdesine numara yazmadıysa ("Özkan Lojistik 0532...")
-      // şehir adı halüsinasyonu üretmemek için yalnız telefon numarasını "İrtibat:" olarak ekle!
+      // Facebook'un yarım otomatik alt metni YALNIZ gerçek OCR çalışmadıysa yedek olarak eklenir
+      if (!ocrBasarili) {
+        for (const alt of k.altMetinler) {
+          if (alt && !metin.includes(alt.slice(0, 25))) {
+            metin = metin ? `${metin}\n${alt}` : alt;
+          }
+        }
+      }
+
+      // Yedek telefon: 1) üst başlık + paylaşılan orijinal sayfa başlığı, 2) gönderi sahibinin ("Yazar") ilk yorumu
       if (cepTelefonlariCikar(metin).length === 0) {
-        const baslikTeller = cepTelefonlariCikar(k.baslik);
-        if (baslikTeller.length > 0) {
-          metin = metin ? `${metin}\nİrtibat: ${baslikTeller[0]}` : `İrtibat: ${baslikTeller[0]}`;
+        const yedekTeller = cepTelefonlariCikar(`${k.baslik}\n${k.icBasliklar}\n${k.yazarYorumMetni}`);
+        if (yedekTeller.length > 0) {
+          metin = metin ? `${metin}\nPaylasan: ${yedekTeller[0]}` : `Paylasan: ${yedekTeller[0]}`;
         }
       }
 
       if (metin.length < 15) continue;
-      toplanan.set(anahtar, {
-        metin,
-        anahtar,
-        tazeMi,
-        bayatMi,
-        grupId: k.grupId,
-        grupAdi: k.grupAdi,
-      });
+      if (!mevcutKayit || metin.length > mevcutKayit.metin.length) {
+        toplanan.set(anahtar, {
+          metin,
+          anahtar,
+          tazeMi,
+          bayatMi,
+          grupId: k.grupId,
+          grupAdi: k.grupAdi,
+        });
+      }
     }
-    const dy = rastgele(2000, 2800);
-    await sayfa.mouse.wheel(0, dy);
-    await sayfa.evaluate((miktar: number) => window.scrollBy(0, miktar), dy).catch(() => null);
-    await bekle(rastgele(2000, 3200));
+
+    if (i < kaydirma - 1) {
+      const dy = rastgele(2000, 2800);
+      await sayfa.mouse.wheel(0, dy);
+      await sayfa.evaluate((miktar: number) => window.scrollBy(0, miktar), dy).catch(() => null);
+      await bekle(rastgele(2000, 3200));
+    }
   }
+  if (ocrDegisti) fbOcrOnbellekKaydet();
   return [...toplanan.values()];
 }
 
-/** Grubun en yeni gönderileri (kronolojik sırayla; renkli arka plan kartları + yazar başlığı telefonu + görsel OCR dahil). */
+/** Grubun en yeni gönderileri (kronolojik sırayla; renkli arka plan kartları + yazar başlığı telefonu + çoklu görsel OCR dahil). */
 export async function grupGonderileri(sayfa: Sayfa, grupId: string, kaydirma = 5): Promise<FbGonderi[]> {
   await sayfa.goto(`https://www.facebook.com/groups/${grupId}/?sorting_setting=CHRONOLOGICAL`, { waitUntil: "domcontentloaded", timeout: 60000 });
   await bekle(rastgele(5000, 7000));
   oturumKontrol(sayfa);
-  const kartlar = await akisKartlariniOku(sayfa, kaydirma, 4);
+  const kartlar = await akisKartlariniOku(sayfa, kaydirma, 10, grupId);
   return kartlar.map(({ metin, anahtar, tazeMi, bayatMi }) => ({ metin, anahtar, tazeMi, bayatMi }));
 }
 
@@ -824,7 +993,7 @@ export async function ortakGrupAkisiOku(sayfa: Sayfa, kaydirma = 8): Promise<FbO
   });
   await bekle(rastgele(5000, 7000));
   oturumKontrol(sayfa);
-  return akisKartlariniOku(sayfa, kaydirma, 6);
+  return akisKartlariniOku(sayfa, kaydirma, 20);
 }
 
 export type FbBulunanGrup = {

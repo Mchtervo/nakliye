@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import type { CozulmusIlan } from "@/lib/ai/ilanCozumle";
+import { aiTercihleriOku } from "@/lib/ayarlar";
 import { ilBul, sadelestir } from "@/lib/iller";
+import { yakaKaydaUygunMu } from "@/lib/istanbulYaka";
+import { koridorIlKumesi, koridorKaydaAlinirMi, koridorTipiBelirle } from "@/lib/koridor";
 import { guvenliKirp } from "@/lib/metin";
 import { YENI_ILAN_MS } from "@/lib/ilanTazelik";
 import { paylasimSay } from "@/lib/paylasimSayac";
@@ -315,6 +318,7 @@ export async function ilanlariKaydet(
   const hedefDurum = opts?.durum || "YENI";
   const elendiMi = hedefDurum === "ELENDI";
   const yanlislar = await yanlisNumaralar();
+  const aktifKoridor = new Set(koridorIlKumesi((await aiTercihleriOku()).koridorIller));
   // Geç işlenen mesaj (AI kesintisi): ilan paylaşım anıyla yaşlansın, "yeni" diye bildirilmesin
   const hamIdler = bulunanlar.map((b) => b.hamMesajId).filter((id): id is number => id != null);
   const gecPaylasim = new Map<number, Date>();
@@ -358,6 +362,25 @@ export async function ilanlariKaydet(
           `→${ilan.varisIl || "?"}`
       );
       continue;
+    }
+    // Merkezi koridor + İstanbul Anadolu yakası kapısı: web/bot/yuklegel dahil hiçbir kanaldan koridor dışı ilan kayda giremez!
+    if (aktifKoridor.size > 0) {
+      ilan.koridorTipi = koridorTipiBelirle(aktifKoridor, ilan.cikisIl, ilan.varisIl);
+      if (
+        !koridorKaydaAlinirMi(aktifKoridor, ilan.cikisIl, ilan.varisIl) ||
+        !yakaKaydaUygunMu(
+          {
+            cikisIl: ilan.cikisIl,
+            varisIl: ilan.varisIl,
+            nereden: ilan.nereden,
+            nereye: ilan.nereye,
+            hamMetin,
+          },
+          aktifKoridor
+        )
+      ) {
+        continue;
+      }
     }
 
     if (batchRotaTekrariMi(batchRota, ilan, hamMesajId)) {

@@ -6,6 +6,8 @@ import { kisiselEngelliler, numaraAnahtari, yanlisNumaralar } from "@/lib/kaynak
 import { redirect } from "next/navigation";
 import { kurustanGiris, tlYaz } from "@/lib/para";
 import { aiTercihleriOku } from "@/lib/ayarlar";
+import { koridorBakimGaranti } from "@/lib/ayarlarBakim";
+import { koridorIlKumesi } from "@/lib/koridor";
 import { aiKapaliMi, aiKullanilabilir } from "@/lib/ai/istemci";
 import { aracTipiAdi } from "@/lib/arac";
 import { ilBul, sadelestir, sehirHavzasi } from "@/lib/iller";
@@ -154,7 +156,16 @@ export default async function AiYuklerSayfasi({
   const neredenHata = Boolean(neredenHam && !cikisIl);
   const nereyeHata = Boolean(nereyeHam && !varisIl);
 
+  await koridorBakimGaranti();
   const tercih = await aiTercihleriOku();
+  const koridorIllerListe = koridorIlKumesi(tercih.koridorIller);
+  const koridorSikiKosul: Prisma.YukIlaniWhereInput =
+    koridorIllerListe.length > 0
+      ? {
+          cikisIl: { in: koridorIllerListe },
+          OR: [{ varisIl: { in: koridorIllerListe } }, { varisIl: null }],
+        }
+      : {};
 
   // Arşiv canlandırma cron'da (ai-kuyruk) — sayfa açılışında DB yazısı paneli kilitliyordu.
 
@@ -182,14 +193,13 @@ export default async function AiYuklerSayfasi({
         ? {
             guvenSkoru: { gte: LISTE_GUVEN },
             durum: { notIn: ["ARSIV", "ELENDI"] },
+            ...koridorSikiKosul,
           }
         : sekme === "DONUS"
           ? {
               guvenSkoru: { gte: LISTE_GUVEN },
-              OR: [
-                { koridorTipi: "VARIS" },
-                { donusTalebiId: { not: null } },
-              ],
+              donusTalebiId: { not: null },
+              ...koridorSikiKosul,
             }
           : sekme === "YENI"
             ? { durum: "YENI", ...tercihKosulu(tercih, { webDahil: true }) }
@@ -224,7 +234,7 @@ export default async function AiYuklerSayfasi({
           ? {
               guvenSkoru: { gte: LISTE_GUVEN },
               id: { notIn: uyeGizliIdler },
-              OR: [{ koridorTipi: null }, { koridorTipi: { not: "VARIS" } }],
+              ...koridorSikiKosul,
               ...aracKosulu(tercih),
             }
           : {
@@ -358,12 +368,8 @@ export default async function AiYuklerSayfasi({
       uye ? Promise.resolve(0) : prisma.yukIlani.count({
         where: {
           AND: [
-            {
-              OR: [
-                { koridorTipi: "VARIS" },
-                { donusTalebiId: { not: null } },
-              ],
-            },
+            { donusTalebiId: { not: null } },
+            koridorSikiKosul,
             sayacTazelik,
             webKaynakHaricKosulu(),
           ],

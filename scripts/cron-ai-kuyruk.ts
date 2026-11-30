@@ -10,6 +10,9 @@ import { krediBekleniyorMu, krediBittiIsaretle, krediGeriGeldi } from "@/lib/ai/
 import { butceKesikHatirlat, butceMusaitMi } from "@/lib/ai/butce";
 
 async function main() {
+  const { koridorBakimGaranti } = await import("@/lib/ayarlarBakim");
+  await koridorBakimGaranti();
+
   if (aiKapaliMi()) {
     console.log("[cron-ai-kuyruk] AI_KAPALI=true — atlandı.");
     return;

@@ -3,7 +3,8 @@
  * Mesajlar Telegram ile aynı kuyruğa (mesajlariKuyrugaAl) yazılır.
  */
 import { prisma } from "@/lib/prisma";
-import { sadelestir } from "@/lib/iller";
+import { illeriBul, sadelestir } from "@/lib/iller";
+import { cepTelefonlariCikar, cepTelefonNormalize } from "@/lib/kaynaklar/onFiltre";
 
 export const WHATSAPP_GRUP = "WHATSAPP_GRUP";
 
@@ -449,17 +450,23 @@ export async function whatsappTaramaIsaretle(ids: number[]): Promise<void> {
 
 type ContextBilgi = {
   quotedMessage?: MesajIcerik | null;
+  participant?: string | null;
+  stanzaId?: string | null;
 };
 
-type MesajIcerik = {
+export type MesajIcerik = {
   conversation?: string | null;
   extendedTextMessage?: { text?: string | null; contextInfo?: ContextBilgi | null } | null;
-  imageMessage?: { caption?: string | null; contextInfo?: ContextBilgi | null } | null;
+  imageMessage?: { caption?: string | null; contextInfo?: ContextBilgi | null; fileSha256?: Uint8Array | null } | null;
   videoMessage?: { caption?: string | null; contextInfo?: ContextBilgi | null } | null;
-  documentMessage?: { caption?: string | null; contextInfo?: ContextBilgi | null } | null;
+  documentMessage?: { caption?: string | null; contextInfo?: ContextBilgi | null; fileSha256?: Uint8Array | null } | null;
   buttonsMessage?: { contentText?: string | null } | null;
-  contactMessage?: { displayName?: string | null; vcard?: string | null } | null;
-  contactsArrayMessage?: { contacts?: { displayName?: string | null; vcard?: string | null }[] | null } | null;
+  contactMessage?: { displayName?: string | null; vcard?: string | null; contextInfo?: ContextBilgi | null } | null;
+  contactsArrayMessage?: {
+    contacts?: { displayName?: string | null; vcard?: string | null }[] | null;
+    contextInfo?: ContextBilgi | null;
+  } | null;
+  groupInviteMessage?: { inviteCode?: string | null; groupName?: string | null; caption?: string | null } | null;
   locationMessage?: { name?: string | null; address?: string | null; comment?: string | null } | null;
   liveLocationMessage?: { caption?: string | null } | null;
   documentWithCaptionMessage?: { message?: MesajIcerik | null } | null;
@@ -468,6 +475,11 @@ type MesajIcerik = {
   viewOnceMessageV2?: { message?: MesajIcerik | null } | null;
   viewOnceMessageV2Extension?: { message?: MesajIcerik | null } | null;
   editedMessage?: { message?: MesajIcerik | null } | null;
+  protocolMessage?: { editedMessage?: MesajIcerik | null } | null;
+  commentMessage?: { message?: MesajIcerik | null } | null;
+  groupStatusMessage?: { message?: MesajIcerik | null } | null;
+  groupMentionedMessage?: { message?: MesajIcerik | null } | null;
+  botForwardedMessage?: { message?: MesajIcerik | null } | null;
   associatedChildMessage?: { message?: MesajIcerik | null } | null;
   groupStatusMessageV2?: { message?: MesajIcerik | null } | null;
   templateMessage?: {
@@ -486,14 +498,24 @@ type MesajIcerik = {
 
 function vcardTelefonCikar(vcard?: string | null, ad?: string | null): string | null {
   if (!vcard) return null;
-  const es = vcard.match(/(?:waid=|\+?90|0)\s*5\d{2}[\s.\-()]*\d{3}[\s.\-]*\d{2}[\s.\-]*\d{2}|\b5\d{9}\b/i);
-  if (!es) return null;
-  const numara = es[0].replace(/^waid=/i, "").trim();
-  return ad ? `${ad} İrtibat: ${numara}` : `İrtibat: ${numara}`;
+  const temiz = vcard.replace(/waid=(\+?\d+)/gi, " $1 ");
+  const teller = cepTelefonlariCikar(temiz);
+  if (teller.length === 0) return null;
+  const etiket = teller.join(" - ");
+  return ad ? `${ad} İrtibat: ${etiket}` : `İrtibat: ${etiket}`;
 }
 
-/** Metin, uzun metin, alıntı yanıtı, vCard kartvizit veya fotoğraf/video/belge açıklaması. */
-export function whatsappMetni(m: MesajIcerik | null | undefined, alintiDerinlik = 0): string | null {
+function jidKok(jid?: string | null): string {
+  if (!jid) return "";
+  return jid.split("@")[0].split(":")[0].split("_")[0];
+}
+
+/** Metin, düzenlenmiş mesaj, alıntı yanıtı, vCard kartvizit, grup davet kartı veya fotoğraf/video/belge açıklaması. */
+export function whatsappMetni(
+  m: MesajIcerik | null | undefined,
+  alintiDerinlik = 0,
+  gonderenJid?: string | null
+): string | null {
   if (!m) return null;
   const ic =
     m.ephemeralMessage?.message ||
@@ -501,23 +523,35 @@ export function whatsappMetni(m: MesajIcerik | null | undefined, alintiDerinlik 
     m.viewOnceMessageV2?.message ||
     m.viewOnceMessageV2Extension?.message ||
     m.editedMessage?.message ||
+    m.protocolMessage?.editedMessage ||
+    m.commentMessage?.message ||
+    m.groupStatusMessage?.message ||
+    m.groupMentionedMessage?.message ||
+    m.botForwardedMessage?.message ||
     m.documentWithCaptionMessage?.message ||
     m.associatedChildMessage?.message ||
     m.groupStatusMessageV2?.message;
-  if (ic) return whatsappMetni(ic, alintiDerinlik);
+  if (ic) return whatsappMetni(ic, alintiDerinlik, gonderenJid);
 
   let kartMetin: string | null = null;
   if (m.contactMessage) {
     kartMetin = vcardTelefonCikar(m.contactMessage.vcard, m.contactMessage.displayName);
   } else if (m.contactsArrayMessage?.contacts?.length) {
-    kartMetin = m.contactsArrayMessage.contacts
-      .map((c) => vcardTelefonCikar(c.vcard, c.displayName))
+    kartMetin =
+      m.contactsArrayMessage.contacts
+        .map((c) => vcardTelefonCikar(c.vcard, c.displayName))
+        .filter(Boolean)
+        .join("\n") || null;
+  } else if (m.groupInviteMessage?.inviteCode) {
+    const davetLink = `https://chat.whatsapp.com/${m.groupInviteMessage.inviteCode}`;
+    kartMetin = [m.groupInviteMessage.groupName, m.groupInviteMessage.caption, davetLink]
       .filter(Boolean)
-      .join("\n") || null;
+      .join(" ");
   } else if (m.locationMessage) {
-    kartMetin = [m.locationMessage.name, m.locationMessage.address, m.locationMessage.comment]
-      .filter(Boolean)
-      .join(" ") || null;
+    kartMetin =
+      [m.locationMessage.name, m.locationMessage.address, m.locationMessage.comment]
+        .filter(Boolean)
+        .join(" ") || null;
   }
 
   const metin =
@@ -539,15 +573,34 @@ export function whatsappMetni(m: MesajIcerik | null | undefined, alintiDerinlik 
 
   const anaMetin = metin?.trim() || null;
   if (alintiDerinlik === 0) {
-    const alinti =
-      m.extendedTextMessage?.contextInfo?.quotedMessage ||
-      m.imageMessage?.contextInfo?.quotedMessage ||
-      m.documentMessage?.contextInfo?.quotedMessage;
+    const ctx =
+      m.extendedTextMessage?.contextInfo ||
+      m.imageMessage?.contextInfo ||
+      m.videoMessage?.contextInfo ||
+      m.documentMessage?.contextInfo ||
+      m.contactMessage?.contextInfo ||
+      m.contactsArrayMessage?.contextInfo;
+    const alinti = ctx?.quotedMessage;
     if (alinti) {
       const alintiMetin = whatsappMetni(alinti, 1);
-      // Komisyoncu eski ilana "günceldir / 0532..." diye yanıt verdiyse alıntıdaki rotayla birleştir
-      if (alintiMetin && (!anaMetin || anaMetin.length < 120)) {
-        return anaMetin ? `${alintiMetin}\n${anaMetin}` : alintiMetin;
+      if (alintiMetin && (!anaMetin || anaMetin.length < 240 || new Set(illeriBul(anaMetin)).size < 2)) {
+        const ayniKisi =
+          !ctx?.participant ||
+          !gonderenJid ||
+          jidKok(ctx.participant) === jidKok(gonderenJid);
+        const guncellemeSinyali =
+          Boolean(anaMetin && cepTelefonlariCikar(anaMetin).length > 0) ||
+          /\b(guncel\w*|kaldi|yukleme\w*|acil|irtibat|numara|iletisim)\b/.test(sadelestir(anaMetin || ""));
+        // Farklı bir şoförün "Fiyat nedir / kaç ton?" sorusu komisyoncunun ilanına kendi numarasını yapıştırmasın!
+        if (ayniKisi || guncellemeSinyali) {
+          const alintiSahibiTel =
+            !ayniKisi && ctx?.participant ? gonderenTelefonu({ participant: ctx.participant }) : null;
+          const birlesik = anaMetin ? `${alintiMetin}\n${anaMetin}` : alintiMetin;
+          if (alintiSahibiTel && cepTelefonlariCikar(birlesik).length === 0) {
+            return `${birlesik}\nPaylasan: ${alintiSahibiTel}`;
+          }
+          return birlesik;
+        }
       }
     }
   }
@@ -555,17 +608,20 @@ export function whatsappMetni(m: MesajIcerik | null | undefined, alintiDerinlik 
 }
 
 /**
- * Gönderenin numarası (05xxxxxxxxx). Yeni gruplarda katılımcı gizli kimlikle
- * (@lid) gelir; numara yalnızca alternatif alanda varsa bulunur.
+ * Gönderenin numarası (05xxxxxxxxx veya kurumsal sabit/0850).
+ * @s.whatsapp.net, @hosted, @c.us ve _agent soneklerini destekler.
  */
 export function gonderenTelefonu(key: {
   participant?: string | null;
   participantAlt?: string | null;
 }): string | null {
   for (const jid of [key.participantAlt, key.participant]) {
-    if (!jid || !jid.endsWith("@s.whatsapp.net")) continue;
-    const rakam = jid.split("@")[0].split(":")[0];
-    if (/^905\d{9}$/.test(rakam)) return `0${rakam.slice(2)}`;
+    if (!jid || (!jid.endsWith("@s.whatsapp.net") && !jid.endsWith("@hosted") && !jid.endsWith("@c.us"))) {
+      continue;
+    }
+    const rakam = jidKok(jid).replace(/\D/g, "");
+    const norm = cepTelefonNormalize(rakam);
+    if (norm) return norm;
   }
   return null;
 }

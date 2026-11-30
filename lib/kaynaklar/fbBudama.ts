@@ -96,8 +96,7 @@ export function fbKoridorYukSinyaliMi(metin: string, koridor: Set<string>): bool
   if (tumIller.length === 0) return false;
   const koridorSayisi = tumIller.filter((il) => koridor.has(il)).length;
   if (koridorSayisi >= 2) return true;
-  if (tumIller.length >= 2 && koridorSayisi >= 1) return true; // dönüş yükü (VARIS)
-  if (koridorSayisi >= 1 && yuklemeIfadesiVarMi(metin)) return true; // açık varışlı yükleme (CIKIS)
+  if (tumIller.length === 1 && koridorSayisi === 1 && yuklemeIfadesiVarMi(metin)) return true; // açık varışlı yükleme (CIKIS)
   return false;
 }
 
@@ -274,6 +273,14 @@ export async function fbCikisAdaylari(): Promise<FbCikisAdayi[]> {
     const istat = verimHarita[String(g.id)];
     const uretkenSayi = uretkenMap.get(g.id) ?? 0;
 
+    // Katman 1A: Grup adından kesin alakasız / yurt dışı / sadece kamyonet / koridor dışı il
+    // (Eskiden koridordayken ilan yazmış Sivas/Çanakkale yerel grupları da altın kalkana takılmadan çıkılabilsin!)
+    const adSebep = fbGrupAdiKesinCikisSebebi(g.ad, koridor);
+    if (adSebep) {
+      adaylar.push({ id: g.id, hedef: g.hedef, ad: g.ad, hasatKaynak: g.hasatKaynak, uyeMi, sebep: adSebep });
+      continue;
+    }
+
     // Altın Kalkanlar: Gerçek koridor yükü veya grup daveti üreten hiçbir gruptan ASLA çıkılmaz!
     const altinKalkan =
       g.bulunanAdet >= 1 ||
@@ -281,13 +288,6 @@ export async function fbCikisAdaylari(): Promise<FbCikisAdayi[]> {
       (istat?.koridorAdayGonderi ?? 0) >= 2 ||
       (istat?.hasatDavet ?? 0) >= 2;
     if (altinKalkan) continue;
-
-    // Katman 1A: Grup adından kesin alakasız / yurt dışı / sadece kamyonet / koridor dışı il
-    const adSebep = fbGrupAdiKesinCikisSebebi(g.ad, koridor);
-    if (adSebep) {
-      adaylar.push({ id: g.id, hedef: g.hedef, ad: g.ad, hasatKaynak: g.hasatKaynak, uyeMi, sebep: adSebep });
-      continue;
-    }
 
     if (!istat || g.durum !== "AKTIF") continue;
 

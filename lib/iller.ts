@@ -359,28 +359,41 @@ const TAKMA_ADLAR: Record<string, string> = {
   ferhatpaşa: "İstanbul", ferhatpasa: "İstanbul",
   aydınlıkevler: "Ankara", aydinlikevler: "Ankara",
   eşmekaya: "Aksaray", hotamış: "Konya", mustafabeyli: "Adana",
+  // Noktalı / kısa il kısaltmaları ("Ç.KALE", "K.KALE", "B.KESİR", "T.DAĞ", "K.ŞEHİR", "N.ŞEHİR")
+  "c kale": "Çanakkale", ckale: "Çanakkale",
+  "k kale": "Kırıkkale", kkale: "Kırıkkale",
+  "b kesir": "Balıkesir", bkesir: "Balıkesir",
+  "t dag": "Tekirdağ", tdag: "Tekirdağ",
+  "k sehir": "Kırşehir", ksehir: "Kırşehir",
+  "n sehir": "Nevşehir", nsehir: "Nevşehir",
+  esk: "Eskişehir", kny: "Konya",
 };
 
 /**
  * Türkçe normalizasyon:
+ * - NFC birleştirme + şapkalı ünlü sadeleştirme (Elâzığ, Hakkâri)
  * - Büyük/küçük: OSTİM = ostim
  * - Karakter: Çerkezköy = Cerkezkoy
  * - Ayırıcılar: ankara-istanbul, ANKARA/BOLU → boşluk
- * - Apostrof: Gebze'den → gebzeden
+ * - Apostrof (iPhone kıvrık kesme ’ dahil): Gebze’den → gebzeden
  */
 export function sadelestir(metin: string): string {
   return metin
+    .normalize("NFC")
     .toLocaleLowerCase("tr-TR")
+    .replace(/[âä]/g, "a")
+    .replace(/[îï]/g, "i")
+    .replace(/[ûü]/g, "u")
+    .replace(/[ê]/g, "e")
+    .replace(/[ôö]/g, "o")
     .replaceAll("ı", "i")
     .replaceAll("ğ", "g")
-    .replaceAll("ü", "u")
     .replaceAll("ş", "s")
-    .replaceAll("ö", "o")
     .replaceAll("ç", "c")
     // Rota ayırıcıları kelime sınırına
     .replace(/[\/\\|–—_]+/g, " ")
     .replace(/[-→➡➜▶️►>]+/g, " ")
-    .replace(/[''`´]/g, "")
+    .replace(/[\u2018\u2019\u02BC''`´]/g, "")
     .replace(/[^a-z0-9\s]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -412,10 +425,11 @@ const EKLER = [
   "dan", "den", "tan", "ten", "ndan", "nden",
   "da", "de", "ta", "te", "nda", "nde",
   "ya", "ye", "na", "ne",
+  "yi", "yu", "nyi", "nyu",
   // "Ankaradayım" / "İstanbuldayız" (da+yım kişi eki bitişik)
   "dayim", "deyim", "tayim", "teyim",
   "dayiz", "deyiz", "tayiz", "teyiz",
-  "a", "e", // İstanbula, Bursaya (kısa ek; sadece uzun kökte)
+  "a", "e", // İstanbula, Bursaya (kısa ek; sadece uzun kökte — "i/u" iyelik "pazarı/merkezi" çakışması yapmasın)
 ];
 
 const EK_KUMESI = new Set(EKLER);
@@ -542,18 +556,25 @@ export function illeriBul(
 
 export { cokKelimeKonum };
 
-/** "ankaraistanbul" gibi bitişik iki yer adı. */
+/** "ankaraistanbul", "bolubursa", "ankaradanizmire" gibi bitişik iki yer adı. */
 function bitisikIller(kelime: string, sadeceIlAdi?: boolean): string[] {
-  if (kelime.length < 10) return [];
+  if (kelime.length < 8) return [];
   const sonuc: string[] = [];
   for (const [ad1, il1] of TEK_KELIME) {
-    if (ad1.length < 5 || !kelime.startsWith(ad1)) continue;
+    if (ad1.length < 4 || !kelime.startsWith(ad1)) continue;
     if (sadeceIlAdi && sadelestir(il1) !== ad1) continue;
-    const kalan = kelime.slice(ad1.length);
-    const kok2 = kokBul(kalan);
-    if (!kok2) continue;
+    let kalan = kelime.slice(ad1.length);
+    let kok2 = kokBul(kalan);
+    if (!kok2) {
+      const araEk = kalan.match(/^(?:dan|den|tan|ten)(.+)$/);
+      if (araEk) {
+        kalan = araEk[1]!;
+        kok2 = kokBul(kalan);
+      }
+    }
+    if (!kok2 || kok2.length < 4) continue;
     const il2 = TEK_KELIME.get(kok2);
-    if (!il2) continue;
+    if (!il2 || il1 === il2) continue;
     if (sadeceIlAdi && sadelestir(il2) !== kok2) continue;
     sonuc.push(il1, il2);
   }

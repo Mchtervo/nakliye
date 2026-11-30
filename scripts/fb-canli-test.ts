@@ -451,7 +451,7 @@ async function hizliTestYap() {
         toplamWaDavet += h.yeni;
       }
 
-      const adayGonderiler = ilkKez ? taze.filter((p) => p.tazeMi) : taze;
+      const adayGonderiler = ilkKez ? taze.filter((p) => p.tazeMi) : taze.filter((p) => !p.bayatMi);
       let kuyruga = 0;
       if (adayGonderiler.length > 0) {
         const rapor = await mesajlariKuyrugaAl([

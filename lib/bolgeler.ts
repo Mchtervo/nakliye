@@ -34,7 +34,7 @@ export const BOLGELER: readonly Bolge[] = [
       "Aksaray", "Ankara", "Çankırı", "Eskişehir", "Karaman", "Kayseri",
       "Kırıkkale", "Kırşehir", "Konya", "Nevşehir", "Niğde", "Sivas", "Yozgat",
     ],
-    merkezler: ["Ankara", "Konya", "Kayseri", "Eskişehir", "Sivas", "Aksaray"],
+    merkezler: ["Ankara", "Konya", "Kayseri", "Eskişehir", "Aksaray"],
   },
   {
     kod: "EGE",
@@ -282,12 +282,16 @@ const KORIDOR_BASLIK_KELIMELER = [
 ];
 
 /**
- * Başlıkta geçince KATILMA — 43 illik koridor DIŞI (Doğu / Güneydoğu / Doğu Karadeniz).
+ * Başlıkta geçince KATILMA — 41 illik koridor DIŞI (Doğu / Güneydoğu / Orta-Doğu Karadeniz / Trakya / Sivas / Çanakkale / Malatya / Samsun).
  * Konya, Bursa, Adana, Kayseri, Eskişehir, İzmir, Antalya koridor içindedir — reddedilmez.
  */
 const KATILIM_DISI_IL_KELIMELER = [
+  "sivas", "canakkale", "malatya", "samsun",
   "elazig", "diyarbakir", "erzurum", "sanliurfa", "trabzon",
   "mardin", "sirnak", "hakkari",
+  "edirne", "kirklareli", "tekirdag",
+  "ordu", "giresun", "rize", "artvin", "tokat", "amasya", "sinop",
+  "gaziantep", "kahramanmaras", "adiyaman", "batman", "siirt", "van", "kars", "agri", "erzincan",
 ];
 
 const YUK_SADE = YUK_TERIMLERI.map((t) => sadelestir(t));
@@ -614,7 +618,14 @@ export function grubuDegerlendir(
       .split(" ")
       .every((parca) => kelimeler.has(parca));
 
+  // Koridor illeri açıkça verildiyse (örn. 41 illik ai_koridor_iller),
+  // bölge içindeki Sivas/Çanakkale/Tekirdağ gibi çıkarılmış illerin yerel gruplarını kabul etme!
   const secili = kodlar.length > 0 ? kodlar : VARSAYILAN_BOLGELER;
+  const izinliIller =
+    ekIller.length > 0
+      ? new Set(ekIller)
+      : new Set([...bolgeIlleri(secili), ...ekIller]);
+
   for (const kod of secili) {
     const bolge = KOD_HARITASI.get(kod);
     if (!bolge) continue;
@@ -623,7 +634,7 @@ export function grubuDegerlendir(
       return { uygun: true, sebep: `${bolge.ad} grubu`, bolge: kod };
     }
     for (const il of bolge.iller) {
-      if (yerGeciyorMu(il)) {
+      if (izinliIller.has(il) && yerGeciyorMu(il)) {
         return { uygun: true, sebep: `${il} grubu`, bolge: kod };
       }
     }
@@ -636,8 +647,7 @@ export function grubuDegerlendir(
   }
 
   // Kapsam dışı bir il adı geçiyorsa o bölgenin grubudur, alma.
-  const kapsam = new Set([...bolgeIlleri(secili), ...ekIller]);
-  const baskaIl = ILLER.some((il) => !kapsam.has(il) && yerGeciyorMu(il));
+  const baskaIl = ILLER.some((il) => !izinliIller.has(il) && yerGeciyorMu(il));
   if (baskaIl) {
     return { uygun: false, sebep: "Kapsam dışı bölge", bolge: null };
   }
