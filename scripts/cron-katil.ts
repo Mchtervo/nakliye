@@ -383,7 +383,8 @@ async function main() {
               aktif: false,
               durum: "PASIF",
               ad: baslik,
-              hedef: chatId,
+              // hedef yazılmaz: aynı sohbet başka kayıtta varsa (tur,hedef) çakışıp her turda çöküyor,
+              // aday PASIF olamadığı için aynı davete yarım saatte bir girip çıkılıyordu.
               sonHata: `Davet sonrası RED: ${red || "yük başlığı değil"}`.slice(
                 0,
                 300

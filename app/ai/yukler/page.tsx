@@ -414,9 +414,10 @@ export default async function AiYuklerSayfasi({
       : null;
   // Yakın çevre: aday iller geniş alınır, yükleme noktası ~70 km içinde olanlar kalır (yalnız görüntü)
   const yakinOnce = konum && sekme === "YENI" && !rotaFiltresiVar && !konumFiltresi;
-  const siraliHam = yakinOnce
-    ? [...ilanlarHam.filter((i) => yakinCevredeMi(konum, i)), ...ilanlarHam.filter((i) => !yakinCevredeMi(konum, i))]
-    : ilanlarHam;
+  const yakinIdler = yakinOnce
+    ? new Set(ilanlarHam.filter((i) => yakinCevredeMi(konum, i)).map((i) => i.id))
+    : null;
+  const siraliHam = ilanlarHam;
   // İstanbul karşı yaka (Avrupa) yükleri yönetici ve üye listesinde gösterilmez (kayıtta kaçanlar dahil)
   const ilanlar = (odakEk ? [odakEk, ...siraliHam] : siraliHam)
     .filter((i) => !konumFiltresi || !konum || i.id === odak || yakinCevredeMi(konum, i))
@@ -487,6 +488,12 @@ export default async function AiYuklerSayfasi({
       const aV = a.varisIl === varisIl ? 1 : 0;
       const bV = b.varisIl === varisIl ? 1 : 0;
       if (aV !== bV) return bV - aV;
+    }
+    // Araç konumu / boşaltma yeri çevresindeki yükler üstte (tarih sırası bunu bozuyordu)
+    if (yakinIdler) {
+      const aY = yakinIdler.has(a.id) ? 1 : 0;
+      const bY = yakinIdler.has(b.id) ? 1 : 0;
+      if (aY !== bY) return bY - aY;
     }
     return b.createdAt.getTime() - a.createdAt.getTime();
   });

@@ -137,7 +137,7 @@ export function aracKoduBul(metin: string | null | undefined): AracTipiKodu | nu
 
   // "13.60 kapalı frigo" veya "açık lowbed" yazıldığında baştaki "kapalı/açık" sıfatı yüzünden
   // KAPALI_KASA / SAL_DORSE sanılmasın; açıkça "veya/tenteli" demiyorsa özel dorse kodu önceliklidir.
-  const alternatifVar = /\b(veya|yada|ya da)\b/.test(sade) || tipKelimeSkoru(sade, "TENTELI") > 0;
+  const alternatifVar = /\b(veya|yada|ya da|d[ae] olur|d[ae] olabilir|fark ?etmez)\b/.test(sade) || tipKelimeSkoru(sade, "TENTELI") > 0;
   if (!alternatifVar) {
     for (const ozel of OZEL_DORSE_KODLARI) {
       if (tipKelimeSkoru(sade, ozel) > 0) return ozel;
@@ -221,7 +221,7 @@ export function aracMetniUyuyorMu(
 
   // "13.60 kapalı frigo" veya "açık lowbed": buradaki "kapalı/açık" özel dorsenin sıfatıdır;
   // bizde o özel dorse yoksa ("veya / tenteli" gibi açık alternatif de yoksa) ele.
-  const acikAlternatif = /\b(veya|yada|ya da)\b/.test(sade) || tipKelimeSkoru(sade, "TENTELI") > 0;
+  const acikAlternatif = /\b(veya|yada|ya da|d[ae] olur|d[ae] olabilir|fark ?etmez)\b/.test(sade) || tipKelimeSkoru(sade, "TENTELI") > 0;
   if (!acikAlternatif) {
     for (const ozel of OZEL_DORSE_KODLARI) {
       if (!etkinKodlar.includes(ozel) && tipKelimeSkoru(sade, ozel) > 0) {

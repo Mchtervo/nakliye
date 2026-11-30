@@ -187,6 +187,8 @@ export function yemIlanMi(sade: string): boolean {
   const s = sade.trim();
   if (YEM_ARAC_LISTESI.test(s) || YEM_BASLIK.test(s) || YEM_CUMLE.test(s)) return true;
   if (/^tasima yuku 0?5\d{9}/.test(s)) return true;
+  // Link sitesi listeleri (kamyoon, haulika): yük sahibinin telefonu yok, numara kanalın kendi numarası
+  if (/\b(kamyoon|haulika)\b/.test(s) || /yukun linkine dokun/.test(s)) return true;
   return YEM_NUMARA.test(s.replace(/(\d)\s(?=\d)/g, "$1"));
 }
 

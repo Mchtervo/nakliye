@@ -1028,11 +1028,20 @@ async function mesajlariIsle(mesajlar: WAMessage[]) {
   }));
   try {
     // Veritabanı anlık koparsa mesajlar kaybolmasın: bir kez daha dene
-    const rapor = await mesajlariKuyrugaAl(gelen).catch(async (e) => {
-      await new Promise((c) => setTimeout(c, 3000));
-      if (e) uyari("Kuyruğa yazma: ilk deneme olmadı, tekrar deneniyor");
-      return mesajlariKuyrugaAl(gelen);
-    });
+    // Veritabanı kesintisi birkaç dakika sürebiliyor (30 Kasım 07:56–08:00'de 5 parti düştü):
+    // 3 sn, 15 sn, 45 sn, 90 sn arayla dört kez daha dene.
+    const beklemeler = [3000, 15000, 45000, 90000];
+    let rapor: Awaited<ReturnType<typeof mesajlariKuyrugaAl>> | null = null;
+    for (let d = 0; ; d++) {
+      try {
+        rapor = await mesajlariKuyrugaAl(gelen);
+        break;
+      } catch (e) {
+        if (d >= beklemeler.length) throw e;
+        uyari(`Kuyruğa yazma: ${d + 1}. deneme olmadı, ${beklemeler[d] / 1000} sn sonra tekrar`);
+        await new Promise((c) => setTimeout(c, beklemeler[d]));
+      }
+    }
     alinan += rapor.alinan;
     kuyruga += rapor.kuyruga;
     if (rapor.kuyruga > 0) log(`Kuyruğa: ${rapor.kuyruga}/${rapor.alinan} (grup=${rapor.grup})`);

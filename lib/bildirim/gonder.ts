@@ -224,7 +224,9 @@ export async function bekleyenBildirimleriIsle(
   const yonler = await aracYonleri();
   // 4 saatten eski paylaşım bildirilmez (gece 23:00 sonrası ilanları sabah 10:00 TR'ye kadar korur)
   const sinir = yeniIlanSinir();
-  const adayLimit = Math.max(1, Math.min(limit, 20)) * 4;
+  // Aday havuzu geniş tutulur: uygun olmayan (koridor/araç/yaka) ilanlar işaretlenmediği için
+  // her turda en üstte yeniden geliyor, dar havuzda arkadaki uygun yük hiç bildirilmiyordu.
+  const adayLimit = 400;
 
   const ham = await prisma.yukIlani.findMany({
     where: {
