@@ -13,6 +13,8 @@ import {
   yeniSatirlariSec,
 } from "../lib/kaynaklar/onFiltre.ts";
 import { rotaAyniSatirdaMi, rotaSatiriniBul } from "../lib/kaynaklar/rotaDogrula.ts";
+import { altAltaRota, yuklemeIlanlariMetinden } from "../lib/ai/ilanCozumle.ts";
+import { ilanYurtDisiMi, tamamiYurtDisiMi, yurtDisiMetinMi } from "../lib/kaynaklar/yurtDisi.ts";
 import { ilanMetniTemizle } from "../lib/ilanGorunum.ts";
 import { ilanPaylasCoz, ilanPaylasYolu } from "../lib/ilanPaylas.ts";
 import { istanbulYakaBul } from "../lib/istanbulYaka.ts";
@@ -391,7 +393,7 @@ test("yukGrubuAdiMi, katilimRedSebebi ve hepsiKoridorDisiMi: Sivas, Çanakkale, 
     assert.equal(koridorKaydaAlinirMi(VARSAYILAN_KORIDOR_ILLER, cikarilan, "Ankara"), false);
   }
   assert.equal(koridorKaydaAlinirMi(VARSAYILAN_KORIDOR_ILLER, "Ankara", "Bursa"), true);
-  assert.equal(koridorKaydaAlinirMi(VARSAYILAN_KORIDOR_ILLER, "Ankara", null), true);
+  assert.equal(koridorKaydaAlinirMi(VARSAYILAN_KORIDOR_ILLER, "Ankara", null), false);
 
   const koridor = new Set(["Ankara", "Kocaeli"]);
   // Tek ucu koridor dışında olan rotalar (hem Erzurum -> Ankara hem Ankara -> Erzurum) AI'den önce kapatılır
@@ -592,4 +594,99 @@ test("GEBZE+TUZLA YÜKLEME, TUZLA+ŞEKERPINAR YÜKLER / İNDİRİR ve paylaşım
   assert.equal(ilanPaylasCoz(yol.slice("/ilan/".length)), 1453);
   assert.equal(ilanPaylasCoz(yol.slice("/ilan/".length).replace("1453-", "1454-")), null);
   assert.equal(ilanPaylasCoz("1453-0000000000"), null);
+});
+
+test("yurt dışı (Romanya, Bulgaristan, Rusya, small-caps bayrak) kesin elenir; kısa ve bloklu yükleme-boşaltma yönü doğru çözülür", () => {
+  const hnLojistikBayrak = [
+    "*YÜKLEME : 🇹🇷MANİSA*",
+    "*BOŞALTMA : 🇷🇴SİBİU*",
+    "*0-7 TON*",
+    "*TENTE ARAÇ VE FİYAT İMKANI GEREKLİ YÜK HAZIR*",
+    "-------------------------",
+    "*YÜKLEME : 🇷🇴ROMANYA*",
+    "*BOŞALTMA : 🇧🇬PLOVDİV*",
+    "*0-22 TON*",
+    "-------------------------",
+    "*YÜKLEME : 🇹🇷MERSİN*",
+    "*BOŞALTMA : 🇷🇺KRASNODAR*",
+    "-------------------------",
+    "*YÜKLEME : 🇷🇺RUSYA*",
+    "*BOŞALTMA : 🇹🇷MERSİN*",
+    "-------------------------",
+    "*YÜKLEME : 🇹🇷İSTANBUL*",
+    "*BOŞALTMA : 🇧🇬YAMBOL*",
+    "Paylasan: 05397381090",
+  ].join("\n");
+
+  const hnLojistikSmallCaps = [
+    "*YÜKLEME : ᴛʀMANİSA*",
+    "*BOŞALTMA : ʀᴏSİBİU*",
+    "-------------------------",
+    "*YÜKLEME : ʀᴏROMANYA*",
+    "*BOŞALTMA : ʙɢPLOVDİV*",
+    "-------------------------",
+    "*YÜKLEME : ᴛʀMERSİN*",
+    "*BOŞALTMA : ʀᴜKRASNODAR*",
+    "Paylasan: 05397381090",
+  ].join("\n");
+
+  const koridor = new Set(VARSAYILAN_KORIDOR_ILLER);
+  assert.equal(yurtDisiMetinMi(hnLojistikBayrak), true);
+  assert.equal(yurtDisiMetinMi(hnLojistikSmallCaps), true);
+  assert.equal(tamamiYurtDisiMi(hnLojistikBayrak), true);
+  assert.equal(tamamiYurtDisiMi(hnLojistikSmallCaps), true);
+  assert.equal(elemeSebebi(hnLojistikBayrak, koridor), "BOLGE_DISI");
+  assert.equal(elemeSebebi(hnLojistikSmallCaps, koridor), "BOLGE_DISI");
+  assert.equal(ilanYurtDisiMi({ nereden: "Manisa", nereye: "Mersin" }, hnLojistikBayrak), true);
+  assert.equal(yuklemeIlanlariMetinden(hnLojistikBayrak, koridor).length, 0);
+  // Farklı "---" kutularındaki Manisa (1. kutu) ve Mersin (5. kutu) asla birleştirilemez!
+  assert.equal(rotaAyniSatirdaMi("Manisa", "Mersin", hnLojistikBayrak), false);
+
+  // 🇹🇷MANİSA / ᴛʀMANİSA yer adı yurt içinde sorunsuz çözülür
+  assert.equal(ilBul("🇹🇷MANİSA"), "Manisa");
+  assert.equal(ilBul("ᴛʀMANİSA"), "Manisa");
+
+  // Kısa ve etiketli mesajlarda YÜKLEME / BOŞALTMA önek ve sonek yönleri (ters yazılsa bile!)
+  assert.deepEqual(acikYonBul("*YÜKLEME : MANİSA*\n*BOŞALTMA : ANKARA*"), {
+    cikisIl: "Manisa",
+    varisIl: "Ankara",
+  });
+  assert.deepEqual(acikYonBul("*BOŞALTMA : ANKARA*\n*YÜKLEME : MANİSA*"), {
+    cikisIl: "Manisa",
+    varisIl: "Ankara",
+  });
+  assert.deepEqual(acikYonBul("BOŞALTMA BURSA YÜKLEME KONYA 13.60 TIR"), {
+    cikisIl: "Konya",
+    varisIl: "Bursa",
+  });
+  assert.deepEqual(acikYonBul("Uşak'a Konya'dan 13.60 tır"), {
+    cikisIl: "Konya",
+    varisIl: "Uşak",
+  });
+  const kisaTers = altAltaRota("*BOŞALTMA : BURSA*\n*YÜKLEME : ANKARA*\n*TENTELİ TIR*");
+  assert.equal(kisaTers?.cikisIl, "Ankara");
+  assert.equal(kisaTers?.varisIl, "Bursa");
+
+  // Yurt içi "---" bloklu mesajda yalnız aynı kutudaki çift geçer, çapraz kutu geçmez
+  const yurtIciBloklu = [
+    "*YÜKLEME : ANKARA*",
+    "*BOŞALTMA : BURSA*",
+    "*13.60 TIR*",
+    "---------------------",
+    "*YÜKLEME : KONYA*",
+    "*BOŞALTMA : İZMİR*",
+    "*13.60 TIR*",
+  ].join("\n");
+  assert.equal(rotaAyniSatirdaMi("Ankara", "Bursa", yurtIciBloklu), true);
+  assert.equal(rotaAyniSatirdaMi("Konya", "İzmir", yurtIciBloklu), true);
+  assert.equal(rotaAyniSatirdaMi("Ankara", "İzmir", yurtIciBloklu), false);
+
+  // "0-7 TON TENTE ARAÇ" (13.60/tır/dorse yok) hafif/parça iş olarak yakalanır
+  assert.equal(
+    parcaYukMu(
+      { yukTipi: null, tonaj: 7, nereden: "Manisa", nereye: "Bursa" },
+      "MANİSA - BURSA 0-7 TON TENTE ARAÇ LAZIM\n05397381090"
+    ),
+    true
+  );
 });

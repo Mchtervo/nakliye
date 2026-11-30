@@ -35,10 +35,7 @@ import {
 } from "@/lib/kaynaklar/onFiltre";
 import { rotaAyniSatirdaMi } from "@/lib/kaynaklar/rotaDogrula";
 import { acikYonBul, hamRotalariCikar, irtibatTelefonuBul, telefonlariCikar } from "@/lib/kaynaklar/onDedup";
-
-/** Mesajda yurt dışı yer geçiyor mu (satırdan rota tamamlama yapılmaz). */
-const YURT_DISI_METIN =
-  /\b(erbil|zaho|zago|irak|habur|suriye|iran|bazargan|gurcistan|tiflis|batum|sarp|azerbaycan|baku|nahcivan|rusya|moskova|ukrayna|bulgaristan|kapikule|romanya|yunanistan|ipsala|almanya|kazakistan|ozbekistan|turkmenistan|yurt ?disi|yurtdisi)\b/;
+import { ilanYurtDisiMi, tamamiYurtDisiMi, yurtDisiMetinMi } from "@/lib/kaynaklar/yurtDisi";
 import { guvenliKirp } from "@/lib/metin";
 import { FIYAT_AKIL } from "@/lib/fiyatAkil";
 
@@ -83,14 +80,21 @@ Kurallar:
   açık/sal dorse, frigo, damper, lowbed) yüklerini çıkar. Kamyonet, panelvan, pikap, açık/kapalı Isuzu,
   Transit, Sprinter, Ducato, Daily, Canter, 6 teker, 8 teker, 10 teker (on teker), kırkayak ve
   1–15 paletlik küçük araç / parça yüklerini ASLA listeye ekleme.
-- SATIR KURALI: Tek yük anlatan mesajda alt alta yazılmış Yükleme ve Boşaltma
-  satırlarını birleştir ("Yükleme: Ankara" / "Boşaltma: Bursa" → Ankara→Bursa).
-  Ancak ÇOK GÜZERGAHLI listelerde farklı satırlardaki şehirleri birbirine karıştırma.
-- YÜKLEME İLANI: "ANKARA YÜKLEME", "GEBZE YÜKLEMELİ", "çıkışlı" =
-  çıkış o il. Başlığın altında veya aynı satırda gidilecek yerler
-  (şehir, ilçe, semt) yazıyorsa her biri AYRI ilan ve nereye o yer.
-  Hiç varış yazmıyorsa nereye=null. Bunları atlama; telefon varsa
-  özellikle yaz.
+- YURT DIŞI / İHRACAT YASAĞI (ÇOK SERT): Bu sistem SADECE Türkiye içi (yurt içi) tır yükleri içindir!
+  Romanya (Sibiu, Bükreş, Köstence), Bulgaristan (Plovdiv, Yambol, Sofya, Varna), Rusya (Krasnodar,
+  Moskova, Rostov), Gürcistan (Tiflis, Batum), Azerbaycan (Bakü), Irak (Erbil, Zaho), İran, Suriye,
+  Yunanistan, Avrupa ülkeleri, Orta Asya, Kıbrıs (KKTC) veya yabancı bayrak emojisi (🇷🇴, 🇧🇬, 🇷🇺, 🇬🇪, 🇩🇪 vb.)
+  içeren HİÇBİR ilanı listeye ekleme! Yurt dışı boşaltma/yükleme yerini silip tek taraflı yurt içi ilan
+  ("Manisa → null" gibi) uydurmak KESİNLİKLE YASAKTIR!
+- ÇİFT UÇ ZORUNLULUĞU (SERT): HEM nereden (yükleme yeri) HEM nereye (boşaltma yeri) metinde açıkça belli
+  olmalı ve ikisi de Türkiye içinde olmalıdır. Boşaltma yeri belli olmayan yarım mesajları listeye ekleme!
+- SATIR VE BLOK KURALI (SERT):
+  * Tek yük anlatan mesajda alt alta yazılmış "YÜKLEME : X" ve "BOŞALTMA : Y" satırlarını birleştir.
+  * "-----" çizgileriyle ayrılmış çok kutulu mesajlarda her kutu ayrı bir ilandır; bir kutunun YÜKLEME
+    yerini ASLA başka kutunun BOŞALTMA yeriyle birleştirme!
+  * Etiketleri birebir takip et: "YÜKLEME / YÜKLER / ÇIKIŞ / SARAR / -dan" = nereden;
+    "BOŞALTMA / BOŞALTIR / İNDİRİR / İNER / TESLİM / VARIŞ / -a / -ya" = nereye. Önce BOŞALTMA sonra
+    YÜKLEME yazılsa bile ("BOŞALTMA: BURSA / YÜKLEME: KONYA") asla ters çevirme!
 - ÇOK GÜZERGAHLI MESAJ: Bir mesajda birden çok güzergah listelenmiş olabilir
   ("ÇAN'DAN: VAN 2400+, KONYA 850+, MERSİN 1100+"). Her satırı AYRI ilan yap.
   Ortak çıkış yerini (başlık satırı) hepsine uygula ama bir satırın varışını
@@ -329,35 +333,30 @@ function ilaniNormalize(
   let nereye = i.nereye?.trim() || null;
   let skor = Math.max(0, Math.min(100, Math.round(i.guvenSkoru ?? 0)));
 
-  // Model bir ucu boş bıraktıysa ve mesajda yalnız iki il geçiyorsa eksik uç diğer ildir
-  // (24.11: "BOZÜYÜK - İSTANBUL ESENYURT kapalı 13,60" için varış boş döndü, ilan elendi).
-  if (baglam.iller.size === 2 && Boolean(nereden) !== Boolean(nereye)) {
-    const bilinen = ilBul(nereden || nereye);
-    const diger = [...baglam.iller].find((il) => il !== bilinen);
-    // Yalnız TEK yüklü mesajda: iki il aynı satırdaysa ("BOZÜYÜK - İSTANBUL") ya da mesajda il geçen
-    // tam iki satır varsa (yükleme / indirme alt alta). Yurt dışı yer geçiyorsa hiç tamamlanmaz:
-    // 27.11'de "Dilovası - Zaho / Ankara - Erbil" mesajından "Ankara → Kocaeli" uyduruldu.
-    const satirlar = baglam.ham.split(/\n+/).map((l) => new Set(illeriBul(l)));
-    const ilSatirlari = satirlar.filter((k) => k.size > 0);
-    const ayniSatir = satirlar.some((k) => k.size === 2);
-    const tekYuk = ayniSatir ? ilSatirlari.length === 1 : ilSatirlari.length === 2;
-    const yurtDisi =
-      /\b(erbil|zaho|zago|irak|habur|suriye|iran|bazargan|gurcistan|tiflis|batum|sarp|azerbaycan|baku|nahcivan|rusya|moskova|ukrayna|bulgaristan|kapikule|romanya|yunanistan|ipsala|almanya|avrupa|kazakistan|ozbekistan|turkmenistan|ihracat|ithalat|yurt ?disi|gumruk)\b/.test(
-        baglam.sade
-      ) || /[\u{1F1E6}-\u{1F1FF}]{2}/u.test(baglam.ham.replace(/🇹🇷/g, ""));
-    if (bilinen && diger && baglam.iller.has(bilinen) && tekYuk && !yurtDisi) {
-      if (!nereden) nereden = diger;
-      else nereye = diger;
-    }
+  // Yurt dışı yer / bayrak varsa veya model yabancı şehir/ülke ("Sibiu", "Romanya", "Plovdiv", "Krasnodar") döndürdüyse
+  // varışı null yapıp sahte yurt içi ilan üretmek yerine ilanı TAMAMEN reddet!
+  if (
+    yurtDisiMetinMi(nereden) ||
+    yurtDisiMetinMi(nereye) ||
+    (nereden !== null && !yerGecerliMi(nereden, baglam)) ||
+    (nereye !== null && !yerGecerliMi(nereye, baglam))
+  ) {
+    nereden = null;
+    nereye = null;
+    skor = 0;
   }
 
-  if (!yerGecerliMi(nereden, baglam)) {
-    nereden = null;
-    skor = Math.min(skor, 35);
-  }
-  if (!yerGecerliMi(nereye, baglam)) {
-    nereye = null;
-    skor = Math.min(skor, 35);
+  // Tek rotalı yurt içi kısa mesajda model bir ucu boş bıraktıysa ama açık Türkçe yön işareti varsa tamamla
+  if (skor > 0 && baglam.iller.size === 2 && Boolean(nereden) !== Boolean(nereye) && !yurtDisiMetinMi(baglam.ham)) {
+    const kesin = acikYonBul(baglam.ham);
+    if (kesin) {
+      nereden = nereden || kesin.cikisIl;
+      nereye = nereye || kesin.varisIl;
+    } else {
+      nereden = null;
+      nereye = null;
+      skor = 0;
+    }
   }
 
   // Çoklu yükleme başlığı ve "İNDİRİR / YÜKLER" ters eşleşme koruması:
@@ -590,7 +589,6 @@ function kullanilamazSebebi(
   if (i.guvenSkoru < GUVEN_MIN_KAYIT) return "guvenDusuk";
   if (!telefonuVar(i.telefon)) return "telefonYok";
   if (i.cikisIl && i.varisIl) return null;
-  if (i.cikisIl) return null;
   return "rotaYok";
 }
 
@@ -616,44 +614,16 @@ function rotaNormDedup(ilanlar: CozulmusIlan[]): CozulmusIlan[] {
  * Not: varisIl doluysa (örn. Ankara→Erzurum) ASLA varışı silip uydurma varışsız kayda çevirmez!
  */
 function yuklemeOlarakKurtar(
-  ilan: CozulmusIlan,
-  ham: string,
-  koridor: Set<string>
+  _ilan: CozulmusIlan,
+  _ham: string,
+  _koridor: Set<string>
 ): CozulmusIlan | null {
-  if (ilan.varisIl) return null;
-  if (bosAracYukAriyorMu(ham)) return null;
-  if (!telefonVarMi(ham) && !ilan.telefon) return null;
-  const cikis = ilan.cikisIl || ilBul(ilan.nereden);
-  if (!cikis || !koridor.has(cikis)) return null;
-  if (
-    cikis === "İstanbul" &&
-    kopruGecisliMi({ cikisIl: cikis, nereden: ilan.nereden, hamMetin: ham }, koridor)
-  ) {
-    return null;
-  }
-  // Tek rotalı/kısa mesajda koridor dışı il geçiyorsa ("KAYSERİ YÜKLEMELİ MALATYA" gibi),
-  // varışsız yükleme diye uydurma kayda çevirme!
-  if (
-    koridor.size > 0 &&
-    satirlaraBol(ham).length <= 3 &&
-    illeriBul(ham).some((il) => !koridor.has(il))
-  ) {
-    return null;
-  }
-  const satirOk =
-    yuklemeIfadesiVarMi(ham) ||
-    yuklemeIfadesiVarMi(ilan.nereden || "");
-  if (!satirOk) return null;
-  return {
-    ...ilan,
-    cikisIl: cikis,
-    nereden: ilan.nereden || cikis,
-    varisIl: null,
-    nereye: null,
-    koridorTipi: "CIKIS",
-    guvenSkoru: Math.min(Math.max(ilan.guvenSkoru, 45), 65),
-    telefon: ilan.telefon,
-  };
+  void _ilan;
+  void _ham;
+  void _koridor;
+  // Varışı belirsiz ("varış yok") sahte ilan kurtarma devre dışı:
+  // yurt dışı (Manisa→Sibiu) ve koridor dışı ilanları "Manisa→varış yok" olarak listeye sızdırıyordu!
+  return null;
 }
 
 export type CozumFiltre = {
@@ -893,26 +863,12 @@ async function tekParcaCozumle(
       !tekCikis &&
       !rotaAyniSatirdaMi(ilan.nereden, ilan.nereye, parca)
     ) {
-      const kurtar = yuklemeOlarakKurtar(ilan, parca, filtreSet);
-      if (kurtar) {
-        ilan = kurtar;
-        console.log(
-          `[ilanCozumle] SATIR→YUKLEME ${ilan.cikisIl} (satır elemesi yerine)`
-        );
-      } else if (ilan.telefon && ilan.cikisIl && filtreSet.has(ilan.cikisIl)) {
-        // Telefon + koridor — atma, düşük güven
-        ilan.guvenSkoru = Math.min(ilan.guvenSkoru, 35);
-        console.log(
-          `[ilanCozumle] SATIR_GEVSEK ${ilan.cikisIl}→${ilan.varisIl} g=${ilan.guvenSkoru}`
-        );
-      } else {
-        ele.satirEle += 1;
-        console.log(
-          `[ilanCozumle] SATIR_ELE ${ilan.nereden || "?"}→${ilan.nereye || "?"} ` +
-            `(çıkış/varış aynı satırda değil)`
-        );
-        continue;
-      }
+      ele.satirEle += 1;
+      console.log(
+        `[ilanCozumle] SATIR_ELE ${ilan.nereden || "?"}→${ilan.nereye || "?"} ` +
+          `(çıkış/varış aynı satırda/blokta değil)`
+      );
+      continue;
     }
     const { ele: kapsamEle, tip } = kapsamEleVeTip(ilan, filtreSet, parca);
     ele.modelCikti += 1;
@@ -1073,9 +1029,9 @@ function kapsamTalimati(iller: string[]): string {
   return `
 
 KAPSAM (KORİDOR — HEM ÇIKIŞ HEM VARIŞ LİSTEDE OLMALI):
-- YALNIZ hem yükleme (çıkış) hem boşaltma (varış) yeri aşağıdaki il listesindeyse YAZ (Ankara→İzmir, Konya→Kocaeli, Denizli→Gebze, Kayseri→Mersin, Zonguldak→Bursa, Hatay→Ankara).
-- Çıkışı VEYA varışı liste dışındaysa ASLA YAZMA (örn. Samsun→Ankara, Ankara→Samsun, Malatya→Kayseri, Sivas→Ankara, Çanakkale→Bursa, Ankara→Van, Konya→Erzurum, Gebze→Edirne YAZILMAZ; varışı silip nereye=null uydurma!).
-- "ANKARA YÜKLEME", "GEBZE YÜKLEMELİ" gibi mesajda HİÇBİR varış ili yazılmamış açık varışlı yüklerde çıkış listedeyse nereye=null olarak YAZ.
+- YALNIZ hem yükleme (çıkış) hem boşaltma (varış) yeri aşağıdaki Türkiye içi il listesindeyse YAZ (Ankara→İzmir, Konya→Kocaeli, Denizli→Gebze, Kayseri→Mersin, Zonguldak→Bursa, Hatay→Ankara).
+- Çıkışı VEYA varışı liste dışındaysa ya da YURT DIŞINDAYSA (Romanya, Bulgaristan, Rusya, Gürcistan, Irak, Avrupa vb.) ASLA YAZMA; varışı silip nereye=null uydurma!
+- Varışı belli olmayan tek taraflı mesajları ASLA YAZMA; hem nereden hem nereye dolu olmak zorundadır.
 - İstanbul'da yalnız köprünün bu tarafı (Anadolu): Pendik, Tuzla, Kartal,
   Kurtköy, Ataşehir, Ümraniye, Sancaktepe, Sultanbeyli, Çekmeköy, Gebze. Bunları YAZ.
 - Köprünün ilerisi YAZMA: İkitelli, Bağcılar, Esenyurt, Hadımköy,
@@ -1101,10 +1057,12 @@ function kapsamEleVeTip(
 ): { ele: "DISI" | null; tip: KoridorTipi } {
   const tip = koridorTipiBelirle(iller, ilan.cikisIl, ilan.varisIl);
   ilan.koridorTipi = tip;
-  const koridorGecerli =
-    tip === "TAM" ||
-    (tip === "CIKIS" && !ilan.varisIl);
-  if (!koridorGecerli) return { ele: "DISI", tip };
+  if (!ilan.cikisIl || !ilan.varisIl || tip !== "TAM") {
+    return { ele: "DISI", tip };
+  }
+  if (ilanYurtDisiMi(ilan, hamMetin)) {
+    return { ele: "DISI", tip: "DISI" };
+  }
   // Çok noktalı çıkış/varış ("Gebze + Çorlu" veya "Aksaray + Diyarbakır") içinde tek bir koridor dışı il bile varsa ele!
   if (iller.size > 0 && iller.size < 70) {
     const ucIller = [...illeriBul(ilan.nereden), ...illeriBul(ilan.nereye)];
@@ -1252,23 +1210,12 @@ ilan varsa hepsini ayrı ayrı listele.${kapsamTalimati(promptIlleri)}`,
       !tekCikisMesaj.get(sira) &&
       !rotaAyniSatirdaMi(ilan.nereden, ilan.nereye, kaynakMesaj.metin)
     ) {
-      const kurtar = yuklemeOlarakKurtar(ilan, kaynakMesaj.metin, filtreSet);
-      if (kurtar) {
-        ilan = kurtar;
-      } else if (
-        ilan.telefon &&
-        ilan.cikisIl &&
-        filtreSet.has(ilan.cikisIl)
-      ) {
-        ilan.guvenSkoru = Math.min(ilan.guvenSkoru, 35);
-      } else {
-        ele.satirEle += 1;
-        console.log(
-          `[ilanCozumle] SATIR_ELE ${ilan.nereden || "?"}→${ilan.nereye || "?"} ` +
-            `(çıkış/varış aynı satırda değil)`
-        );
-        continue;
-      }
+      ele.satirEle += 1;
+      console.log(
+        `[ilanCozumle] SATIR_ELE ${ilan.nereden || "?"}→${ilan.nereye || "?"} ` +
+          `(çıkış/varış aynı satırda/blokta değil)`
+      );
+      continue;
     }
     modelCikti += 1;
     ele.modelCikti += 1;
@@ -1328,9 +1275,8 @@ export function altAltaRota(
   metin: string
 ): { nereden: string; cikisIl: string; nereye: string; varisIl: string } | null {
   if (metin.length >= 400) return null;
-  // Yurt dışı rota (yabancı ülke adı geçince ikinci yer satırı varış olmayabilir)
-  if ((metin.match(/[\u{1F1E6}-\u{1F1FF}]{2}/gu) ?? []).some((b) => b !== "🇹🇷")) return null;
-  if (/\b(romanya|gurcistan|bulgaristan|azerbaycan|rusya|iran|irak|suriye|yunanistan|yurtdisi|ihracat|is ilan\w*)\b/.test(sadelestir(metin))) return null;
+  if (yurtDisiMetinMi(metin)) return null;
+  if (/\b(is ilan\w*)\b/.test(sadelestir(metin))) return null;
   const satirlar = metin
     .replace(/\|/g, "\n")
     .replace(/(📍|🚛|🚚|⛔|✨|⭐|🟡|🔴|🏀|✈️|•|●|▪|✅|🔸)/gu, "\n$1")
@@ -1344,74 +1290,43 @@ export function altAltaRota(
     const sade = sadelestir(satir);
     if (
       iller.length > 1 ||
-      sade.length > 40 ||
+      sade.length > 45 ||
       /\d/.test(sade) ||
       FIRMA_KELIME.test(sade) ||
-      /[-–—>➡→⏩/]/u.test(satir)
+      /[-–—>➡→⏩/]/u.test(satir.replace(/(?:yükleme|boşaltma|çıkış|varış|teslim)\s*[-:]/giu, " "))
     ) {
       return null;
     }
-    yerler.push({ satir: satir.replace(/[^\p{L}\s]/gu, " ").replace(/\s+/g, " ").trim(), sade, il: iller[0] });
+    const temizYer = satir
+      .replace(/\b(nereden|nereye|yükleme\w*|yükl\w*|boşalt\w*|indir\w*|iner|teslim\w*|çıkış\w*|varış\w*|sarar|sarım)\b/giu, " ")
+      .replace(/[^\p{L}\s]/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    yerler.push({ satir: temizYer || iller[0]!, sade, il: iller[0]! });
   }
-  if (yerler.length !== 2 || yerler[0].il === yerler[1].il) return null;
+  if (yerler.length !== 2 || yerler[0]!.il === yerler[1]!.il) return null;
   let [cikis, varis] = yerler;
-  const ilkIner = INER_KELIME.test(cikis.sade);
-  const ikinciYukler = YUKLER_KELIME.test(varis.sade);
-  if (ilkIner && ikinciYukler) [cikis, varis] = [varis, cikis];
-  else if (ilkIner || ikinciYukler) return null;
-  return { nereden: cikis.satir, cikisIl: cikis.il, nereye: varis.satir, varisIl: varis.il };
+  const acik = acikYonBul(metin);
+  if (acik) {
+    if (acik.cikisIl === varis!.il && acik.varisIl === cikis!.il) {
+      [cikis, varis] = [varis!, cikis!];
+    }
+  } else {
+    const ilkIner = INER_KELIME.test(cikis!.sade);
+    const ikinciYukler = YUKLER_KELIME.test(varis!.sade);
+    if (ilkIner || ikinciYukler) [cikis, varis] = [varis!, cikis!];
+  }
+  return { nereden: cikis!.satir, cikisIl: cikis!.il, nereye: varis!.satir, varisIl: varis!.il };
 }
 
-/**
- * Ham metinden "ANKARA YÜKLEME" satırlarını çıkar (AI kaçırdıysa).
- */
 export function yuklemeIlanlariMetinden(
-  metin: string,
-  koridor: Set<string>
+  _metin: string,
+  _koridor: Set<string>
 ): CozulmusIlan[] {
-  if (bosAracYukAriyorMu(metin)) return [];
-  // Metinde koridor dışı bir il de geçiyorsa ("Ankara yükler Van iner") varışsız yükleme diye kurtarma!
-  const tumIller = [...new Set(illeriBul(metin))];
-  if (tumIller.some((il) => !koridor.has(il))) return [];
-
-  const tel = irtibatTelefonuBul(metin) || telefonlariCikar(metin)[0] || null;
-  if (!tel) return [];
-  const uzunluk = tirUzunlukMetre(metin);
-  const kod = aracKoduBul(metin) || (uzunluk != null ? "TENTELI" : null);
-  const sonuc: CozulmusIlan[] = [];
-  const gorulen = new Set<string>();
-  for (const satir of satirlaraBol(metin)) {
-    if (!yuklemeIfadesiVarMi(satir)) continue;
-    const iller = illeriBul(satir).filter((il) => koridor.has(il));
-    for (const il of iller) {
-      if (gorulen.has(il)) continue;
-      if (il === "İstanbul" && kopruGecisliMi({ cikisIl: il, nereden: satir, hamMetin: metin }, koridor)) {
-        continue;
-      }
-      gorulen.add(il);
-      sonuc.push({
-        firmaAdi: null,
-        ilgiliKisi: null,
-        telefon: tel,
-        nereden: il,
-        nereye: null,
-        cikisIl: il,
-        varisIl: null,
-        yuklemeTarihi: null,
-        ucret: null,
-        fiyatTon: null,
-        fiyatBelirsiz: true,
-        tonaj: null,
-        aracTipi: uzunluk != null ? `tenteli ${uzunluk}m` : kod,
-        aracTipiKod: kod,
-        aracUzunluk: uzunluk,
-        koridorTipi: "CIKIS",
-        yukTipi: null,
-        guvenSkoru: 45,
-      });
-    }
-  }
-  return sonuc;
+  void _metin;
+  void _koridor;
+  // Varışsız "YÜKLEME" kurtarma kapalı: yurt dışı/koridor dışı listelerden sahte tek taraflı ilan üretiyordu!
+  return [];
 }
 
 function raporBirlestir(a: MesajCozumRaporu, b: MesajCozumRaporu): MesajCozumRaporu {
@@ -1678,8 +1593,8 @@ export async function mesajlariCozumle(
           }
         : null);
     if (!sablon) continue;
+    if (tamamiYurtDisiMi(m.metin) || yurtDisiMetinMi(m.metin)) continue;
     const sade = sadelestir(m.metin);
-    if (YURT_DISI_METIN.test(sade) || /[\u{1F1E6}-\u{1F1FF}]{2}/u.test(m.metin.replace(/🇹🇷/g, ""))) continue;
     let rotalar = hamRotalariCikar(m.metin);
     if (rotalar.length === 0 && ait.length === 0) {
       const tekYon = acikYonBul(m.metin);

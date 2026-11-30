@@ -218,10 +218,12 @@ export function tercihKosulu(
   if (iller.length > 0) {
     kosullar.push(
       { cikisIl: { in: iller } },
-      { OR: [{ varisIl: { in: iller } }, { varisIl: null }] },
+      { varisIl: { in: iller } },
     );
+  } else {
+    kosullar.push({ cikisIl: { not: null } }, { varisIl: { not: null } });
   }
-  kosullar.push({ OR: [{ koridorTipi: null }, { koridorTipi: { not: "VARIS" } }] });
+  kosullar.push({ OR: [{ koridorTipi: null }, { koridorTipi: "TAM" }] });
 
   return { AND: kosullar };
 }

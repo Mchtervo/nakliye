@@ -15,6 +15,8 @@ const PARCA = /\b(parca|parsiyel|parsiyal|kismi yuk)\b(?!\s*(olmaz|olmasin|yok|a
 const PALET = /\b([1-9]|1[0-5])\s*(adet\s*)?palet(lik)?\b(?!\s*(basi|ustu|yukseklik))/;
 const KG = /\b(\d{1,3}(?:[.,]\d{3})?|\d{2,5})\s*(kg|kilo)\b/g;
 const YER = /\b\d{1,2}(?:[.,]\d+)?\s*(metre|mt|m)\s*(yer|bosluk)\b/;
+/** "0-7 TON TENTE ARAÇ", "0-5 TON" gibi 13.60/tır/dorse belirtmeyen hafif araç tonaj aralıkları */
+const KUCUK_TON_ARALIGI = /\b0\s+[1-8]\s+ton\b/;
 const PARCA_TON = 3;
 /** Bu tonajın üstü parça sayılmaz (listede başka satırın paleti karışmasın). */
 const TAM_TON = 10;
@@ -37,6 +39,8 @@ function kucukKg(hamMetin: string): boolean {
 function metinParcaMi(ham: string): boolean {
   const s = sadelestir(ham);
   if (/\bkomple\b/.test(s) && !PARCA.test(s) && !YER.test(s)) return false;
+  const tirVar = /\b(tir|dorse|13 ?60|1360|14 ?60|1460)\b/.test(s);
+  if (!tirVar && KUCUK_TON_ARALIGI.test(s)) return true;
   // kucukKg ham metinde çalışır: sadelestir("24.500 kg") -> "24 500 kg" yapıp "500 kg" sanıyordu!
   return PARCA.test(s) || PALET.test(s) || YER.test(s) || kucukKg(ham);
 }

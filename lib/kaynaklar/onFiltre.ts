@@ -16,6 +16,8 @@ const SPAM_KALIPLARI = [
   "kripto", "bitcoin", "forex", "bahis", "iddaa", "casino",
   "vip bayan", "masoz",
   "724 evden",
+  "satilik tir", "satilik dorse", "satilik cekici", "kiralik dorse",
+  "hayirli cumalar", "hayirli sabahlar", "yol durumu", "radar var",
 ];
 
 /**
@@ -240,12 +242,37 @@ export function elemeSebebi(metin: string, hedefIller: Set<string>): ElemeSebebi
     return "KISA";
   }
 
+  // Yurt dışı (Romanya, Bulgaristan, Rusya, Irak, yabancı bayrak vb.) ilanlar AI'ye hiç gitmeden elenir!
+  if (
+    /[\u{1F1E6}-\u{1F1FF}]{2}/gu.test(ham.replace(/🇹🇷/gu, "")) ||
+    /(?:^|[\s:*\-(\[])(?:ʀᴏ|ʙɢ|ʀᴜ|ɢᴇ|ᴀᴢ|ɪǫ|ɪʀ|ꜱʏ|ᴅᴇ|ɢʀ|ᴜᴀ|ᴘʟ|ʜᴜ|ʀꜱ)/u.test(ham) ||
+    /\b(yurt ?disi|ihracat|ithalat|tir karnesi|romanya|sibiu|bukres|bulgaristan|plovdiv|sofya|yambol|varna|rusya|krasnodar|moskova|rostov|gurcistan|tiflis|batum|azerbaycan|baku|nahcivan|irak|erbil|zaho|duhok|iran|tahran|tebriz|suriye|halep|almanya|italya|hollanda|polonya|macaristan|sirbistan|yunanistan|selanik|ukrayna|kazakistan|ozbekistan|turkmenistan|kibris|kktc|lefkosa|girne|gazimagusa|roromanya|rosibiu|bgplovdiv|bgyambol|rurusya|rukrasnodar)\b/.test(
+      sade
+    )
+  ) {
+    // Yalnız mesajda "----" bloklarının tümü yurt dışıysa veya temiz çift illi yurt içi rota satırı yoksa hemen ele!
+    const bloklar = ham.split(/\n\s*(?:[-_=*]{4,})\s*\n/).map((b) => b.trim()).filter(Boolean);
+    const yurtIciCiftIlSatirVar =
+      bloklar.length < 2 &&
+      ham
+        .split(/\r?\n/)
+        .some(
+          (l) =>
+            !/[\u{1F1E6}-\u{1F1FF}]{2}/gu.test(l.replace(/🇹🇷/gu, "")) &&
+            !/\b(romanya|sibiu|bulgaristan|plovdiv|yambol|rusya|krasnodar|moskova|gurcistan|tiflis|batum|azerbaycan|baku|irak|erbil|zaho|iran|tahran|suriye|almanya|yunanistan|ukrayna|kazakistan|ozbekistan|turkmenistan|kibris|kktc)\b/.test(
+              sadelestir(l)
+            ) &&
+            new Set(illeriBul(l)).size >= 2
+        );
+    if (!yurtIciCiftIlSatirVar) {
+      return "BOLGE_DISI";
+    }
+  }
+
   const iller = illeriBul(ham);
   const sinyal = ilanSinyaliVarMi(ham);
 
   if (iller.length === 0) {
-    // İlçe tablosu kaçırdıysa / bilinmeyen yer — şüpheliyse kuyruğa
-    if (sinyal) return null;
     return "IL_YOK";
   }
 
@@ -421,8 +448,31 @@ export function mesajiAiParcalarinaBol(
   const ham = metin.trim();
   if (!ham) return [];
   const limit = Math.max(1, Math.floor(maxRota) || 5);
+
+  // "-----" ile ayrılmış kart bloklu mesajlarda ("YÜKLEME : X / BOŞALTMA : Y") blokları asla parçalayıp karıştırma!
+  const bloklar = ham
+    .split(/\n\s*(?:[-_=]{4,})\s*\n/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+  if (bloklar.length >= 2) {
+    if (bloklar.length <= limit) return [ham];
+    const teller = cepTelefonlariCikar(ham).map((t) => `İrtibat: ${t}`);
+    const parcalar: string[] = [];
+    for (let i = 0; i < bloklar.length; i += limit) {
+      parcalar.push([...bloklar.slice(i, i + limit), ...teller].join("\n-----------------\n"));
+    }
+    return parcalar;
+  }
+
   const satirlar = satirlaraBol(ham);
   if (satirlar.length === 0) return [ham];
+
+  // Alt alta birden çok ayrı "YÜKLEME:" ve "BOŞALTMA:" satırı içeren mesajlarda yükleme/boşaltma eşleşmesi bozulmasın!
+  const yuklemeAdet = satirlar.filter((s) => cokluYuklemeBasligiMi(s) || yuklemeIfadesiVarMi(s)).length;
+  const indirmeAdet = satirlar.filter((s) => indirmeIfadesiVarMi(s)).length;
+  if (yuklemeAdet >= 2 && indirmeAdet >= 2) {
+    return [ham];
+  }
 
   const rotalar = satirlar.filter(rotaSatiriMi);
   if (rotalar.length === 0) return [ham];

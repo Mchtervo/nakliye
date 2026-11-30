@@ -3,6 +3,7 @@ import { AYAR_ANAHTARLARI } from "@/lib/ayarlar";
 import { illeriBul } from "@/lib/iller";
 import { parcaYukMu } from "@/lib/kaynaklar/parcaYuk";
 import { rotaSatiriniBul, rotaSatirSayisi } from "@/lib/kaynaklar/rotaDogrula";
+import { ilanYurtDisiMi, tamamiYurtDisiMi } from "@/lib/kaynaklar/yurtDisi";
 import {
   CIKARILAN_KORIDOR_ILLER,
   koridorIlleriCozumle,
@@ -23,7 +24,7 @@ import {
 let sonBakim = 0;
 let koridorImzaBellek = false;
 const KORIDOR_BAKIM_ANAHTAR = "koridor_temizlik_imza";
-const KORIDOR_BAKIM_IMZA = "2026-11-30-41il-tir-v4";
+const KORIDOR_BAKIM_IMZA = "2026-11-30-41il-yurtdisi-v5";
 
 async function semadaKoridorAyarTemizle(
   db: Pick<typeof anaPrisma, "ayar">,
@@ -150,37 +151,21 @@ export async function koridorBakimGaranti(): Promise<void> {
       }
     }
 
-    // 1) Açıkça koridor dışı veya VARIS olan mevcut ilanları sil (alınmış/seferleşmiş işlere dokunma)
+    // 1) Açıkça koridor dışı, varışsız ("varış yok") veya VARIS olan mevcut ilanları sil (alınmış/seferleşmiş işlere dokunma)
     await anaPrisma.yukIlani.deleteMany({
       where: {
         durum: { notIn: ["YUKE_DONDU", "ALINDI"] },
         OR: [
           { cikisIl: null },
+          { varisIl: null },
           { cikisIl: { notIn: aktifKoridor } },
-          { AND: [{ varisIl: { not: null } }, { varisIl: { notIn: aktifKoridor } }] },
-          { koridorTipi: "VARIS" },
+          { varisIl: { notIn: aktifKoridor } },
+          { koridorTipi: { in: ["VARIS", "CIKIS", "DISI"] } },
         ],
       },
     });
 
-    // 2) varisIl=null olup hamMetin içinde Sivas/Çanakkale/Malatya/Samsun vb. koridor dışı il geçen sızıntıları da sil
-    const acikVarislilar = await anaPrisma.yukIlani.findMany({
-      where: {
-        durum: { notIn: ["YUKE_DONDU", "ALINDI"] },
-        varisIl: null,
-      },
-      select: { id: true, hamMetin: true },
-    });
-    const sizintiIdler = acikVarislilar
-      .filter((x) => illeriBul(x.hamMetin).some((il) => !koridorSet.has(il)))
-      .map((x) => x.id);
-    if (sizintiIdler.length > 0) {
-      await anaPrisma.yukIlani.deleteMany({
-        where: { id: { in: sizintiIdler } },
-      });
-    }
-
-    // 2.5) Canlı DB'de kalmış kamyonet / Isuzu / on teker / kırkayak ve parça palet kayıtlarını da temizle
+    // 2) Canlı DB'de kalmış yurt dışı (Romanya/Bulgaristan/Rusya/yabancı bayrak vb.), kamyonet/Isuzu/on teker/kırkayak ve parça palet kayıtlarını da temizle
     const kalanIlanlar = await anaPrisma.yukIlani.findMany({
       where: { durum: { notIn: ["YUKE_DONDU", "ALINDI"] } },
       select: {
@@ -194,18 +179,21 @@ export async function koridorBakimGaranti(): Promise<void> {
         hamMetin: true,
       },
     });
-    const kucukVeParcaIdler = kalanIlanlar
+    const silinecekIdler = kalanIlanlar
       .filter((x) => {
         if (x.hamMetin.startsWith("[parça yük]")) return true;
+        if (tamamiYurtDisiMi(x.hamMetin) || ilanYurtDisiMi(x, x.hamMetin)) return true;
+        const ucIller = [...illeriBul(x.nereden), ...illeriBul(x.nereye)];
+        if (ucIller.some((il) => !koridorSet.has(il))) return true;
         const ilgiliSatir =
           (x.nereden && x.nereye ? rotaSatiriniBul(x.nereden, x.nereye, x.hamMetin) : null) ||
           (x.hamMetin.length < 400 && rotaSatirSayisi(x.hamMetin) <= 1 ? x.hamMetin : null);
         return kucukAracYukuMu(x, ilgiliSatir) || parcaYukMu(x, x.hamMetin);
       })
       .map((x) => x.id);
-    if (kucukVeParcaIdler.length > 0) {
+    if (silinecekIdler.length > 0) {
       await anaPrisma.yukIlani.deleteMany({
-        where: { id: { in: kucukVeParcaIdler } },
+        where: { id: { in: silinecekIdler } },
       });
     }
 

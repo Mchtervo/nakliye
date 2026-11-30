@@ -52,17 +52,33 @@ export function irtibatTelefonuBul(metin: string): string | null {
   return null;
 }
 
-const CIKIS_FIIL = /\b(yukler|yuklenir|yuklenecek|yukleme|yuklemeli|cikis|cikisli|sarar|sarim)\b/;
-const VARIS_FIIL = /\b(iner|indirir|indirme|bosaltir|bosaltma|bosaltmali|teslim|teslimat)\b/;
+const CIKIS_FIIL = /\b(yukler|yuklenir|yuklenecek|yukleme|yuklemeli|cikis|cikisli|sarar|sarim|dolum)\b/;
+const VARIS_FIIL = /\b(iner|indirir|indirme|indirilecek|bosaltir|bosaltma|bosaltmali|bosaltilacak|teslim|teslimat|varis|varisli)\b/;
+const CIKIS_SONRA_FIIL = /^(yukler|yuklenir|yuklenecek|yuklemeli|cikisli|sarar)\b/;
+const VARIS_SONRA_FIIL = /^(iner|indirir|indirilecek|bosaltir|bosaltmali|teslim|teslimat|varisli)\b/;
+const CIKIS_ONEK_ETIKET = /\b(nereden|yukleme(?:\s+yeri)?|cikis(?:\s+yeri)?|sarim|dolum)\s*$/;
+const VARIS_ONEK_ETIKET = /\b(nereye|bosaltma(?:\s+yeri)?|indirme(?:\s+yeri)?|teslim(?:at)?(?:\s+yeri)?|varis(?:\s+yeri)?)\s*$/;
 const CIKIS_EKLERI = ["ndan", "nden", "dan", "den", "tan", "ten"] as const;
 const VARIS_EKLERI = ["ya", "ye", "na", "ne", "a", "e"] as const;
 
 /**
- * Kelimenin sonunda gerçekten yer adına eklenmiş -dan/-den (çıkış) veya -a/-e/-ya/-ye (varış)
- * eki var mı? ("konya", "antalya", "adana", "edirne" gibi kökün kendisi "ya/na/ne" ile biten
- * şehir adları ek sayılmaz — ek çıkarılınca geriye aynı ilin kökü kalmalıdır.)
+ * Kelimenin sonunda (veya hemen sağındaki ayrı yazılmış ekte: "ankara dan", "izmir e")
+ * gerçekten yer adına eklenmiş -dan/-den (çıkış) veya -a/-e/-ya/-ye (varış) eki var mı?
  */
-function yerEkiBul(kelime: string, oncekiKelime: string | null, beklenenIl: string): "cikis" | "varis" | null {
+function yerEkiBul(
+  kelime: string,
+  oncekiKelime: string | null,
+  sonrakiKelime: string | null,
+  beklenenIl: string
+): "cikis" | "varis" | null {
+  if (sonrakiKelime) {
+    if ((CIKIS_EKLERI as readonly string[]).includes(sonrakiKelime) && ilBul(kelime) === beklenenIl) {
+      return "cikis";
+    }
+    if ((VARIS_EKLERI as readonly string[]).includes(sonrakiKelime) && ilBul(kelime) === beklenenIl) {
+      return "varis";
+    }
+  }
   const adaylar = oncekiKelime ? [`${oncekiKelime} ${kelime}`, kelime] : [kelime];
   for (const aday of adaylar) {
     for (const ek of CIKIS_EKLERI) {
@@ -73,30 +89,120 @@ function yerEkiBul(kelime: string, oncekiKelime: string | null, beklenenIl: stri
     for (const ek of VARIS_EKLERI) {
       if (!aday.endsWith(ek)) continue;
       const kok = aday.slice(0, -ek.length);
-      const minKok = ek.length === 1 ? 5 : 3;
+      const minKok = ek.length === 1 ? 4 : 3;
       if (kok.length >= minKok && ilBul(kok) === beklenenIl) return "varis";
     }
   }
   return null;
 }
 
-function yerIndeksleriniBul(kelimeler: string[], ilkIl: string, sonIl: string): { ilkIdx: number; ikinciIdx: number } | null {
-  let ilkIdx = -1;
-  let ikinciIdx = -1;
+function yerIndeksleriniBul(
+  kelimeler: string[],
+  ilkIl: string,
+  sonIl: string
+): { ilkBas: number; ilkBit: number; ikinciBas: number; ikinciBit: number } | null {
+  let ilkBas = -1;
+  let ilkBit = -1;
+  let ikinciBas = -1;
+  let ikinciBit = -1;
   for (let i = 0; i < kelimeler.length; i++) {
     const tekIl = ilBul(kelimeler[i]);
-    const ciftIl = !tekIl && i > 0 ? ilBul(`${kelimeler[i - 1]} ${kelimeler[i]}`) : null;
+    const ciftIl = !tekIl && i > 0 && !ilBul(kelimeler[i - 1]) ? ilBul(`${kelimeler[i - 1]} ${kelimeler[i]}`) : null;
     const il = tekIl || ciftIl;
     if (!il) continue;
-    if (il === ilkIl && ikinciIdx < 0) ilkIdx = i;
-    else if (il === sonIl && ikinciIdx < 0 && ilkIdx >= 0) ikinciIdx = i;
+    const bas = ciftIl ? i - 1 : i;
+    if (il === ilkIl && ikinciBit < 0) {
+      if (ilkBas < 0) ilkBas = bas;
+      ilkBit = i;
+    } else if (il === sonIl && ilkBit >= 0 && ikinciBit < 0) {
+      ikinciBas = bas;
+      ikinciBit = i;
+    }
   }
-  return ilkIdx >= 0 && ikinciIdx >= 0 ? { ilkIdx, ikinciIdx } : null;
+  return ilkBit >= 0 && ikinciBit >= 0 ? { ilkBas, ilkBit, ikinciBas, ikinciBit } : null;
 }
 
 /**
- * Aynı satırda iki il geçtiğinde Türkçe çekim eklerine ve yükleme/boşaltma fiillerine
- * bakarak ters yazılmış rotaları ("İzmir'e Ankara'dan", "Bursa teslim Konya yükleme",
+ * İki yerin rollerini (çıkış vs varış) hem ÖNEK etiketlerinden ("YÜKLEME : X / BOŞALTMA : Y",
+ * "BOŞALTMA ANKARA YÜKLEME İZMİR") hem SONEK/FİİL kalıplarından ("X'den Y'ye", "Y iner X yükler",
+ * "Y teslim X çıkışlı") birbirine karıştırmadan çözümler.
+ */
+function ciftYerRolCoz(
+  kelimeler: string[],
+  idx: { ilkBas: number; ilkBit: number; ikinciBas: number; ikinciBit: number },
+  ilkIl: string,
+  sonIl: string
+): { ilkRol: "cikis" | "varis" | null; ikinciRol: "cikis" | "varis" | null } {
+  const solOnMetin = kelimeler.slice(Math.max(0, idx.ilkBas - 3), idx.ilkBas).join(" ");
+  const ortaMetin = kelimeler.slice(idx.ilkBit + 1, idx.ikinciBas).join(" ");
+  const sagSonMetin = kelimeler.slice(idx.ikinciBit + 1, Math.min(kelimeler.length, idx.ikinciBit + 4)).join(" ");
+
+  let ilkRol = yerEkiBul(
+    kelimeler[idx.ilkBit]!,
+    idx.ilkBit > 0 ? kelimeler[idx.ilkBit - 1]! : null,
+    kelimeler[idx.ilkBit + 1] ?? null,
+    ilkIl
+  );
+  let ikinciRol = yerEkiBul(
+    kelimeler[idx.ikinciBit]!,
+    idx.ikinciBit > 0 ? kelimeler[idx.ikinciBit - 1]! : null,
+    kelimeler[idx.ikinciBit + 1] ?? null,
+    sonIl
+  );
+
+  // 1) İlk yerin hemen solundaki önek etiketi ("YÜKLEME : ANKARA" veya "BOŞALTMA : ANKARA") kesin birinci yere aittir!
+  if (!ilkRol) {
+    if (CIKIS_ONEK_ETIKET.test(solOnMetin)) ilkRol = "cikis";
+    else if (VARIS_ONEK_ETIKET.test(solOnMetin)) ilkRol = "varis";
+  }
+
+  // 2) İkinci yerin hemen sağındaki fiil/sıfat ("... KONYA YÜKLER", "... BAŞKENT OSB ÇIKIŞLI", "... ADANA İNDİRİR") kesin ikinci yere aittir!
+  if (!ikinciRol) {
+    if (CIKIS_FIIL.test(sagSonMetin) && !VARIS_FIIL.test(sagSonMetin)) ikinciRol = "cikis";
+    else if (VARIS_FIIL.test(sagSonMetin) && !CIKIS_FIIL.test(sagSonMetin)) ikinciRol = "varis";
+  }
+
+  // 3) İki yerin arasındaki kelimeler (ortaMetin):
+  // - Eğer solOnMetin önek etiketliyse VE sagSonMetin'de fiil yoksa -> ortaMetin ikinci yerin ÖNEK etiketidir ("BOŞALTMA ANKARA YÜKLEME İZMİR")!
+  // - Eğer ortaMetin çekimli son-fiil ile başlıyorsa ("BURSA İNER KONYA...") -> ilk yerin SONEK fiilidir!
+  if (ortaMetin) {
+    const onEkTarzi = Boolean(
+      (CIKIS_ONEK_ETIKET.test(solOnMetin) || VARIS_ONEK_ETIKET.test(solOnMetin)) &&
+        !CIKIS_FIIL.test(sagSonMetin) &&
+        !VARIS_FIIL.test(sagSonMetin)
+    );
+    if (onEkTarzi) {
+      if (!ikinciRol) {
+        if (CIKIS_ONEK_ETIKET.test(ortaMetin) || CIKIS_FIIL.test(ortaMetin)) ikinciRol = "cikis";
+        else if (VARIS_ONEK_ETIKET.test(ortaMetin) || VARIS_FIIL.test(ortaMetin)) ikinciRol = "varis";
+      }
+    } else {
+      if (!ilkRol) {
+        if (CIKIS_SONRA_FIIL.test(ortaMetin) || (CIKIS_FIIL.test(ortaMetin) && !VARIS_FIIL.test(ortaMetin) && ikinciRol === "varis")) {
+          ilkRol = "cikis";
+        } else if (VARIS_SONRA_FIIL.test(ortaMetin) || (VARIS_FIIL.test(ortaMetin) && !CIKIS_FIIL.test(ortaMetin) && ikinciRol === "cikis")) {
+          ilkRol = "varis";
+        }
+      }
+      // İlk yer zaten sonek/ek aldıysa ve ortaMetin'in sonunda ikinci yerin önek etiketi varsa ("Ankara'dan boşaltma İzmir")
+      if (!ikinciRol && ilkRol) {
+        if (CIKIS_ONEK_ETIKET.test(ortaMetin)) ikinciRol = "cikis";
+        else if (VARIS_ONEK_ETIKET.test(ortaMetin)) ikinciRol = "varis";
+      }
+      // Hâlâ ilkRol boşsa ve ikinci yerin sonunda hiçbir rol yoksa ("BOŞALTMA : İZMİR" ortada, başta etiket yok: "ANKARA BOŞALTMA İZMİR" vs "BURSA TESLİM ANKARA ÇIKIŞLI")
+      if (!ilkRol && !ikinciRol) {
+        if (CIKIS_ONEK_ETIKET.test(ortaMetin) && !CIKIS_SONRA_FIIL.test(ortaMetin)) ikinciRol = "cikis";
+        else if (VARIS_ONEK_ETIKET.test(ortaMetin) && !VARIS_SONRA_FIIL.test(ortaMetin)) ikinciRol = "varis";
+      }
+    }
+  }
+
+  return { ilkRol, ikinciRol };
+}
+
+/**
+ * Aynı satırda iki il geçtiğinde Türkçe çekim eklerine, önek etiketlerine ve yükleme/boşaltma fiillerine
+ * bakarak ters yazılmış rotaları ("İzmir'e Ankara'dan", "Boşaltma Bursa Yükleme Konya",
  * "Gebze iner Ostim sarar") doğru yöne çevirir.
  */
 export function satirYonuSec(
@@ -112,27 +218,18 @@ export function satirYonuSec(
   const idx = yerIndeksleriniBul(kelimeler, ilkIl, sonIl);
   if (!idx) return { cikisIl: ilkIl, varisIl: sonIl };
 
-  const ilkEk = yerEkiBul(kelimeler[idx.ilkIdx], idx.ilkIdx > 0 ? kelimeler[idx.ilkIdx - 1] : null, ilkIl);
-  const ikinciEk = yerEkiBul(kelimeler[idx.ikinciIdx], idx.ikinciIdx > 0 ? kelimeler[idx.ikinciIdx - 1] : null, sonIl);
-  const ilkBolge = kelimeler.slice(0, idx.ikinciIdx).join(" ");
-  const ikinciBolge = kelimeler.slice(idx.ikinciIdx).join(" ");
-
-  const ilkCikis = ilkEk === "cikis" || CIKIS_FIIL.test(ilkBolge);
-  const ilkVaris = ilkEk === "varis" || VARIS_FIIL.test(ilkBolge);
-  const ikinciCikis = ikinciEk === "cikis" || CIKIS_FIIL.test(ikinciBolge);
-  const ikinciVaris = ikinciEk === "varis" || VARIS_FIIL.test(ikinciBolge);
-
-  if (!ilkCikis && ikinciCikis && !ikinciVaris) {
+  const { ilkRol, ikinciRol } = ciftYerRolCoz(kelimeler, idx, ilkIl, sonIl);
+  if (ikinciRol === "cikis" && ilkRol !== "cikis") {
     return { cikisIl: sonIl, varisIl: ilkIl };
   }
-  if (ilkVaris && !ilkCikis && !ikinciVaris && ikinciCikis) {
+  if (ilkRol === "varis" && ikinciRol !== "varis") {
     return { cikisIl: sonIl, varisIl: ilkIl };
   }
   return { cikisIl: ilkIl, varisIl: sonIl };
 }
 
 /**
- * Tek rotalı (2 illi) mesajda AÇIK yön işareti (-dan/-den, ok, yükler/iner/teslim) varsa
+ * Tek rotalı (2 illi) mesajda AÇIK yön işareti (-dan/-den, ok, YÜKLEME:/BOŞALTMA:, yükler/iner/teslim) varsa
  * kesin çıkış ve varış ilini döndürür; işaret yoksa null (modelin kararına dokunulmaz).
  */
 export function acikYonBul(metin: string): { cikisIl: string; varisIl: string } | null {
@@ -154,20 +251,11 @@ export function acikYonBul(metin: string): { cikisIl: string; varisIl: string } 
   const idx = yerIndeksleriniBul(kelimeler, ilkIl, sonIl);
   if (!idx) return null;
 
-  const ilkEk = yerEkiBul(kelimeler[idx.ilkIdx], idx.ilkIdx > 0 ? kelimeler[idx.ilkIdx - 1] : null, ilkIl);
-  const ikinciEk = yerEkiBul(kelimeler[idx.ikinciIdx], idx.ikinciIdx > 0 ? kelimeler[idx.ikinciIdx - 1] : null, sonIl);
-  const ilkBolge = kelimeler.slice(0, idx.ikinciIdx).join(" ");
-  const ikinciBolge = kelimeler.slice(idx.ikinciIdx).join(" ");
-
-  const ilkCikis = ilkEk === "cikis" || CIKIS_FIIL.test(ilkBolge);
-  const ilkVaris = ilkEk === "varis" || VARIS_FIIL.test(ilkBolge);
-  const ikinciCikis = ikinciEk === "cikis" || CIKIS_FIIL.test(ikinciBolge);
-  const ikinciVaris = ikinciEk === "varis" || VARIS_FIIL.test(ikinciBolge);
-
-  if (ilkCikis && !ilkVaris && !ikinciCikis) return { cikisIl: ilkIl, varisIl: sonIl };
-  if (!ilkCikis && ilkVaris && ikinciCikis && !ikinciVaris) return { cikisIl: sonIl, varisIl: ilkIl };
-  if (!ilkCikis && ikinciCikis && !ikinciVaris) return { cikisIl: sonIl, varisIl: ilkIl };
-  if (ilkCikis && !ilkVaris && ikinciVaris && !ikinciCikis) return { cikisIl: ilkIl, varisIl: sonIl };
+  const { ilkRol, ikinciRol } = ciftYerRolCoz(kelimeler, idx, ilkIl, sonIl);
+  if (ilkRol === "cikis" && ikinciRol !== "cikis") return { cikisIl: ilkIl, varisIl: sonIl };
+  if (ikinciRol === "varis" && ilkRol !== "varis") return { cikisIl: ilkIl, varisIl: sonIl };
+  if (ikinciRol === "cikis" && ilkRol !== "cikis") return { cikisIl: sonIl, varisIl: ilkIl };
+  if (ilkRol === "varis" && ikinciRol !== "varis") return { cikisIl: sonIl, varisIl: ilkIl };
   return null;
 }
 

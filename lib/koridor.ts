@@ -108,18 +108,16 @@ export function koridoraUyuyorMu(
 
 /**
  * Kayda alınır mı?
- * HEM çıkış HEM varış koridorda olmalı (`TAM`), veya hiçbir varış yazılmamış
- * açık varışlı koridor çıkışlı yükleme (`CIKIS` ve `varisIl === null`).
- * Tek ucu koridor dışı olanlar (`VARIS`: Samsun→Ankara, Malatya→Kayseri ve
- * varışlı `CIKIS`: Ankara→Samsun, Kayseri→Sivas) kayda alınmaz.
+ * AGENTS.md kuralı: HEM çıkış HEM varış belli olmalı ve ikisi de koridorda yer almalıdır (`TAM`).
+ * Varışı belirsiz ("varış yok" / `CIKIS`) veya tek ucu koridor dışı / yurt dışı olan ilanlar kayda alınmaz.
  */
 export function koridorKaydaAlinirMi(
   koridorIller: string[] | Set<string> | null | undefined,
   cikisIl: string | null | undefined,
   varisIl: string | null | undefined
 ): boolean {
-  const tip = koridorTipiBelirle(koridorIller, cikisIl, varisIl);
-  return tip === "TAM" || (tip === "CIKIS" && !ilBul(varisIl));
+  if (!ilBul(cikisIl) || !ilBul(varisIl)) return false;
+  return koridorTipiBelirle(koridorIller, cikisIl, varisIl) === "TAM";
 }
 
 /** Panel placeholder / doğrulama için. */

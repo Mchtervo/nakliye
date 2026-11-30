@@ -15,6 +15,7 @@ import { ilanPaylasYolu } from "@/lib/ilanPaylas";
 import { yemIlanMi } from "@/lib/kaynaklar/onFiltre";
 import { parcaYukMu } from "@/lib/kaynaklar/parcaYuk";
 import { rotaSatiriniBul, rotaSatirSayisi } from "@/lib/kaynaklar/rotaDogrula";
+import { ilanYurtDisiMi } from "@/lib/kaynaklar/yurtDisi";
 import { ARAC_ELENDI_ONEK, LISTE_GUVEN, SUPHE_SINIRI, aracKosulu, araciUyuyorMu, gorunurDurumKosulu, tercihKosulu, webKaynakHaricKosulu } from "@/lib/kaynaklar/filtre";
 import YukBulGorunum from "@/components/yuk/YukBulGorunum";
 import type { RotaCip } from "@/components/yuk/AramaTepsisi";
@@ -169,9 +170,9 @@ export default async function AiYuklerSayfasi({
     koridorIllerListe.length > 0
       ? {
           cikisIl: { in: koridorIllerListe },
-          OR: [{ varisIl: { in: koridorIllerListe } }, { varisIl: null }],
+          varisIl: { in: koridorIllerListe },
         }
-      : {};
+      : { cikisIl: { not: null }, varisIl: { not: null } };
 
   // Arşiv canlandırma cron'da (ai-kuyruk) — sayfa açılışında DB yazısı paneli kilitliyordu.
 
@@ -452,10 +453,12 @@ export default async function AiYuklerSayfasi({
     .filter((i) => !engelliNumaralar.has(numaraAnahtari(i.telefon)))
     // Uygulama satmak için atılan sahte (yem) listeler — kuyruğa girmeden önce de eleniyor
     .filter((i) => !yemIlanMi(sadelestir(i.hamMetin)))
-    // Küçük kamyonet, Isuzu, on teker, kırkayak ve 1–15 paletlik parça yükler hiçbir listede görünmez
+    // Yurt dışı, varışı belirsiz, küçük kamyonet/Isuzu/on teker/kırkayak ve 1–15 paletlik parça yükler hiçbir listede görünmez
     .filter((i) => {
-      if (i.id === odak) return true;
+      if (!i.cikisIl || !i.varisIl) return false;
       const temizHam = i.hamMetin.startsWith(ARAC_ELENDI_ONEK) ? i.hamMetin.slice(ARAC_ELENDI_ONEK.length) : i.hamMetin;
+      if (ilanYurtDisiMi(i, temizHam)) return false;
+      if (i.id === odak) return true;
       const ilgiliSatir =
         (i.nereden && i.nereye ? rotaSatiriniBul(i.nereden, i.nereye, temizHam) : null) ||
         (temizHam.length < 400 && rotaSatirSayisi(temizHam) <= 1 ? temizHam : null);

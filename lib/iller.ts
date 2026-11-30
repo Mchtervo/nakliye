@@ -380,6 +380,9 @@ const TAKMA_ADLAR: Record<string, string> = {
 export function sadelestir(metin: string): string {
   return metin
     .normalize("NFC")
+    // "🇹🇷MANİSA" veya small-caps "ᴛʀMANİSA" yazımlarında ülke önekini ayır ki "trmanisa" olmasın
+    .replace(/🇹🇷/gu, " ")
+    .replace(/ᴛʀ(?=[A-ZÇĞİÖŞÜa-zçğıöşü])/gu, " ")
     .toLocaleLowerCase("tr-TR")
     .replace(/[âä]/g, "a")
     .replace(/[îï]/g, "i")

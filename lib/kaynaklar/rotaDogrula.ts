@@ -48,6 +48,16 @@ export function rotaAyniSatirdaMi(
 ): boolean {
   if (!nereden || !nereye) return false;
 
+  // "---" çizgileriyle ayrılmış çok kartlı mesajlarda bir kutunun YÜKLEME iliyle
+  // başka kutunun BOŞALTMA ilinin karıştırılmasını kesin olarak engelle!
+  const bloklar = hamMetin
+    .split(/\n\s*(?:[-_=]{4,})\s*\n/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+  if (bloklar.length >= 2) {
+    return bloklar.some((blok) => yerSatirda(nereden, blok) && yerSatirda(nereye, blok));
+  }
+
   const satirlar = satirlaraBol(hamMetin);
   if (satirlar.length === 0) {
     return yerSatirda(nereden, hamMetin) && yerSatirda(nereye, hamMetin);

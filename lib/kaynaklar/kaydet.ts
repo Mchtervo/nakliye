@@ -8,6 +8,7 @@ import { yakaKaydaUygunMu } from "@/lib/istanbulYaka";
 import { koridorIlKumesi, koridorKaydaAlinirMi, koridorTipiBelirle } from "@/lib/koridor";
 import { parcaYukMu } from "@/lib/kaynaklar/parcaYuk";
 import { rotaSatiriniBul, rotaSatirSayisi } from "@/lib/kaynaklar/rotaDogrula";
+import { ilanYurtDisiMi } from "@/lib/kaynaklar/yurtDisi";
 import { guvenliKirp } from "@/lib/metin";
 import { YENI_ILAN_MS } from "@/lib/ilanTazelik";
 import { paylasimSay } from "@/lib/paylasimSayac";
@@ -349,20 +350,12 @@ export async function ilanlariKaydet(
       console.log(`[kaydet] yanlış numara listesinde: ${ilan.telefon}`);
       continue;
     }
-    // Varışsız yükleme (CIKIS) serbest; tamamen rotasız değil
-    if (!ilan.cikisIl && !ilan.varisIl) {
+    // Çift uç zorunluluğu + yurt dışı kapısı: hem çıkış hem varış Türkiye içinde belli olmalı!
+    if (!ilan.cikisIl || !ilan.varisIl || ilanYurtDisiMi(ilan, hamMetin)) {
       rotaYok += 1;
       console.log(
-        `[kaydet] rotaYok hamMesaj=#${hamMesajId ?? "-"} ` +
+        `[kaydet] rotaYok/yurtDisi hamMesaj=#${hamMesajId ?? "-"} ` +
           `${ilan.nereden || "?"}→${ilan.nereye || "?"}`
-      );
-      continue;
-    }
-    if (!ilan.cikisIl) {
-      rotaYok += 1;
-      console.log(
-        `[kaydet] rotaYok (çıkış yok) hamMesaj=#${hamMesajId ?? "-"} ` +
-          `→${ilan.varisIl || "?"}`
       );
       continue;
     }
