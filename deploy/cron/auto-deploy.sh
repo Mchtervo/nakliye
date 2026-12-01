@@ -46,6 +46,8 @@ if ! flock -n 9; then
   echo "$(date -Is) zaten deploy çalışıyor — atlandı" >>"$LOG"
   exit 0
 fi
+# flock mtime'ı güncellemez; tazele ki sonraki dakikanın cron'u çalışan deploy'u "takılı" sanıp öldürmesin (01.12 13:34)
+touch "$LOCK"
 
 bildir() {
   local metin="$1"

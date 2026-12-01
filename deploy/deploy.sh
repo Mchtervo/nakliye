@@ -37,6 +37,7 @@ if ! flock -n 9; then
   echo "$(date -Is) zaten deploy çalışıyor — atlandı (manuel)" >>"$LOGDIR/auto-deploy.log"
   exit 1
 fi
+touch "$LOCK" # flock mtime'ı güncellemez; çalışan deploy "takılı" sayılmasın
 
 bildir() {
   local metin="$1"

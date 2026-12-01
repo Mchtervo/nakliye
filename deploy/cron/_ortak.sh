@@ -40,6 +40,8 @@ cron_calistir() {
       echo "$(date -Is) [$ad] zaten çalışıyor — atlandı" >>"$log"
       exit 0
     }
+    # flock mtime'ı güncellemez; tazele ki eski_kilit_temizle çalışan işi "takılı" sanmasın
+    touch "$lock"
     echo "$(date -Is) [$ad] BAŞLA" >>"$log"
 
     # set -e + `local kod=$?` tuzağı: local başarılı olunca $? 0 olur,
