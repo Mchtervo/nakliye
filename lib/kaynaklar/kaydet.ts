@@ -195,9 +195,10 @@ async function rotayiYenile(
       nereye: n.nereye ?? undefined,
       cikisIl: n.cikisIl ?? undefined,
       varisIl: n.varisIl ?? undefined,
-      ucret: n.ucret,
-      fiyatTon: n.fiyatTon,
-      fiyatBelirsiz: n.fiyatBelirsiz,
+      // Fiyatsız tekrar paylaşım eski fiyatı silmesin
+      ...(n.ucret != null || n.fiyatTon != null
+        ? { ucret: n.ucret, fiyatTon: n.fiyatTon, fiyatBelirsiz: n.fiyatBelirsiz }
+        : {}),
       tonaj: n.tonaj ?? undefined,
       aracTipi: n.aracTipi ?? undefined,
       aracTipiKod: n.aracTipiKod ?? undefined,
@@ -205,7 +206,7 @@ async function rotayiYenile(
       koridorTipi: n.koridorTipi ?? undefined,
       yukTipi: n.yukTipi ?? undefined,
       guvenSkoru: n.guvenSkoru,
-      yuklemeTarihi: n.yuklemeTarihi,
+      yuklemeTarihi: n.yuklemeTarihi ?? undefined,
       ...(revived
         ? {
             durum: "YENI",

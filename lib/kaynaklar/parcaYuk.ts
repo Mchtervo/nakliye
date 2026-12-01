@@ -12,7 +12,7 @@ export const PARCA_YUK_ANAHTAR = "ai_parca_yuk_getir";
 
 const PARCA = /\b(parca|parsiyel|parsiyal|kismi yuk)\b(?!\s*(olmaz|olmasin|yok|alinmaz|almiyoruz|kabul))/;
 /** 1–15 palet (tam 13.60 tır ~33 Euro palet alır); "palet bası / palet üstü" birim ifadesi parça değildir */
-const PALET = /\b([1-9]|1[0-5])\s*(adet\s*)?palet(lik)?\b(?!\s*(basi|ustu|yukseklik))/;
+const PALET = /\b([1-9]|1[0-5])\s*(adet\s*)?(palet(lik)?|plt)\b(?!\s*(basi|ustu|yukseklik))/;
 const KG = /\b(\d{1,3}(?:[.,]\d{3})?|\d{2,5})\s*(kg|kilo)\b/g;
 const YER = /\b\d{1,2}(?:[.,]\d+)?\s*(metre|mt|m)\s*(yer|bosluk)\b/;
 /** "0-7 TON TENTE ARAÇ", "0-5 TON" gibi 13.60/tır/dorse belirtmeyen hafif araç tonaj aralıkları */
@@ -49,8 +49,10 @@ export function parcaYukMu(
   ilan: { yukTipi?: string | null; tonaj: number | null; nereden?: string | null; nereye?: string | null },
   hamMetin: string
 ): boolean {
-  if (ilan.tonaj != null && ilan.tonaj >= TAM_TON) return false;
   const s = sadelestir(hamMetin);
+  // Tek ilanlık kısa mesajda açıkça "parça / 6 metre yer" yazıyorsa tonaj 10+ olsa da parçadır
+  const acikParca = hamMetin.length < 500 && (PARCA.test(s) || YER.test(s));
+  if (ilan.tonaj != null && ilan.tonaj >= TAM_TON && !acikParca) return false;
   const kompleTir =
     hamMetin.length < 500 &&
     /(13 ?60|1360|\btir\b|\bkomple\b)/.test(s) &&

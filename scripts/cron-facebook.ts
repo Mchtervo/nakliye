@@ -36,6 +36,7 @@ import {
 } from "@/lib/kaynaklar/facebook";
 import {
   fbCikisAdaylari,
+  fbGrupAdiKesinCikisSebebi,
   fbGrupVerimGuncelleBellek,
   fbGrupVerimHaritasiOku,
   fbGrupVerimHaritasiYaz,
@@ -52,7 +53,7 @@ import {
 } from "@/lib/kaynaklar/whatsapp";
 
 // Tur başına 14 grup: 72+ grubun her biri ~2 saatte bir yerine ~75 dakikada bir okunur (tur ~8 dk sürer)
-const TUR_BASINA_GRUP = Number(process.env.FB_TUR_GRUP) || 14;
+const TUR_BASINA_GRUP = Number(process.env.FB_TUR_GRUP) || 12; // 14 grupla tur 11–14 dk sürüp 15 dk aralığa dayanıyordu
 const LISTE_YENILE_MS = 2 * 60 * 60 * 1000;
 const KESIF_ARA_MS = 3 * 3600e3;
 const AKTIF_ACIK_TAVAN = 30;
@@ -222,12 +223,15 @@ async function kesifYap(sayfa: Parameters<typeof fbGruplariAra>[0]): Promise<voi
 
   let yeniAcik = 0;
   let yeniAday = 0;
+  // Budamanın sonradan çıkacağı gruplar (koridor dışı il, yurt dışı…) baştan aday olmasın
+  const koridor = new Set(koridorIlKumesi((await aiTercihleriOku()).koridorIller));
 
   for (let i = 0; i < sorguAdet; i++) {
     const sorgu = FB_KESIF_SORGULARI[(basSira + i) % FB_KESIF_SORGULARI.length];
     const bulunan = await fbGruplariAra(sayfa, sorgu);
     for (const g of bulunan) {
       if (!fbYukGrubuUygunMu(g.ad)) continue;
+      if (fbGrupAdiKesinCikisSebebi(g.ad, koridor)) continue;
       if (g.uyeSayisi !== null && g.uyeSayisi < 150) continue;
 
       const varOlan = await prisma.ilanKaynagi.findUnique({
@@ -291,6 +295,17 @@ async function guvenliKatilimYap(sayfa: Parameters<typeof fbGrubaGuvenliKatil>[0
     select: { id: true, ad: true, hedef: true },
   });
   if (!aday) return false;
+
+  // Eski keşiflerden kalmış koridor dışı aday: katılım hakkı harcamadan kapat
+  const redSebep = fbGrupAdiKesinCikisSebebi(aday.ad, new Set(koridorIlKumesi((await aiTercihleriOku()).koridorIller)));
+  if (redSebep) {
+    await prisma.ilanKaynagi.update({
+      where: { id: aday.id },
+      data: { durum: "PASIF", aktif: false, sonHata: `Otomatik elendi: ${redSebep}`.slice(0, 300) },
+    });
+    console.log(`[facebook] aday katılmadan elendi (${aday.ad.slice(0, 40)}): ${redSebep}`);
+    return false;
+  }
 
   const sonuc = await fbGrubaGuvenliKatil(sayfa, aday.hedef);
   console.log(`[facebook] güvenli katılım (${aday.ad.slice(0, 40)}): ${sonuc}`);
@@ -548,7 +563,8 @@ async function ortakAkisTara(
           gonderenUserId: null,
           zaman: new Date(),
         })),
-      }))
+      })),
+      { sonTaramaYazma: false }
     );
     kuyruga = rapor.kuyruga;
   }

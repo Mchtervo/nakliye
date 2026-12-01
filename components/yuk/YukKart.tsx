@@ -22,7 +22,9 @@ function yukSatiriniBul(metin: string, cikisIl: string | null | undefined, varis
   return (
     satirlar.find((l) => {
       const s = sadelestir(l);
-      return l.length <= 160 && s.includes(c) && s.includes(v);
+      // Sıra önemli: "İstanbul – Ankara" satırı Ankara → İstanbul yükü için işaretlenmesin
+      const ci = s.indexOf(c);
+      return l.length <= 160 && ci >= 0 && s.indexOf(v, ci + c.length) >= 0;
     }) ?? null
   );
 }
@@ -114,6 +116,15 @@ function whatsappAc(metin: string) {
     return;
   }
   window.open(`https://wa.me/?text=${kod}`, "_blank", "noopener,noreferrer");
+}
+
+/** İletişim: telefonda wa.me yerine doğrudan WhatsApp uygulaması (araya tarayıcı girmez). */
+function waUygulamadaAc(e: { preventDefault: () => void }, url: string) {
+  const mobil = typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const m = /^https:\/\/wa\.me\/(\d+)(?:\?text=(.*))?$/.exec(url);
+  if (!mobil || !m) return;
+  e.preventDefault();
+  window.location.href = `whatsapp://send?phone=${m[1]}${m[2] ? `&text=${m[2]}` : ""}`;
 }
 
 function tarihi(t: Date | string | null | undefined): Date | null {
@@ -359,7 +370,7 @@ export default function YukKart({ ilan, gorunum = "liste" }: { ilan: IlanKartVer
                 <span className="yuk-iletisim opacity-40">Ara</span>
               )}
               {waUrl ? (
-                <a href={waUrl} target="_blank" rel="noopener noreferrer" onClick={() => void ilanIletisimeGecildi(ilan.id)} className="yuk-iletisim">
+                <a href={waUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => { waUygulamadaAc(e, waUrl); void ilanIletisimeGecildi(ilan.id); }} className="yuk-iletisim">
                   <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4 text-[#16a34a]" aria-hidden>
                     <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z" />
                   </svg>
@@ -403,7 +414,7 @@ export default function YukKart({ ilan, gorunum = "liste" }: { ilan: IlanKartVer
                 href={waUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={() => void ilanIletisimeGecildi(ilan.id)}
+                onClick={(e) => { waUygulamadaAc(e, waUrl); void ilanIletisimeGecildi(ilan.id); }}
                 className="yuk-iletisim !min-h-10 flex-1"
               >
                 <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4 shrink-0 text-[#16a34a]" aria-hidden>
@@ -669,7 +680,7 @@ function IlanDetay({
                   <span className="yuk-yesil opacity-40">Ara</span>
                 )}
                 {waUrl ? (
-                  <a href={waUrl} target="_blank" rel="noopener noreferrer" onClick={() => void ilanIletisimeGecildi(ilan.id)} className="yuk-yesil">
+                  <a href={waUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => { waUygulamadaAc(e, waUrl); void ilanIletisimeGecildi(ilan.id); }} className="yuk-yesil">
                     <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5" aria-hidden>
                       <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.8 14.2c-.24.68-1.42 1.3-1.96 1.35-.5.05-1.13.07-1.82-.11a16.6 16.6 0 0 1-1.65-.61 12.9 12.9 0 0 1-4.94-4.37c-.37-.5-.94-1.33-.94-2.54s.63-1.8.86-2.05a.9.9 0 0 1 .65-.3h.47c.15 0 .35-.06.55.42.2.5.69 1.7.75 1.83.06.12.1.27.02.43-.08.17-.12.27-.25.41l-.37.43c-.12.12-.25.26-.11.5.15.25.65 1.07 1.4 1.73.96.85 1.77 1.12 2.02 1.24.25.13.4.1.54-.06.15-.17.62-.72.78-.97.17-.25.33-.2.56-.12.23.08 1.45.68 1.7.81.25.12.41.18.47.29.06.1.06.6-.17 1.27z" />
                     </svg>

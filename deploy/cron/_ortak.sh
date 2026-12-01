@@ -16,6 +16,8 @@ eski_kilit_temizle() {
   local log="$2"
   [ -e "$lock" ] || return 0
   if find "$lock" -mmin +120 2>/dev/null | grep -q .; then
+    # Dosya eski ama kimse tutmuyorsa (flock boşta) dokunma: exec 9>> mtime güncellemez, sağlam işler öldürülüyordu
+    if command -v flock >/dev/null 2>&1 && flock -n "$lock" true 2>/dev/null; then return 0; fi
     echo "$(date -Is) eski kilit silindi (>2s): $lock" >>"$log"
     if command -v fuser >/dev/null 2>&1; then
       fuser -k "$lock" >>"$log" 2>&1 || true

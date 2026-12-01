@@ -36,6 +36,8 @@ const AVRUPA_SEMTLER = [
   "alibeykoy", "kumburgaz", "selimpasa", "kayasehir", "firuzkoy", "tasoluk", "bolluca",
   "habipler", "merter", "davutpasa", "bakirkoy", "beyoglu", "yakuplu",
   "bahcesehir", "ispartakule", "atisalani", "sultanciftligi", "hasdal", "kemerburgaz",
+  // "Eyüp" tek başına kişi adı da olabilir; yalnız il/semt bağlamıyla
+  "ist eyup", "istanbul eyup", "eyup sultan", "kucukkoy",
 ];
 
 const ANADOLU_SADE = ANADOLU_SEMTLER.map(sadelestir).filter(Boolean);

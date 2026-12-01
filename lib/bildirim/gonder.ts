@@ -456,8 +456,12 @@ export async function sabahOzetBildir(): Promise<{
   if (bekleyen.length === 0) return { adet: 0, gonderildi: false };
 
   const tercih = await aiTercihleriOku();
+  const ozetKonum = await aracKonumu();
   const uygun = bekleyen
     .filter((i) => {
+      // Tek tek bildirimdeki süzgeçlerin aynısı: 55 km dışı ve site reklamı özete girmesin
+      if (ozetKonum && !i.donusTalebiId && !yakinCevredeMi(ozetKonum, i)) return false;
+      if (yemIlanMi(sadelestir(i.hamMetin))) return false;
       const kayit = kaydaDon(i);
       return i.kaynak?.tur === "WEB"
         ? webIlanGorunurMu(kayit, tercih)

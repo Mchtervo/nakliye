@@ -129,10 +129,20 @@ const OZEL_DORSE_KODLARI: readonly AracTipiKodu[] = [
   "DIGER",
 ] as const;
 
+/** "damper olmaz", "frigo hariç", "damper, lowbed olmaz" — istenmeyen tip yazılmış; o kelime tip sayılmasın. */
+const OLUMSUZ_OZ = "(?:damper\\w*|danper\\w*|frigo\\w*|lowbed|silobas|tanker|kamyon\\w*|kirkayak)";
+const OLUMSUZ_TIP = new RegExp(
+  `\\b${OLUMSUZ_OZ}(?:\\s+(?:ve|veya)?\\s*${OLUMSUZ_OZ})*\\s+(?:olmaz|haric|degil|istenmez|girmesin|uygun degil)\\b`,
+  "g"
+);
+function olumsuzTipleriAt(sade: string): string {
+  return sade.replace(OLUMSUZ_TIP, " ").replace(/\s+/g, " ").trim();
+}
+
 /** Serbest metinden araç tipi kodunu çıkarır; anlaşılmazsa null. */
 export function aracKoduBul(metin: string | null | undefined): AracTipiKodu | null {
   if (!metin) return null;
-  const sade = sadelestir(metin);
+  const sade = olumsuzTipleriAt(sadelestir(metin));
   if (!sade) return null;
 
   // "13.60 kapalı frigo" veya "açık lowbed" yazıldığında baştaki "kapalı/açık" sıfatı yüzünden
@@ -179,10 +189,13 @@ export function aracMetniUyuyorMu(
   if (kabulKodlari.length === 0) return true;
   const etkinKodlar = standartTirGenislet(kabulKodlari);
 
+  const hamSade = sadelestir(aracTipi || "");
+  const sade = olumsuzTipleriAt(hamSade);
+  // "damper olmaz tenteli": AI kodu DAMPER yazmış olabilir — olumsuz ifade varsa kodu metinden yeniden bul
   const kod =
-    (aracTipiKod as AracTipiKodu | null) ||
-    aracKoduBul(aracTipi);
-  const sade = sadelestir(aracTipi || "");
+    sade !== hamSade
+      ? aracKoduBul(aracTipi)
+      : (aracTipiKod as AracTipiKodu | null) || aracKoduBul(aracTipi);
 
   if (!sade && !kod) return true; // belirsiz — geçir
 

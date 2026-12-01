@@ -17,7 +17,6 @@ const SPAM_KALIPLARI = [
   "vip bayan", "masoz",
   "724 evden",
   "satilik tir", "satilik dorse", "satilik cekici", "kiralik dorse",
-  "hayirli cumalar", "hayirli sabahlar", "yol durumu", "radar var",
 ];
 
 /**
@@ -28,6 +27,8 @@ const SPAM_KALIPLARI = [
 const YUMUSAK_SPAM = [
   "kanalimiza katil", "gruba davet", "sponsor",
   "saatlik yada", "gecelik yada",
+  // Selamlaşma/yol sohbeti: mesajda yük satırı varsa mesajı öldürmesin
+  "hayirli cumalar", "hayirli sabahlar", "yol durumu", "radar var",
   "musaitiz", "arkadasiz", "yazz", "yazin abiler",
 ];
 
@@ -59,12 +60,12 @@ export function gucluYukMu(sade: string): boolean {
  * Komisyoncu listelerinin altındaki "boş araçlarınız için arayın" imzasını vurmamak için >=3 rotalı listelerde çalışmaz.
  */
 const BOS_ARAC_SOFOR_KALIP =
-  /\b(yuk ariyorum|yuk araniyor|yuk bakiyorum|yuk aramaktayim|bos aracim|bos tirim|bos kamyonum|aracim bos|tirim bos|kamyonum bos|bosum yuk|bos arac var|bos tir var|yuk degerlendirilir)\b/;
+  /\b(yuk ariyorum|yuk araniyor|yuk bakiyorum|yuk aramaktayim|bos aracim|bos tirim|bos kamyonum|aracim bos|tirim bos|kamyonum bos|bosum yuk|bos arac var(?! mi)|bos tir var(?! mi)|yuk degerlendirilir)\b/;
 
 export function bosAracYukAriyorMu(metin: string): boolean {
   const sade = sadelestir(metin);
   if (!BOS_ARAC_SOFOR_KALIP.test(sade)) return false;
-  if (/\b(yukumuz var|yukleme yapilacak|arac araniyor|tir araniyor|kamyon araniyor|arac lazim|tir lazim)\b/.test(sade)) {
+  if (/\b(yukumuz var|yukleme yapilacak|arac araniyor|tir araniyor|kamyon araniyor|arac lazim|tir lazim|diyen|arasin|arayin|varsa)\b/.test(sade)) {
     return false;
   }
   return rotaSatirSayisi(metin) < 3;
@@ -175,11 +176,11 @@ function telefonAnahtarlariCikar(metin: string): string[] {
  */
 const YEM_ARAC = "(kapali|tenteli|acik|frigo|damperli|yuksek yan)";
 /** Sahte yem ilan kalıbı: "yuksek yan" içeren veya art arda 5+ araç tipi sayan şablonlar (gerçek 4 sütunlu tabloyu vurmasın). */
-const YEM_ARAC_LISTESI = new RegExp(`yuksek yan.*${YEM_ARAC}|(${YEM_ARAC} ){4,}${YEM_ARAC}`);
+const YEM_ARAC_LISTESI = new RegExp(`(^|\\s)yuksek yan ${YEM_ARAC}|(${YEM_ARAC} ){4,}${YEM_ARAC}`);
 const YEM_BASLIK =
   /(^|\s)((bugun(ku)?|gunun|gunluk)( icin)? (nakliye|tasima|sevkiyat|lojistik) gorevi|bugun (yapilacak|planlanan) (sevkiyat|tasima|nakliye))/;
 const YEM_CUMLE =
-  /surucu arkadaslar lutfen bana whatsapp|mesaj icin whatsapp kullanabilirsiniz|yukaridaki firma telefon bu listedeki guzergahlar|bana whatsapp tan mesaj atabilir misiniz/;
+  /surucu arkadaslar lutfen bana whatsapp|mesaj icin whatsapp kullanabilirsiniz|bana whatsapp tan mesaj atabilir misiniz/;
 /** Aynı şebekenin sıralı aldığı hat blokları (21.11 ölçümü). */
 const YEM_NUMARA = /(^|\D)0?(5015972\d{3}|555897\d{4}|555898\d{4}|535732\d{4}|536032\d{4}|501600\d{4}|501624\d{4}|506353\d{4})(\D|$)/;
 
@@ -190,7 +191,7 @@ export function yemIlanMi(sade: string): boolean {
   // Link sitesi listeleri (kamyoon, haulika): yük sahibinin telefonu yok, numara kanalın kendi numarası
   if (/\b(kamyoon|haulika)\b/.test(s) || /yukun linkine dokun/.test(s)) return true;
   // Kendi sitesini / uygulamasını tanıtan yük siteleri (reklam): ilan değil, uygulama ünlendirme
-  if (/\b(herisburda|yukyolda|getirnakliye|yoldasyolda|yoldas uygulamasi|seyirgo|yukdash|yukvar)\b/.test(s)) return true;
+  if (/\b(herisburda|yukyolda|getirnakliye|yoldasyolda|yoldas uygulamasi|seyirgo|yukdash|yukvar|lapturk)\b/.test(s)) return true;
   if (/\b(uygulamay?i indir|uygulamamizi indir|mobil uygulama|play google com|apps apple com|google play|app store)\b/.test(s)) return true;
   return YEM_NUMARA.test(s.replace(/(\d)\s(?=\d)/g, "$1"));
 }

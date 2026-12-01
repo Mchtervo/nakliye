@@ -198,7 +198,8 @@ async function tekrarIlanlariTazele(metin: string): Promise<void> {
 }
 
 export async function mesajlariKuyrugaAl(
-  gruplar: GelenGrup[]
+  gruplar: GelenGrup[],
+  secenek: { sonTaramaYazma?: boolean } = {}
 ): Promise<YutmaRaporu> {
   const rapor: YutmaRaporu = {
     alinan: 0,
@@ -415,7 +416,8 @@ export async function mesajlariKuyrugaAl(
     await prisma.ilanKaynagi.update({
       where: { id: kaynak.id },
       data: {
-        sonTarama: new Date(),
+        // FB ortak akış grubu derin taramış sayılmasın: rotasyon sonTarama'ya bakıyor
+        ...(secenek.sonTaramaYazma === false ? {} : { sonTarama: new Date() }),
         sonHata: grup.hata
           ? (entityYok
               ? "Takip edilmiyor — Telegram erişimi yok (gruptan çıkılmış veya entity çözülemedi)."
