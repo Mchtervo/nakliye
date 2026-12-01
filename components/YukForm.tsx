@@ -9,6 +9,7 @@ import { seferKmTahmini } from "@/lib/seferYer";
 import type { AracSecenek } from "@/lib/aktifArac";
 import { HareketKok } from "@/components/ana/Hareket";
 import FirmaDuzenle from "@/components/kasa/FirmaDuzenle";
+import { seferTepkisi, sesliTepkiAcikMi, sesliTepkiAyarla, tutarYazisiTL } from "@/lib/sesliTepki";
 
 export type YukFormBaslangic = {
   id: number;
@@ -128,6 +129,12 @@ export default function YukForm({
     return ilk != null ? [ilk] : [];
   });
 
+  const [sesAcik, setSesAcik] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setSesAcik(sesliTepkiAcikMi()), 0);
+    return () => clearTimeout(t);
+  }, []);
+
   const [nereden, setNereden] = useState(baslangic?.nereden || hazir?.nereden || "");
   const [nereye, setNereye] = useState(baslangic?.nereye || hazir?.nereye || "");
   const tahminiKm = nereden.trim() && nereye.trim() ? seferKmTahmini(nereden, nereye) : null;
@@ -159,7 +166,15 @@ export default function YukForm({
       </header>
 
       <div className="ana-ic relative z-10">
-        <form action={aksiyon} className="sf-kagit ana-gir" style={{ animationDelay: "100ms" }}>
+        <form
+          action={aksiyon}
+          onSubmit={(e) => {
+            if (duzenle) return;
+            // Dokunuşun içinde: telefon sesi ancak böyle çalar
+            const t = (e.currentTarget.elements.namedItem("tutar") as HTMLInputElement | null)?.value ?? "";
+            seferTepkisi(tutarYazisiTL(t));
+          }}
+          className="sf-kagit ana-gir" style={{ animationDelay: "100ms" }}>
           <span className="sf-tutamac" aria-hidden />
           {baslangic && <input type="hidden" name="yukId" value={baslangic.id} />}
           {cihaz && <input type="hidden" name="cihaz" value={cihaz} />}
@@ -423,6 +438,19 @@ export default function YukForm({
             <p role="alert" className="rounded-2xl bg-[#fee2e2] px-3 py-2.5 text-[13.5px] font-semibold text-[#b91c1c]">
               {durum.hata}
             </p>
+          )}
+
+          {!duzenle && (
+            <button
+              type="button"
+              onClick={() => {
+                sesliTepkiAyarla(!sesAcik);
+                setSesAcik(!sesAcik);
+              }}
+              className="self-start rounded-full bg-[#f3f5fb] px-3 py-1.5 text-[12.5px] font-bold text-[#3b4262]"
+            >
+              {sesAcik ? "🔊 Sesli tepki açık" : "🔇 Sesli tepki kapalı"}
+            </button>
           )}
 
           <button type="submit" disabled={bekliyor} className="ana-ana-dugme w-full !min-h-12 !text-[15px] disabled:opacity-60">
