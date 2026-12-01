@@ -3,6 +3,7 @@ import YukForm, { type YukFormHazirlik } from "@/components/YukForm";
 import { anaYazi } from "@/components/ana/yazi";
 import { bugunTarihStr } from "@/lib/tarih";
 import { aracSecenekleri } from "@/lib/aktifArac";
+import { sakaBilgisi } from "@/lib/eglence";
 
 export const dynamic = "force-dynamic";
 
@@ -18,12 +19,13 @@ export default async function YeniYukSayfasi({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const sp = await searchParams;
-  const [firmalarHam, araclar] = await Promise.all([
+  const [firmalarHam, araclar, saka] = await Promise.all([
     prisma.firma.findMany({
       orderBy: { ad: "asc" },
       select: { id: true, ad: true, telefon: true, _count: { select: { yukler: true } } },
     }),
     aracSecenekleri(),
+    sakaBilgisi().catch(() => null),
   ]);
   const firmalar = firmalarHam.map((f) => ({ id: f.id, ad: f.ad, telefon: f.telefon, yukSayisi: f._count.yukler }));
 
@@ -43,6 +45,7 @@ export default async function YeniYukSayfasi({
         altBaslik="Sefer bilgilerini gir"
         firmalar={firmalar}
         araclar={araclar}
+        saka={saka}
         bugunTarih={bugunTarihStr()}
         hazir={onDolgu ? hazir : undefined}
         ust={

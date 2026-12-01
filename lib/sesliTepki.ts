@@ -153,3 +153,69 @@ export function seferTepkisi(tutarTL: number) {
     /* titreşim yok */
   }
 }
+
+/* ---------------- Şaka mesajları ---------------- */
+
+const SAKA: Record<string, string[]> = {
+  uyuyan: ["😴 {ad} uyandı! Günaydın şampiyon.", "🛋️ {ad} koltuktan kalktı, haberler doğru!", "⏰ {ad} sonunda alarmı duydu!"],
+  prenses: ["👸 Prenses yola çıkmış, haberler doğru mu?", "💅 {ad} saraydan çıktı, yollar süslendi!", "👑 Prenses {ad} sefere çıktı, tacını unutmasın!"],
+  eleman: ["💪 Helal be {ad}, yine mi sen!", "😎 {ad} durmuyor, rakipler ağlıyor!", "🏆 Ayın elemanı iş başında: {ad}!"],
+  kaplumbaga: ["🐢 {ad} hızlandı mı ne? Biri haber versin!", "🐢 Kaplumbağa {ad} vites büyüttü!"],
+  canavar: ["⛽ Mazot canavarı yine yolda, istasyonlar alarmda!", "🐉 {ad} yola çıktı, pompacılar sevinçli!"],
+  normal: ["🚛 Yolun açık olsun {ad}!", "💸 Bereketli olsun {ad}!", "🛣️ {ad} yine yollarda, helal olsun!", "🙌 Kazasız belasız {ad}!"],
+};
+
+export function sakaMesaji(ad: string, unvanlar: string[]): string {
+  const tur = ["uyuyan", "prenses", "eleman", "kaplumbaga", "canavar"].find((u) => unvanlar.includes(u)) ?? "normal";
+  const l = SAKA[tur];
+  return l[Math.floor(Math.random() * l.length)].replace(/\{ad\}/g, ad);
+}
+
+/** Sayfa değişse de kalan küçük balon (body'ye eklenir, 4,5 sn). */
+export function sakaGoster(metinler: string[]) {
+  if (metinler.length === 0) return;
+  try {
+    const kutu = document.createElement("div");
+    kutu.setAttribute("role", "status");
+    Object.assign(kutu.style, {
+      position: "fixed",
+      left: "50%",
+      bottom: "calc(88px + env(safe-area-inset-bottom))",
+      transform: "translateX(-50%)",
+      zIndex: "300",
+      maxWidth: "92vw",
+      display: "flex",
+      flexDirection: "column",
+      gap: "6px",
+      pointerEvents: "none",
+    } as Partial<CSSStyleDeclaration>);
+    for (const m of metinler) {
+      const b = document.createElement("div");
+      b.textContent = m;
+      Object.assign(b.style, {
+        background: "linear-gradient(120deg,#4f46e5,#7c3aed)",
+        color: "#fff",
+        fontWeight: "800",
+        fontSize: "15px",
+        padding: "10px 16px",
+        borderRadius: "18px",
+        boxShadow: "0 12px 30px -10px rgba(79,70,229,.7)",
+        textAlign: "center",
+      } as Partial<CSSStyleDeclaration>);
+      kutu.appendChild(b);
+    }
+    document.body.appendChild(kutu);
+    kutu.animate(
+      [
+        { opacity: 0, transform: "translateX(-50%) translateY(30px) scale(.8)" },
+        { opacity: 1, transform: "translateX(-50%) translateY(0) scale(1.05)", offset: 0.08 },
+        { opacity: 1, transform: "translateX(-50%) translateY(0) scale(1)", offset: 0.12 },
+        { opacity: 1, transform: "translateX(-50%) translateY(0) scale(1)", offset: 0.88 },
+        { opacity: 0, transform: "translateX(-50%) translateY(20px) scale(.9)" },
+      ],
+      { duration: 4500, easing: "ease-out" }
+    ).onfinish = () => kutu.remove();
+  } catch {
+    /* yok say */
+  }
+}

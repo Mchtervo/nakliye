@@ -9,7 +9,7 @@ import { seferKmTahmini } from "@/lib/seferYer";
 import type { AracSecenek } from "@/lib/aktifArac";
 import { HareketKok } from "@/components/ana/Hareket";
 import FirmaDuzenle from "@/components/kasa/FirmaDuzenle";
-import { seferTepkisi, sesliTepkiAcikMi, sesliTepkiAyarla, tutarYazisiTL } from "@/lib/sesliTepki";
+import { sakaGoster, sakaMesaji, seferTepkisi, sesliTepkiAcikMi, sesliTepkiAyarla, tutarYazisiTL } from "@/lib/sesliTepki";
 
 export type YukFormBaslangic = {
   id: number;
@@ -85,6 +85,7 @@ export default function YukForm({
   baslik,
   altBaslik,
   ust,
+  saka = null,
 }: {
   firmalar: { id: number; ad: string; telefon?: string | null; yukSayisi?: number }[];
   /** Birden fazla araç varsa "Hangi tır?" seçimi görünür */
@@ -96,6 +97,8 @@ export default function YukForm({
   altBaslik: string;
   /** Başlık altı bilgi (ör. "Bulunan ilandan dolduruldu") */
   ust?: ReactNode;
+  /** Eğlence modu açıksa: tır başına şoför adı + unvanları (şaka mesajı / sesli tepki) */
+  saka?: Record<number, { ad: string; unvanlar: string[] }> | null;
 }) {
   const duzenle = Boolean(baslangic);
   const [durum, aksiyon, bekliyor] = useActionState<FormSonuc, FormData>(duzenle ? yukGuncelle : yukEkle, null);
@@ -169,10 +172,12 @@ export default function YukForm({
         <form
           action={aksiyon}
           onSubmit={(e) => {
-            if (duzenle) return;
+            if (duzenle || !saka) return;
             // Dokunuşun içinde: telefon sesi ancak böyle çalar
             const t = (e.currentTarget.elements.namedItem("tutar") as HTMLInputElement | null)?.value ?? "";
             seferTepkisi(tutarYazisiTL(t));
+            const idler = araclar.length > 1 ? seciliAraclar : araclar.map((a) => a.id);
+            sakaGoster(idler.map((id) => saka[id]).filter(Boolean).map((b) => sakaMesaji(b.ad, b.unvanlar)));
           }}
           className="sf-kagit ana-gir" style={{ animationDelay: "100ms" }}>
           <span className="sf-tutamac" aria-hidden />
@@ -440,7 +445,7 @@ export default function YukForm({
             </p>
           )}
 
-          {!duzenle && (
+          {!duzenle && saka && (
             <button
               type="button"
               onClick={() => {

@@ -8,6 +8,8 @@ import { useState } from "react";
 import SoforAvatar from "@/components/arac/SoforAvatar";
 import { useSayan } from "@/components/hareket/SayanSayi";
 import { tirHesabi, type TirSatiri } from "@/lib/tirHesap";
+import { EglenceRozetleri, EglenceSusleri, YuruyenKaplumbaga } from "@/components/ana/Eglence";
+import type { Maske, TirEglence } from "@/lib/eglence";
 
 const YAY = [0.32, 0.72, 0, 1] as const;
 const tl = (kurus: number) => `${kurus < 0 ? "−" : ""}₺${Math.abs(Math.round(kurus / 100)).toLocaleString("tr-TR")}`;
@@ -110,7 +112,7 @@ function UnvanCerceve({ unvan, children }: { unvan: Unvan; children: ReactNode }
   );
 }
 
-function TirKarti({ s, olcek, sira, eleman = false, prenses = false, ikinci = false }: { s: TirSatiri; olcek: number; sira: number; eleman?: boolean; prenses?: boolean; ikinci?: boolean }) {
+function TirKarti({ s, olcek, sira, eleman = false, prenses = false, ikinci = false, eg, maske = null }: { s: TirSatiri; olcek: number; sira: number; eleman?: boolean; prenses?: boolean; ikinci?: boolean; eg?: TirEglence; maske?: Maske }) {
   const unvan: Unvan = eleman ? "birinci" : ikinci ? "ikinci" : prenses ? "prenses" : null;
   const [acik, setAcik] = useState(false);
   const { kar, kdvOdenecek } = tirHesabi(s);
@@ -124,6 +126,7 @@ function TirKarti({ s, olcek, sira, eleman = false, prenses = false, ikinci = fa
     >
       <button type="button" onClick={() => setAcik((a) => !a)} aria-expanded={acik} className="block w-full text-left">
         <div className="flex items-center gap-3">
+          <EglenceSusleri t={eg} maske={maske}>
           <UnvanCerceve unvan={unvan}>
           {s.soforFoto || s.sofor ? (
             <SoforAvatar foto={s.soforFoto} ad={s.sofor} boyut={42} />
@@ -137,6 +140,7 @@ function TirKarti({ s, olcek, sira, eleman = false, prenses = false, ikinci = fa
             </span>
           )}
           </UnvanCerceve>
+          </EglenceSusleri>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[15px] font-extrabold">{s.sofor || s.etiket}</span>
             {eleman && (
@@ -171,6 +175,8 @@ function TirKarti({ s, olcek, sira, eleman = false, prenses = false, ikinci = fa
                 🥈 Ayın ikincisi
               </span>
             )}
+            <EglenceRozetleri t={eg} />
+            {eg?.kaplumbaga && <YuruyenKaplumbaga />}
             <span className="block truncate text-[12px] text-[var(--a-ikincil)]">
               {[s.sofor ? s.etiket : null, `${s.sefer} sefer`].filter(Boolean).join(" · ")}
             </span>
@@ -264,7 +270,7 @@ function ToplamKart({ s }: { s: TirSatiri }) {
   );
 }
 
-export default function TirKartlari({ tirlar, toplam, elemanId = null, prensesId = null, ikinciId = null }: { tirlar: TirSatiri[]; toplam: TirSatiri | null; elemanId?: number | null; prensesId?: number | null; ikinciId?: number | null }) {
+export default function TirKartlari({ tirlar, toplam, elemanId = null, prensesId = null, ikinciId = null, eglence = null, maske = null }: { tirlar: TirSatiri[]; toplam: TirSatiri | null; elemanId?: number | null; prensesId?: number | null; ikinciId?: number | null; eglence?: Record<number, TirEglence> | null; maske?: Maske }) {
   const olcek = Math.max(1, ...tirlar.flatMap((s) => [s.gelir, s.gider]));
   return (
     <section className="ana-bolum ana-gir" style={{ animationDelay: "320ms" }} aria-labelledby="tirlar-bu-ay">
@@ -285,7 +291,7 @@ export default function TirKartlari({ tirlar, toplam, elemanId = null, prensesId
         {toplam && <ToplamKart s={toplam} />}
         <ul className="space-y-2.5">
           {tirlar.map((s, i) => (
-            <TirKarti key={s.id} s={s} olcek={olcek} sira={i} eleman={elemanId === s.id} prenses={prensesId === s.id} ikinci={ikinciId === s.id} />
+            <TirKarti key={s.id} s={s} olcek={olcek} sira={i} eleman={elemanId === s.id} prenses={prensesId === s.id} ikinci={ikinciId === s.id} eg={eglence?.[s.id]} maske={maske} />
           ))}
         </ul>
       </div>
