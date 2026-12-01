@@ -325,7 +325,9 @@ export default async function AiYuklerSayfasi({
     (konum || yonler.length > 0) &&
       sekme === "YENI" &&
       !rotaFiltresiVar &&
-      sp.yakin === "1"
+      // 01.12: kullanıcı isteği — uzak yüke gitmek yakıt yakıyor; varsayılan yalnız konum çevresi (YAKIN_CEVRE_KM).
+      // Uzakları görmek için «tümünü göster» (?her=1).
+      sp.her !== "1"
   );
   const filtre: Prisma.YukIlaniWhereInput = {
     AND: [
@@ -412,7 +414,7 @@ export default async function AiYuklerSayfasi({
           include: { kaynak: { select: { ad: true, tur: true } } },
         })
       : null;
-  // Yakın çevre: aday iller geniş alınır, yükleme noktası ~70 km içinde olanlar kalır (yalnız görüntü)
+  // Yakın çevre: aday iller geniş alınır, yükleme noktası ~55 km içinde olanlar kalır (yalnız görüntü)
   const yakinOnce = konum && sekme === "YENI" && !rotaFiltresiVar && !konumFiltresi;
   const yakinIdler = yakinOnce
     ? new Set(ilanlarHam.filter((i) => yakinCevredeMi(konum, i)).map((i) => i.id))

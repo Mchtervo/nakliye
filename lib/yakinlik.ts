@@ -1,17 +1,17 @@
 /**
- * Yük Bul "yakın çevre": seçilen ilin merkezinden ~70 km içindeki yükleme
+ * Yük Bul "yakın çevre": seçilen ilin merkezinden ~55 km içindeki yükleme
  * noktaları. YALNIZ GÖRÜNTÜ içindir (ilan toplama, AI, bildirim ve koridor
  * kurallarına dokunmaz).
  *
  * Mesafe kuş uçuşudur. Yükleme noktası ilçe tablosundan tanınırsa ilçe
  * merkezine göre, ilanda yalnız il adı yazıyorsa il merkezine göre hesaplanır;
- * ikisi de değilse "belirsiz" sayılır ve kesin "70 km içinde" denmez.
+ * ikisi de değilse "belirsiz" sayılır ve kesin "55 km içinde" denmez.
  * İlçe koordinatları yaklaşıktır (ilçe merkezi, ±3–5 km).
  */
 import { haversineKm, ilKoordinati } from "@/lib/ilMesafe";
 import { ilBul, sadelestir } from "@/lib/iller";
 
-export const YAKIN_CEVRE_KM = 70;
+export const YAKIN_CEVRE_KM = 55;
 
 /** [ad, il, enlem, boylam] — koridordaki başlıca yükleme ilçe / OSB'leri */
 const ILCELER: [string, string, number, number][] = [
@@ -74,7 +74,7 @@ export function yuklemeYakinligi(merkezIl: string, ilan: { nereden: string | nul
 }
 
 /**
- * Yakın çevrede mi? Bilinen nokta: ≤70 km. Bilinmeyen nokta yalnız seçilen
+ * Yakın çevrede mi? Bilinen nokta: ≤55 km. Bilinmeyen nokta yalnız seçilen
  * ilin içindeyse gösterilir (mesafe "belirsiz" diye işaretlenir), komşu ilde
  * kesin olmadığı için gösterilmez.
  */

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { yemIlanMi } from "@/lib/kaynaklar/onFiltre";
+import { yakinCevredeMi } from "@/lib/yakinlik";
 import { sadelestir } from "@/lib/iller";
 import { aiTercihleriOku } from "@/lib/ayarlar";
 import { htmlKacis, telegramGonder, telegramKullanilabilir } from "@/lib/bildirim/telegram";
@@ -252,7 +253,9 @@ export async function bekleyenBildirimleriIsle(
       ? webIlanGorunurMu(kayit, tercih)
       : ilgiliMi(kayit, tercih);
     // Site/uygulama reklamı ilanları (herisburda, yukvar…) bildirilmez
-    if (!uygun || yemIlanMi(sadelestir(i.hamMetin))) {
+    // Konum çevresi ilçe düzeyinde (55 km): il düzeyi süzgeç İzmit, Gölcük gibi uzak ilçeleri de geçiriyordu
+    const uzak = Boolean(konum) && !i.donusTalebiId && !yakinCevredeMi(konum!, i);
+    if (!uygun || uzak || yemIlanMi(sadelestir(i.hamMetin))) {
       sonuc.atlanan += 1;
       continue;
     }
