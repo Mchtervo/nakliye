@@ -160,7 +160,7 @@ export async function bilinenDavetleriYaz(): Promise<void> {
  * katılım durur (katilimiBugunDurdur). Kanal takibi daha az riskli.
  */
 const KATILIM = {
-  grup: { anahtar: "whatsapp_katilim_sayac", gunluk: 24 },
+  grup: { anahtar: "whatsapp_katilim_sayac", gunluk: 12 }, // 24 her gün hız sınırına takılıyordu
   kanal: { anahtar: "whatsapp_kanal_takip_sayac", gunluk: 25 },
 } as const;
 
@@ -196,6 +196,14 @@ function bugunTr(): string {
 
 export async function katilimHakkiVarMi(tip: WhatsappLinkTip = "grup"): Promise<boolean> {
   const { anahtar, gunluk } = KATILIM[tip];
+  // Gece yarısı sayaç sıfırlanınca birikmiş davetler art arda deneniyor ve WhatsApp
+  // hız sınırı (rate-overlimit) 30.11 ve 01.12'de 00:0x'te tetiklendi → gece grup girişi yok
+  if (tip === "grup") {
+    const saat = Number(
+      new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Europe/Istanbul" }).format(new Date())
+    );
+    if (saat < 7) return false;
+  }
   const kayit = await prisma.ayar.findUnique({ where: { anahtar } });
   if (!kayit) return true;
   try {
@@ -733,8 +741,10 @@ export async function waCikisAdaylari(): Promise<WaCikisAdayi[]> {
       const bas7 = new Date(Date.now() - VERIMSIZ_GUN * 86_400_000);
       const mesaj7 = await prisma.hamMesaj.count({ where: { kaynakId: k.id, createdAt: { gte: bas7 } } });
       if (mesaj7 >= VERIMSIZ_MIN_MESAJ) {
+        // YukIlani 6 saatte arşivlenip siliniyor (ilanTazelik ARSIV_DK) → 7 günlük sayım için
+        // başarıyla işlenmiş ham mesajlara bakılır; yoksa verimli gruplar "yük çıkmadı" sanılıyordu
         const [ilan7, tekrar7] = await Promise.all([
-          prisma.yukIlani.count({ where: { kaynakId: k.id, createdAt: { gte: bas7 }, durum: { not: "ELENDI" } } }),
+          prisma.hamMesaj.count({ where: { kaynakId: k.id, createdAt: { gte: bas7 }, islendi: true, hata: null } }),
           prisma.hamMesaj.count({
             where: {
               kaynakId: k.id,
