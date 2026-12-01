@@ -73,6 +73,11 @@ const KESIF_ZAMAN_ANAHTAR = "fb_kesif_zaman";
 const KESIF_SIRA_ANAHTAR = "fb_kesif_sira";
 const KATILIM_SAYAC_ANAHTAR = "fb_katilim_sayac";
 const CIKIS_SAYAC_ANAHTAR = "fb_cikis_sayac";
+/** Grup adını 120 karaktere keser; emojiyi ortasından bölmez (bölünce veritabanı kaydı hata veriyordu). */
+function adKirp(ad: string): string {
+  return Array.from(ad).slice(0, 120).join("");
+}
+
 const KATILIM_MOLA_ANAHTAR = "fb_katilim_mola_bitis";
 
 /** Adı yük grubu gibi görünen ve alakasız/koridor dışı olmayan Facebook grupları. */
@@ -140,7 +145,7 @@ async function listeYenile(sayfa: Parameters<typeof katilinanGruplar>[0]): Promi
       create: {
         tur: FACEBOOK_GRUP,
         hedef: g.id,
-        ad: g.ad.slice(0, 120),
+        ad: adKirp(g.ad),
         aktif: uygun,
         durum: uygun ? "AKTIF" : "PASIF",
         oncelik,
@@ -148,9 +153,9 @@ async function listeYenile(sayfa: Parameters<typeof katilinanGruplar>[0]): Promi
         hasatKaynak: "FB üye",
       },
       update: elleDuraklatilmis
-        ? { ad: g.ad.slice(0, 120) }
+        ? { ad: adKirp(g.ad) }
         : {
-            ad: g.ad.slice(0, 120),
+            ad: adKirp(g.ad),
             aktif: uygun,
             durum: uygun ? "AKTIF" : "PASIF",
             oncelik,
@@ -238,7 +243,7 @@ async function kesifYap(sayfa: Parameters<typeof fbGruplariAra>[0]): Promise<voi
         data: {
           tur: FACEBOOK_GRUP,
           hedef: g.id,
-          ad: g.ad.slice(0, 120),
+          ad: adKirp(g.ad),
           uyeSayisi: g.uyeSayisi,
           oncelik,
           sonMesajId: 0,
@@ -476,7 +481,7 @@ async function ortakAkisTara(
         create: {
           tur: FACEBOOK_GRUP,
           hedef: g.grupId,
-          ad: g.grupAdi.slice(0, 120),
+          ad: adKirp(g.grupAdi),
           aktif: true,
           durum: "AKTIF",
           sonMesajId: 0,
@@ -760,11 +765,15 @@ async function main() {
       const adayGonderiler = ilkKez
         ? taze.filter((g) => g.tazeMi)
         : taze.filter((g) => !g.bayatMi);
+      // Teşhis: Facebook gerçekten en yeni sırayla mı gösteriyor, kart yaşı okunabiliyor mu?
+      const tazeSay = gonderiler.filter((g) => g.tazeMi).length;
+      const bayatSay = gonderiler.filter((g) => g.bayatMi).length;
+      const yasDurum = `yaş: taze=${tazeSay} bayat=${bayatSay} belirsiz=${gonderiler.length - tazeSay - bayatSay}`;
       if (adayGonderiler.length === 0) {
         console.log(
           `[facebook] ${k.ad.slice(0, 40)}: ${gonderiler.length} gönderi${
-            ilkKez ? " (ilk okuma — son 4 saatte taze ilan yok, eskiler geçildi)" : ", yeni yok"
-          }`
+            ilkKez ? " (ilk okuma — son 4 saatte taze ilan yok, eskiler geçildi)" : `, görülmemiş ${taze.length}, aday 0`
+          } [${yasDurum}]`
         );
         continue;
       }
@@ -781,7 +790,7 @@ async function main() {
       ]);
       yeni += rapor.kuyruga;
       console.log(
-        `[facebook] ${k.ad.slice(0, 40)}: ${gonderiler.length} gönderi, yeni ${taze.length}, kuyruğa ${rapor.kuyruga}`
+        `[facebook] ${k.ad.slice(0, 40)}: ${gonderiler.length} gönderi, görülmemiş ${taze.length}, aday ${adayGonderiler.length}, kuyruğa ${rapor.kuyruga} [${yasDurum}]`
       );
       await new Promise((c) => setTimeout(c, 3000 + Math.random() * 4000));
     }

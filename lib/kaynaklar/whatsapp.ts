@@ -23,7 +23,7 @@ const AGIR_VASITA_KALIP = /\b(tir|tirlar|kamyon|kamyoncu|kirkayak|dorse|tenteli|
  * Not: "TÜRKİYE TIR KAMYON KAMYONET YÜK GRUBU" veya "NAKLİYECİLER YÜK PAZARI" gibi karma tır grupları KORUNUR!
  */
 const KESIN_ALAKASIZ_KALIP =
-  /\b(evden eve|ev tasima|alim satim|alim satimi|satilik|ikinci el|2 el|oto pazar|oto pazari|arac pazar|arac pazari|sofor is|sofor araniyor|tamir|tamirci|tamircileri|kurtarici|oto kurtarma|yedek parca|sigorta|kiralik)\b/;
+  /\b(evden eve|ev tasima|alim satim|alim satimi|satilik|ikinci el|2 el|oto pazar|oto pazari|arac pazar|arac pazari|sofor is|sofor araniyor|tamir|tamirci|tamircileri|kurtarici|oto kurtarma|yedek parca|sigorta|kiralik|tir pazari|kamyon pazari|dorse pazari|arac vitrini|aracvitrini|ilan pazari|firsat araclari|gorselleri|is ilanlari)\b/;
 const HAFIF_TICARI_KALIP = /\b(kamyonet|panelvan|panel van|minivan|moto kurye)\b/;
 
 export function alakasizGrupAdiMi(ad: string): boolean {

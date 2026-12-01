@@ -372,17 +372,47 @@ export function gonderiAnahtari(metin: string): string {
   return createHash("sha1").update(metin.toLocaleLowerCase("tr").replace(/\s+/g, " ").slice(0, 300)).digest("hex").slice(0, 20);
 }
 
-/** Grup → görülen gönderi anahtarları (son 400). */
+/**
+ * Görülen gönderi 6 saat sonra unutulur: aynı metni ertesi gün yeniden paylaşan kişinin ilanı
+ * "görüldü" diye sonsuza dek atılıyordu. Eski (bayat) gönderiyi yaş süzgeci zaten eler.
+ * Dosyada "anahtar|zamanMs" tutulur; zamansız eski kayıtlar ilk okumada şimdiden başlar.
+ */
+const GORULEN_SURE_MS = 6 * 3600e3;
+const gorulenZaman = new Map<string, number>();
+
+/** Grup → görülen gönderi anahtarları (son 400, son 6 saat). */
 export function gorulenOku(): Record<string, string[]> {
+  let ham: Record<string, string[]> = {};
   try {
-    return JSON.parse(fs.readFileSync(GORULEN_DOSYA, "utf8")) as Record<string, string[]>;
+    ham = JSON.parse(fs.readFileSync(GORULEN_DOSYA, "utf8")) as Record<string, string[]>;
   } catch {
     return {};
   }
+  const simdi = Date.now();
+  const sonuc: Record<string, string[]> = {};
+  for (const [grup, liste] of Object.entries(ham)) {
+    const tut: string[] = [];
+    for (const kayit of liste) {
+      const [anahtar, z] = kayit.split("|");
+      const zaman = Number(z) || simdi;
+      if (simdi - zaman > GORULEN_SURE_MS) continue;
+      if (!gorulenZaman.has(anahtar)) gorulenZaman.set(anahtar, zaman);
+      tut.push(anahtar);
+    }
+    sonuc[grup] = tut;
+  }
+  return sonuc;
 }
 export function gorulenYaz(g: Record<string, string[]>): void {
-  for (const k of Object.keys(g)) g[k] = g[k].slice(-400);
-  atomikYaz(GORULEN_DOSYA, JSON.stringify(g));
+  const simdi = Date.now();
+  const yaz: Record<string, string[]> = {};
+  for (const k of Object.keys(g)) {
+    yaz[k] = g[k].slice(-400).map((a) => {
+      if (!gorulenZaman.has(a)) gorulenZaman.set(a, simdi);
+      return `${a}|${gorulenZaman.get(a)}`;
+    });
+  }
+  atomikYaz(GORULEN_DOSYA, JSON.stringify(yaz));
 }
 
 export async function fbOturumAc(): Promise<{ sayfa: Sayfa; kapat: () => Promise<void> }> {
