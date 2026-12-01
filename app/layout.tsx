@@ -12,6 +12,8 @@ import PwaKayit from "@/components/PwaKayit";
 import Guncelleme from "@/components/Guncelleme";
 import IkonUyari from "@/components/IkonUyari";
 import GezinmeIlerleme from "@/components/GezinmeIlerleme";
+import OtoBildirim from "@/components/OtoBildirim";
+import { pushAcikAnahtar } from "@/lib/bildirim/push";
 
 /** IBM Plex Sans — net rakam, Türkçe, yuvarlak “dandik” değil */
 const sans = IBM_Plex_Sans({
@@ -87,6 +89,7 @@ export default async function RootLayout({
         </div>
         <PwaKayit />
         <Guncelleme />
+        {b !== null && <OtoBildirim acikAnahtar={pushAcikAnahtar()} />}
       </body>
     </html>
   );

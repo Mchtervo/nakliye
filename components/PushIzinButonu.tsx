@@ -11,7 +11,7 @@ type Hal =
   | "hata";
 
 /** VAPID açık anahtarını PushManager'ın beklediği biçime çevirir. */
-function vapidAnahtar(base64: string): Uint8Array {
+export function vapidAnahtar(base64: string): Uint8Array {
   const dolgu = "=".repeat((4 - (base64.length % 4)) % 4);
   const duz = (base64 + dolgu).replace(/-/g, "+").replace(/_/g, "/");
   const ham = atob(duz);
