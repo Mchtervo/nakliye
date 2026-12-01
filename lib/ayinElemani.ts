@@ -30,9 +30,21 @@ export type AyinElemani = {
   sefer: number;
   /** Ayın ilk 7 günü: şoförün satırında rozet */
   rozet: boolean;
+  /** Ayın sonuncusu (şakacıktan "Ayın prensesi"); 2'den az seferli tır varsa yok */
+  prenses: AyinPrensesi | null;
 };
 
-type Kayit = { ay: string; aracId: number | null; kar: number; ciro: number; sefer: number };
+export type AyinPrensesi = { aracId: number; ad: string; plaka: string | null; foto: string | null; kar: number; ciro: number; sefer: number };
+
+type Kayit = {
+  ay: string;
+  aracId: number | null;
+  kar: number;
+  ciro: number;
+  sefer: number;
+  /** Eski kayıtlarda yok (undefined) → yeniden hesaplanır */
+  son?: { aracId: number; kar: number; ciro: number; sefer: number } | null;
+};
 
 function trBugun(): { yil: number; ay: number; gun: number; saat: number } {
   const tr = new Date(Date.now() + 3 * 60 * 60 * 1000);
@@ -49,7 +61,7 @@ function oncekiAy(): { yil: number; ay: number; anahtar: string } {
 async function hesapla(yil: number, ay: number, anahtar: string): Promise<Kayit> {
   const { bas, son } = ayAraligi(yil, ay);
   const tirlar = await tirBazliOzet(bas, son);
-  const bos: Kayit = { ay: anahtar, aracId: null, kar: 0, ciro: 0, sefer: 0 };
+  const bos: Kayit = { ay: anahtar, aracId: null, kar: 0, ciro: 0, sefer: 0, son: null };
   if (tirlar.length < 2) return bos;
   const sirali = tirlar
     .filter((t) => t.sefer > 0)
@@ -57,7 +69,9 @@ async function hesapla(yil: number, ay: number, anahtar: string): Promise<Kayit>
     .sort((a, b) => b.kar - a.kar || b.t.gelir - a.t.gelir);
   const ilk = sirali[0];
   if (!ilk || ilk.kar <= 0) return bos;
-  return { ay: anahtar, aracId: ilk.t.id, kar: ilk.kar, ciro: ilk.t.gelir, sefer: ilk.t.sefer };
+  const sonuncu = sirali.length >= 2 ? sirali[sirali.length - 1] : null;
+  const sonKayit = sonuncu ? { aracId: sonuncu.t.id, kar: sonuncu.kar, ciro: sonuncu.t.gelir, sefer: sonuncu.t.sefer } : null;
+  return { ay: anahtar, aracId: ilk.t.id, kar: ilk.kar, ciro: ilk.t.gelir, sefer: ilk.t.sefer, son: sonKayit };
 }
 
 /** Biten ayın kazananı (ilk çağrıda hesaplanıp saklanır). Kazanan yoksa null. */
@@ -67,7 +81,7 @@ export async function ayinElemaniOku(): Promise<AyinElemani | null> {
   let kayit: Kayit | null = null;
   try {
     const j = satir?.deger ? (JSON.parse(satir.deger) as Kayit) : null;
-    if (j?.ay === anahtar) kayit = j;
+    if (j?.ay === anahtar && j.son !== undefined) kayit = j;
   } catch {
     kayit = null;
   }
@@ -80,6 +94,20 @@ export async function ayinElemaniOku(): Promise<AyinElemani | null> {
   // Ad ve fotoğraf güncel hâliyle (sonradan fotoğraf eklenmiş olabilir)
   const arac = await prisma.arac.findUnique({ where: { id: kayit.aracId }, select: { ad: true, plaka: true, sofor: true, soforFoto: true } });
   if (!arac) return null;
+  let prenses: AyinPrensesi | null = null;
+  if (kayit.son) {
+    const p = await prisma.arac.findUnique({ where: { id: kayit.son.aracId }, select: { ad: true, plaka: true, sofor: true, soforFoto: true } });
+    if (p)
+      prenses = {
+        aracId: kayit.son.aracId,
+        ad: p.sofor || p.plaka || p.ad,
+        plaka: p.sofor ? p.plaka : null,
+        foto: p.soforFoto,
+        kar: kayit.son.kar,
+        ciro: kayit.son.ciro,
+        sefer: kayit.son.sefer,
+      };
+  }
   return {
     ay: anahtar,
     ayAdi: new Intl.DateTimeFormat("tr-TR", { month: "long" }).format(new Date(yil, ay - 1, 1)),
@@ -91,6 +119,7 @@ export async function ayinElemaniOku(): Promise<AyinElemani | null> {
     ciro: kayit.ciro,
     sefer: kayit.sefer,
     rozet: trBugun().gun <= ROZET_GUN,
+    prenses,
   };
 }
 

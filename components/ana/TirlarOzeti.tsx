@@ -13,7 +13,7 @@ export default async function TirlarOzeti() {
   return (
     <>
       {eleman && <AyinElemaniKutlama k={eleman} />}
-      <TirKartlari tirlar={tirlar} toplam={tirlar.length > 1 ? tirToplami(tirlar) : null} elemanId={eleman?.rozet ? eleman.aracId : null} />
+      <TirKartlari tirlar={tirlar} toplam={tirlar.length > 1 ? tirToplami(tirlar) : null} elemanId={eleman?.rozet ? eleman.aracId : null} prensesId={eleman?.rozet ? (eleman.prenses?.aracId ?? null) : null} />
     </>
   );
 }

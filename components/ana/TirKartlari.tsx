@@ -64,7 +64,7 @@ function Dokum({ s }: { s: TirSatiri }) {
   );
 }
 
-function TirKarti({ s, olcek, sira, eleman = false }: { s: TirSatiri; olcek: number; sira: number; eleman?: boolean }) {
+function TirKarti({ s, olcek, sira, eleman = false, prenses = false }: { s: TirSatiri; olcek: number; sira: number; eleman?: boolean; prenses?: boolean }) {
   const [acik, setAcik] = useState(false);
   const { kar, kdvOdenecek } = tirHesabi(s);
   const gecikme = 0.08 * sira;
@@ -105,6 +105,16 @@ function TirKarti({ s, olcek, sira, eleman = false }: { s: TirSatiri; olcek: num
                   transition={{ duration: 1.6, repeat: Infinity, repeatDelay: 1.2, ease: "easeInOut" }}
                 />
                 <span className="relative">🏆 Ayın elemanı</span>
+              </m.span>
+            )}
+            {prenses && (
+              <m.span
+                className="relative mt-0.5 inline-flex items-center gap-1 overflow-hidden rounded-full px-2 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wide text-white"
+                style={{ background: "linear-gradient(110deg, #ec4899, #f9a8d4, #ec4899)" }}
+                animate={{ rotate: [-2, 2, -2] }}
+                transition={{ duration: 1.2, repeat: Infinity, ease: "easeInOut" }}
+              >
+                <span className="relative">👸 Ayın prensesi 💅</span>
               </m.span>
             )}
             <span className="block truncate text-[12px] text-[var(--a-ikincil)]">
@@ -200,7 +210,7 @@ function ToplamKart({ s }: { s: TirSatiri }) {
   );
 }
 
-export default function TirKartlari({ tirlar, toplam, elemanId = null }: { tirlar: TirSatiri[]; toplam: TirSatiri | null; elemanId?: number | null }) {
+export default function TirKartlari({ tirlar, toplam, elemanId = null, prensesId = null }: { tirlar: TirSatiri[]; toplam: TirSatiri | null; elemanId?: number | null; prensesId?: number | null }) {
   const olcek = Math.max(1, ...tirlar.flatMap((s) => [s.gelir, s.gider]));
   return (
     <section className="ana-bolum ana-gir" style={{ animationDelay: "320ms" }} aria-labelledby="tirlar-bu-ay">
@@ -216,7 +226,7 @@ export default function TirKartlari({ tirlar, toplam, elemanId = null }: { tirla
         {toplam && <ToplamKart s={toplam} />}
         <ul className="space-y-2.5">
           {tirlar.map((s, i) => (
-            <TirKarti key={s.id} s={s} olcek={olcek} sira={i} eleman={elemanId === s.id} />
+            <TirKarti key={s.id} s={s} olcek={olcek} sira={i} eleman={elemanId === s.id} prenses={prensesId === s.id} />
           ))}
         </ul>
       </div>
