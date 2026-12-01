@@ -293,6 +293,17 @@ export function fbOturumKaydet(hamMetin: string): { cerezSayisi: number; kullani
 }
 
 export type FbGrup = { id: string; ad: string };
+/**
+ * Facebook başlığa göreli sürenin yanına tam tarih de koyuyor ("9 dakika önce 1 Aralık 2026 Salı, 09:21 9d").
+ * "1 Aralık" kısmı eski tarih sanılıp BÜTÜN gönderiler bayat sayılıyordu: tam tarih (yıl + saat içeren) atılır.
+ */
+function tamTarihleriAt(metin: string): string {
+  return metin.replace(
+    /\d{1,2}\s+(?:Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık|January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}[^·•\d]{0,24}\d{1,2}[:.]\d{2}/gu,
+    " "
+  );
+}
+
 export type FbGonderi = { metin: string; anahtar: string; tazeMi?: boolean; bayatMi?: boolean };
 export type FbOrtakGonderi = FbGonderi & {
   grupId: string | null;
@@ -303,7 +314,7 @@ export type FbOrtakGonderi = FbGonderi & {
  * Gönderi başlığında açıkça bayat/sabitlenmiş ifade (Dün, 3g, 2h=hafta, Sabitlendi, ay adı vb.) var mı?
  */
 export function fbGonderiBayatMi(kartBasi: string): boolean {
-  const s = (kartBasi || "").replace(/\u00A0/g, " ").slice(0, 240);
+  const s = tamTarihleriAt((kartBasi || "").replace(/\u00A0/g, " ")).slice(0, 240);
   if (!s) return false;
   if (
     /(?:^|[\s·•])(?:[Dd][üu]n|[Yy]esterday|[Ss]abitlendi|[Pp]inned|\d{1,2}\s+(?:Oca|Şub|Mar|Nis|May|Haz|Tem|Ağu|Eyl|Eki|Kas|Ara|Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık|Jan|Feb|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec))(?=$|[\s·•.,])/u.test(
@@ -329,7 +340,7 @@ export function fbGonderiBayatMi(kartBasi: string): boolean {
  * Türkçe Facebook'taki "5d" / "15 d" (dakika) ve "1s" / "2s" (saat) ile İngilizce birimleri karıştırmaz.
  */
 export function fbGonderiTazeMi(kartBasi: string): boolean {
-  const s = (kartBasi || "").replace(/\u00A0/g, " ").slice(0, 240);
+  const s = tamTarihleriAt((kartBasi || "").replace(/\u00A0/g, " ")).slice(0, 240);
   if (!s || fbGonderiBayatMi(s)) return false;
   const ingilizceMi = /\b(?:Just\s*now|hrs?|mins?|secs?|weeks?|days?|Shared\s+with|Public|Private)\b/.test(s);
   if (ingilizceMi) {
@@ -657,7 +668,6 @@ async function akisKartlariniOku(
 ): Promise<FbOrtakGonderi[]> {
   fbOcrOnbellekYukle();
   const tumGorulen = gorulenOku();
-  let teshisSayac = 0;
   const bilinenAnahtarlar = new Set<string>();
   if (hedefAnahtar) {
     for (const a of tumGorulen[hedefAnahtar] ?? []) bilinenAnahtarlar.add(a);
@@ -921,11 +931,6 @@ async function akisKartlariniOku(
 
       const tazeMi = fbGonderiTazeMi(k.baslik);
       const bayatMi = fbGonderiBayatMi(k.baslik);
-      // Teşhis: her grupta ilk 3 kartın başlığı (yaş yazısı nasıl görünüyor?)
-      if (teshisSayac < 3) {
-        teshisSayac += 1;
-        console.log(`[facebook-teshis] taze=${tazeMi} bayat=${bayatMi} başlık="${k.baslik.replace(/\s+/g, " ").replace(/\d{7,}/g, "…").slice(0, 160)}"`);
-      }
       const dahaOnceGoruldu = bilinenAnahtarlar.has(anahtar);
       let metin = hamGovde;
       let ocrBasarili = false;
