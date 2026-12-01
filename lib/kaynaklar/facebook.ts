@@ -657,6 +657,7 @@ async function akisKartlariniOku(
 ): Promise<FbOrtakGonderi[]> {
   fbOcrOnbellekYukle();
   const tumGorulen = gorulenOku();
+  let teshisSayac = 0;
   const bilinenAnahtarlar = new Set<string>();
   if (hedefAnahtar) {
     for (const a of tumGorulen[hedefAnahtar] ?? []) bilinenAnahtarlar.add(a);
@@ -920,6 +921,11 @@ async function akisKartlariniOku(
 
       const tazeMi = fbGonderiTazeMi(k.baslik);
       const bayatMi = fbGonderiBayatMi(k.baslik);
+      // Teşhis: her grupta ilk 3 kartın başlığı (yaş yazısı nasıl görünüyor?)
+      if (teshisSayac < 3) {
+        teshisSayac += 1;
+        console.log(`[facebook-teshis] taze=${tazeMi} bayat=${bayatMi} başlık="${k.baslik.replace(/\s+/g, " ").replace(/\d{7,}/g, "…").slice(0, 160)}"`);
+      }
       const dahaOnceGoruldu = bilinenAnahtarlar.has(anahtar);
       let metin = hamGovde;
       let ocrBasarili = false;
