@@ -55,6 +55,8 @@ import {
   yukGrubuAdiMi,
   waCikildiIsaretle,
   waCikisAdaylari,
+  girilmeyecekGrupAdiMi,
+  uyelikBitenleriKapat,
   waCikisHakki,
   waPasifGrupMu,
 } from "@/lib/kaynaklar/whatsapp";
@@ -206,6 +208,14 @@ async function gruplariEsitle(sock: WASocket) {
       if (kayip.length !== sonKayipSayisi) {
         sonKayipSayisi = kayip.length;
         log(`Üyeliği biten grup: ${kayip.length} — ${kayip.slice(0, 400).join(",")}`);
+      }
+      // Toplu kopuşta (grup listesi yarım geldi) yanlışlıkla kapatmasın: en çok 20 grup
+      if (kayip.length > 0 && kayip.length <= 20) {
+        const kapanan = await uyelikBitenleriKapat(kayip);
+        if (kapanan > 0) {
+          for (const j of kayip) gruplar.delete(j);
+          log(`Üyeliği biten ${kapanan} grup PASIF yapıldı`);
+        }
       }
     }
     await whatsappTaramaIsaretle([...gruplar.values()]);
@@ -547,8 +557,9 @@ async function gruplardanCik(sock: WASocket) {
       gruplar.delete(aday.hedef);
       hak -= 1;
       const oran = Math.round(aday.oran * 100);
-      log(`Gruptan çıkıldı: ${aday.ad} (%${oran} yurt dışı/kamyonet, ${aday.mesaj} mesaj)`);
-      await bildir(`<b>WhatsApp grubundan çıkıldı</b>\n${aday.ad}\n3 günde ${aday.mesaj} mesajın %${oran}'i yurt dışı/kamyonet`);
+      const neden = aday.sebep ?? `3 günde ${aday.mesaj} mesajın %${oran}'i yurt dışı/kamyonet`;
+      log(`Gruptan çıkıldı: ${aday.ad} (${neden})`);
+      await bildir(`<b>WhatsApp grubundan çıkıldı</b>\n${aday.ad}\n${neden}`);
     }
   } catch (e) {
     uyari("Gruptan çıkılamadı:", e instanceof Error ? e.message.slice(0, 160) : e);
@@ -584,6 +595,12 @@ async function davetlereGir(sock: WASocket) {
         continue;
       }
       const aciklama = typeof bilgi.desc === "string" ? bilgi.desc.trim() : "";
+      const red = aday.elle ? null : girilmeyecekGrupAdiMi(ad);
+      if (red) {
+        await davetKapat(aday.id, ad || "WA grup", `${red} — girilmedi`);
+        log(`Atlandı (${red}): ${ad || aday.kod}`);
+        continue;
+      }
       if (!aday.elle && !yukGrubuAdiMi(ad) && !yukGrubuAdiMi(aciklama)) {
         await davetKapat(aday.id, ad || "adsız grup", "Yük grubu değil — girilmedi");
         log(`Atlandı (yük grubu değil): ${ad || aday.kod}`);

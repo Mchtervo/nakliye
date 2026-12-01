@@ -173,10 +173,20 @@ export function hizSiniriHatasiMi(mesaj: string): boolean {
   );
 }
 
-/** Hız sınırı uyarısında o günün kotasını doldurur: yarın kaldığı yerden devam. */
+/** Hız sınırında katılım 8 saat durur (önce bütün TR günü duruyordu: gece 00:04'te gelen tek uyarı
+ * ertesi günü de kapatıyor, iki gün hiç gruba girilmiyordu). Günün sayacı korunur. */
+const HIZ_SINIRI_MOLA_MS = 8 * 3600e3;
 export async function katilimiBugunDurdur(tip: WhatsappLinkTip = "grup"): Promise<void> {
-  const { anahtar, gunluk } = KATILIM[tip];
-  const deger = JSON.stringify({ gun: bugunTr(), adet: gunluk, durduruldu: true });
+  const { anahtar } = KATILIM[tip];
+  const kayit = await prisma.ayar.findUnique({ where: { anahtar } });
+  let adet = 0;
+  try {
+    const j = JSON.parse(kayit?.deger ?? "{}") as { gun?: string; adet?: number };
+    if (j.gun === bugunTr()) adet = j.adet ?? 0;
+  } catch {
+    /* boş */
+  }
+  const deger = JSON.stringify({ gun: bugunTr(), adet, molaBitis: Date.now() + HIZ_SINIRI_MOLA_MS });
   await prisma.ayar.upsert({ where: { anahtar }, update: { deger }, create: { anahtar, deger } });
 }
 
@@ -189,7 +199,8 @@ export async function katilimHakkiVarMi(tip: WhatsappLinkTip = "grup"): Promise<
   const kayit = await prisma.ayar.findUnique({ where: { anahtar } });
   if (!kayit) return true;
   try {
-    const j = JSON.parse(kayit.deger) as { gun?: string; adet?: number };
+    const j = JSON.parse(kayit.deger) as { gun?: string; adet?: number; molaBitis?: number };
+    if (j.molaBitis && Date.now() < j.molaBitis) return false;
     if (j.gun !== bugunTr()) return true;
     return (j.adet ?? 0) < gunluk;
   } catch {
@@ -310,12 +321,13 @@ export async function whatsappKanaliKaydet(
     where: { tur_hedef: { tur: WHATSAPP_GRUP, hedef: jid } },
     select: { id: true, aktif: true, durum: true },
   });
-  if (mevcut && mevcut.durum === "PASIF" && !mevcut.aktif) {
+  if (mevcut && mevcut.durum === "PASIF") {
+    // Takipten çıkılan kanal, çıkış sırasında gelen güncelleme olayıyla yeniden açılmasın
     return 0;
   }
   const satir = await prisma.ilanKaynagi.upsert({
     where: { tur_hedef: { tur: WHATSAPP_GRUP, hedef: jid } },
-    update: isim !== "WhatsApp kanalı" ? { ad: isim, aktif: true, durum: "AKTIF" } : { aktif: true, durum: "AKTIF" },
+    update: isim !== "WhatsApp kanalı" ? { ad: isim } : {},
     create: {
       tur: WHATSAPP_GRUP,
       hedef: jid,
@@ -649,7 +661,30 @@ const ARAP_HARF = /[؀-ۿ]/;
 const AD_YABANCI_MAX_YARAR = 5;
 const CIKIS_SAYAC = "whatsapp_cikis_sayac";
 
-export type WaCikisAdayi = { id: number; hedef: string; ad: string; oran: number; mesaj: number; yarar: number };
+export type WaCikisAdayi = { id: number; hedef: string; ad: string; oran: number; mesaj: number; yarar: number; sebep?: string };
+
+/** Girişte ele: adı yurt dışı / Arapça / yabancı bayraklı ya da alakasız (kamyonet, alım satım) grup. */
+export function girilmeyecekGrupAdiMi(ad: string): string | null {
+  const duz = ad.replace(/€/g, "e");
+  const sade = sadelestir(duz);
+  if (AD_YABANCI.test(sade) || ARAP_HARF.test(duz) || yabanciBayrakVar(duz)) return "Yurt dışı grubu";
+  if (alakasizGrupAdiMi(duz)) return "Alakasız grup (kamyonet / alım satım)";
+  return null;
+}
+
+/** Yöneticinin çıkardığı / kapanan gruplar: takipte AKTIF görünmesin. */
+export async function uyelikBitenleriKapat(jidler: string[]): Promise<number> {
+  if (jidler.length === 0) return 0;
+  const r = await prisma.ilanKaynagi.updateMany({
+    where: { tur: WHATSAPP_GRUP, hedef: { in: jidler }, durum: "AKTIF" },
+    data: { aktif: false, durum: "PASIF", sonHata: "Üyelik bitti (gruptan çıkarıldık ya da grup kapandı)" },
+  });
+  return r.count;
+}
+
+/** 7 gündür takipte, en az bu kadar mesaj getirdiği halde hiç yük çıkarmayan grup/kanal çıkış adayıdır. */
+const VERIMSIZ_GUN = 7;
+const VERIMSIZ_MIN_MESAJ = 30;
 
 function yabanciBayrakVar(metin: string): boolean {
   return (metin.match(/[\u{1F1E6}-\u{1F1FF}]{2}/gu) ?? []).some((b) => b !== "🇹🇷");
@@ -693,6 +728,27 @@ export async function waCikisAdaylari(): Promise<WaCikisAdayi[]> {
       }
       continue;
     }
+    // Verimsiz: 7 günde çok mesaj, ama hiç yük (ne yeni ilan ne başka gruptaki ilanın tekrarı)
+    if (k.createdAt < new Date(Date.now() - VERIMSIZ_GUN * 86_400_000)) {
+      const bas7 = new Date(Date.now() - VERIMSIZ_GUN * 86_400_000);
+      const mesaj7 = await prisma.hamMesaj.count({ where: { kaynakId: k.id, createdAt: { gte: bas7 } } });
+      if (mesaj7 >= VERIMSIZ_MIN_MESAJ) {
+        const [ilan7, tekrar7] = await Promise.all([
+          prisma.yukIlani.count({ where: { kaynakId: k.id, createdAt: { gte: bas7 }, durum: { not: "ELENDI" } } }),
+          prisma.hamMesaj.count({
+            where: {
+              kaynakId: k.id,
+              createdAt: { gte: bas7 },
+              OR: [{ hata: { startsWith: "ROTA_DEDUP" } }, { hata: { startsWith: "Kayıt adayıydı" } }],
+            },
+          }),
+        ]);
+        if (ilan7 === 0 && tekrar7 === 0) {
+          adaylar.push({ id: k.id, hedef: k.hedef, ad: k.ad, oran: 0.5, mesaj: mesaj7, yarar: 0, sebep: `7 günde ${mesaj7} mesaj, hiç yük çıkmadı` });
+          continue;
+        }
+      }
+    }
     if (ms.length < (adYurtDisi ? 5 : CIKIS_MIN_MESAJ)) continue;
     const kotu = ms.filter((m) => {
       const s = sadelestir(m.metin);
@@ -731,7 +787,7 @@ export async function waCikildiIsaretle(aday: WaCikisAdayi): Promise<void> {
     data: {
       aktif: false,
       durum: "PASIF",
-      sonHata: `Çıkıldı: 3 günde ${aday.mesaj} mesajın %${Math.round(aday.oran * 100)}'i yurt dışı/kamyonet`,
+      sonHata: aday.sebep ? `Çıkıldı: ${aday.sebep}` : `Çıkıldı: 3 günde ${aday.mesaj} mesajın %${Math.round(aday.oran * 100)}'i yurt dışı/kamyonet`,
     },
   });
 }
