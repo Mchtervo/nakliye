@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import Link from "next/link";
 import { AnimatePresence, m } from "motion/react";
 import { useState } from "react";
@@ -64,7 +66,52 @@ function Dokum({ s }: { s: TirSatiri }) {
   );
 }
 
-function TirKarti({ s, olcek, sira, eleman = false, prenses = false }: { s: TirSatiri; olcek: number; sira: number; eleman?: boolean; prenses?: boolean }) {
+type Unvan = "birinci" | "ikinci" | "prenses" | null;
+
+/** Profil resmine unvan çerçevesi: 1. altın + taç, 2. gümüş + madalya, prenses pembe + kalpler + fiyonk. */
+function UnvanCerceve({ unvan, children }: { unvan: Unvan; children: ReactNode }) {
+  if (!unvan) return <>{children}</>;
+  const halka =
+    unvan === "birinci"
+      ? "conic-gradient(from 0deg, #fde68a, #f59e0b, #fff7c2, #b45309, #fde68a)"
+      : unvan === "ikinci"
+        ? "conic-gradient(from 0deg, #f1f5f9, #94a3b8, #ffffff, #64748b, #f1f5f9)"
+        : "conic-gradient(from 0deg, #f9a8d4, #ffffff, #ec4899, #fbcfe8, #f9a8d4)";
+  return (
+    <span className="relative inline-flex shrink-0">
+      <m.span aria-hidden className="absolute -inset-[3px] rounded-full" style={{ background: halka }} animate={{ rotate: 360 }} transition={{ duration: unvan === "ikinci" ? 6 : 3.5, repeat: Infinity, ease: "linear" }} />
+      <span className="relative rounded-full bg-white p-[2px]">{children}</span>
+      {unvan === "birinci" && (
+        <m.span aria-hidden className="absolute -top-3.5 left-1/2 -ml-[9px] text-[17px] drop-shadow" animate={{ rotate: [-12, 8, -12] }} transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}>
+          👑
+        </m.span>
+      )}
+      {unvan === "ikinci" && (
+        <span aria-hidden className="absolute -bottom-1.5 -right-1.5 text-[16px] drop-shadow">
+          🥈
+        </span>
+      )}
+      {unvan === "prenses" && (
+        <>
+          <m.span aria-hidden className="absolute -top-3 -left-1.5 text-[16px]" animate={{ rotate: [-20, 20, -20], scale: [1, 1.15, 1] }} transition={{ duration: 1.3, repeat: Infinity }}>
+            🎀
+          </m.span>
+          <m.span aria-hidden className="absolute -top-3.5 left-1/2 -ml-[8px] text-[15px]" animate={{ y: [0, -2, 0] }} transition={{ duration: 0.8, repeat: Infinity }}>
+            👑
+          </m.span>
+          <m.span aria-hidden className="absolute -bottom-1.5 -right-2 text-[14px]" animate={{ scale: [0.8, 1.3, 0.8] }} transition={{ duration: 0.9, repeat: Infinity }}>
+            💋
+          </m.span>
+          <span aria-hidden className="pointer-events-none absolute bottom-[26%] left-[12%] h-2 w-3 rounded-full bg-[#f472b6]/70 blur-[2px]" />
+          <span aria-hidden className="pointer-events-none absolute bottom-[26%] right-[12%] h-2 w-3 rounded-full bg-[#f472b6]/70 blur-[2px]" />
+        </>
+      )}
+    </span>
+  );
+}
+
+function TirKarti({ s, olcek, sira, eleman = false, prenses = false, ikinci = false }: { s: TirSatiri; olcek: number; sira: number; eleman?: boolean; prenses?: boolean; ikinci?: boolean }) {
+  const unvan: Unvan = eleman ? "birinci" : ikinci ? "ikinci" : prenses ? "prenses" : null;
   const [acik, setAcik] = useState(false);
   const { kar, kdvOdenecek } = tirHesabi(s);
   const gecikme = 0.08 * sira;
@@ -77,6 +124,7 @@ function TirKarti({ s, olcek, sira, eleman = false, prenses = false }: { s: TirS
     >
       <button type="button" onClick={() => setAcik((a) => !a)} aria-expanded={acik} className="block w-full text-left">
         <div className="flex items-center gap-3">
+          <UnvanCerceve unvan={unvan}>
           {s.soforFoto || s.sofor ? (
             <SoforAvatar foto={s.soforFoto} ad={s.sofor} boyut={42} />
           ) : (
@@ -88,6 +136,7 @@ function TirKarti({ s, olcek, sira, eleman = false, prenses = false }: { s: TirS
               </svg>
             </span>
           )}
+          </UnvanCerceve>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[15px] font-extrabold">{s.sofor || s.etiket}</span>
             {eleman && (
@@ -116,6 +165,11 @@ function TirKarti({ s, olcek, sira, eleman = false, prenses = false }: { s: TirS
               >
                 <span className="relative">👸 Ayın prensesi 💅</span>
               </m.span>
+            )}
+            {ikinci && (
+              <span className="mt-0.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wide text-[#334155]" style={{ background: "linear-gradient(110deg, #e2e8f0, #f8fafc, #cbd5e1)" }}>
+                🥈 Ayın ikincisi
+              </span>
             )}
             <span className="block truncate text-[12px] text-[var(--a-ikincil)]">
               {[s.sofor ? s.etiket : null, `${s.sefer} sefer`].filter(Boolean).join(" · ")}
@@ -210,7 +264,7 @@ function ToplamKart({ s }: { s: TirSatiri }) {
   );
 }
 
-export default function TirKartlari({ tirlar, toplam, elemanId = null, prensesId = null }: { tirlar: TirSatiri[]; toplam: TirSatiri | null; elemanId?: number | null; prensesId?: number | null }) {
+export default function TirKartlari({ tirlar, toplam, elemanId = null, prensesId = null, ikinciId = null }: { tirlar: TirSatiri[]; toplam: TirSatiri | null; elemanId?: number | null; prensesId?: number | null; ikinciId?: number | null }) {
   const olcek = Math.max(1, ...tirlar.flatMap((s) => [s.gelir, s.gider]));
   return (
     <section className="ana-bolum ana-gir" style={{ animationDelay: "320ms" }} aria-labelledby="tirlar-bu-ay">
@@ -218,15 +272,20 @@ export default function TirKartlari({ tirlar, toplam, elemanId = null, prensesId
         <h2 id="tirlar-bu-ay" className="ana-baslik">
           Tırlar bu ay
         </h2>
-        <Link href="/raporlar" className="text-[12.5px] font-bold text-[var(--a-indigo)]">
-          Geçmiş aylar ›
-        </Link>
+        <span className="flex items-center gap-3">
+          <Link href="/puan-tablosu" className="rounded-full bg-[#fff7d6] px-2.5 py-1 text-[12.5px] font-extrabold text-[#92400e]">
+            🏆 Puan tablosu
+          </Link>
+          <Link href="/raporlar" className="text-[12.5px] font-bold text-[var(--a-indigo)]">
+            Geçmiş aylar ›
+          </Link>
+        </span>
       </div>
       <div className="mt-3 space-y-2.5">
         {toplam && <ToplamKart s={toplam} />}
         <ul className="space-y-2.5">
           {tirlar.map((s, i) => (
-            <TirKarti key={s.id} s={s} olcek={olcek} sira={i} eleman={elemanId === s.id} prenses={prensesId === s.id} />
+            <TirKarti key={s.id} s={s} olcek={olcek} sira={i} eleman={elemanId === s.id} prenses={prensesId === s.id} ikinci={ikinciId === s.id} />
           ))}
         </ul>
       </div>

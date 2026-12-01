@@ -17,6 +17,7 @@ export type AyinElemaniVeri = {
   ciro: number;
   sefer: number;
   rozet: boolean;
+  ilkHafta: boolean;
   prenses: { ad: string; plaka: string | null; foto: string | null; kar: number; ciro: number; sefer: number } | null;
 };
 
@@ -667,13 +668,13 @@ export default function AyinElemaniKutlama({ k }: { k: AyinElemaniVeri }) {
     const zorla = new URLSearchParams(window.location.search).has("kutlama");
     const t = setTimeout(() => {
       setTarayici(true);
-      if ((k.rozet && !goruldu) || zorla) {
+      if ((k.ilkHafta && !goruldu) || zorla) {
         zincir.current = true;
         setSahne("eleman");
       }
     }, 500);
     return () => clearTimeout(t);
-  }, [k.ay, k.rozet]);
+  }, [k.ay, k.ilkHafta]);
 
   const kapat = useCallback(() => {
     setSahne((h) => {
