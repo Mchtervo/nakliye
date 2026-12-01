@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma";
+import { yemIlanMi } from "@/lib/kaynaklar/onFiltre";
+import { sadelestir } from "@/lib/iller";
 import { aiTercihleriOku } from "@/lib/ayarlar";
 import { htmlKacis, telegramGonder, telegramKullanilabilir } from "@/lib/bildirim/telegram";
 import { pushGonder, pushKullanilabilir } from "@/lib/bildirim/push";
@@ -249,7 +251,8 @@ export async function bekleyenBildirimleriIsle(
     const uygun = siteIlani
       ? webIlanGorunurMu(kayit, tercih)
       : ilgiliMi(kayit, tercih);
-    if (!uygun) {
+    // Site/uygulama reklamı ilanları (herisburda, yukvar…) bildirilmez
+    if (!uygun || yemIlanMi(sadelestir(i.hamMetin))) {
       sonuc.atlanan += 1;
       continue;
     }

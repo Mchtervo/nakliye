@@ -189,6 +189,9 @@ export function yemIlanMi(sade: string): boolean {
   if (/^tasima yuku 0?5\d{9}/.test(s)) return true;
   // Link sitesi listeleri (kamyoon, haulika): yük sahibinin telefonu yok, numara kanalın kendi numarası
   if (/\b(kamyoon|haulika)\b/.test(s) || /yukun linkine dokun/.test(s)) return true;
+  // Kendi sitesini / uygulamasını tanıtan yük siteleri (reklam): ilan değil, uygulama ünlendirme
+  if (/\b(herisburda|yukyolda|getirnakliye|yoldasyolda|yoldas uygulamasi|seyirgo|yukdash|yukvar)\b/.test(s)) return true;
+  if (/\b(uygulamay?i indir|uygulamamizi indir|mobil uygulama|play google com|apps apple com|google play|app store)\b/.test(s)) return true;
   return YEM_NUMARA.test(s.replace(/(\d)\s(?=\d)/g, "$1"));
 }
 
