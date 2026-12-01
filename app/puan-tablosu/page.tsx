@@ -11,9 +11,10 @@ export default async function PuanTablosuSayfasi() {
   const ad = (id: number | null) => (id == null ? "—" : (araclar[id]?.ad ?? "—"));
 
   return (
-    <div className="mx-auto max-w-xl px-4 pb-16 pt-5">
+    <div className="ana">
+    <div className="mx-auto max-w-xl px-4 pb-16 pt-6">
       <div className="flex items-center gap-3">
-        <Link href="/" className="rounded-full bg-white px-3 py-1.5 text-[13px] font-bold text-[#3730a3] shadow-sm">
+        <Link href="/" className="rounded-full bg-white px-3 py-1.5 text-[13px] font-bold text-[#3730a3] shadow-[var(--a-golge)]">
           ‹ Ana sayfa
         </Link>
         <h1 className="text-[1.5rem] font-extrabold tracking-[-0.02em]">🏆 Puan tablosu</h1>
@@ -23,7 +24,7 @@ export default async function PuanTablosuSayfasi() {
       </p>
 
       {satirlar.length === 0 ? (
-        <p className="mt-6 rounded-2xl bg-white p-4 text-[14px] shadow-sm">Henüz biten ay yok. İlk ayın sonunda tablo dolacak.</p>
+        <p className="mt-6 rounded-2xl bg-white p-4 text-[14px] shadow-[var(--a-golge)]">Henüz biten ay yok. İlk ayın sonunda tablo dolacak.</p>
       ) : (
         <ol className="mt-4 space-y-2.5">
           {satirlar.map((s, i) => (
@@ -54,7 +55,7 @@ export default async function PuanTablosuSayfasi() {
           <h2 className="mt-8 text-[1.1rem] font-extrabold">Ay ay sonuçlar</h2>
           <ul className="mt-3 space-y-2">
             {aylar.map((a) => (
-              <li key={a.ay} className="rounded-2xl bg-white p-3 shadow-sm">
+              <li key={a.ay} className="rounded-2xl bg-white p-3 shadow-[var(--a-golge)]">
                 <p className="text-[12.5px] font-bold uppercase tracking-wider text-[var(--a-ikincil)]">{a.ayAdi}</p>
                 <p className="mt-1 text-[14px]">
                   🥇 <b>{ad(a.birinci)}</b>
@@ -74,6 +75,7 @@ export default async function PuanTablosuSayfasi() {
           </ul>
         </>
       )}
+    </div>
     </div>
   );
 }
