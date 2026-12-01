@@ -123,6 +123,11 @@ export default function YukForm({
       .catch(() => {});
   }, []);
 
+  const [seciliAraclar, setSeciliAraclar] = useState<number[]>(() => {
+    const ilk = araclar.find((a) => a.aktif)?.id ?? araclar[0]?.id;
+    return ilk != null ? [ilk] : [];
+  });
+
   const [nereden, setNereden] = useState(baslangic?.nereden || hazir?.nereden || "");
   const [nereye, setNereye] = useState(baslangic?.nereye || hazir?.nereye || "");
   const tahminiKm = nereden.trim() && nereye.trim() ? seferKmTahmini(nereden, nereye) : null;
@@ -269,7 +274,45 @@ export default function YukForm({
             </div>
           </div>
 
-          {araclar.length > 1 && (
+          {araclar.length > 1 && !duzenle && (
+            <div>
+              <p className="sf-etiket">
+                Tır / şoför <span className="font-medium text-[var(--a-ikincil)]">(birden fazla seçebilirsin)</span>
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {araclar.map((a) => {
+                  const secili = seciliAraclar.includes(a.id);
+                  return (
+                    <label
+                      key={a.id}
+                      className={`flex cursor-pointer items-center gap-2 rounded-2xl border px-3 py-2.5 text-[13.5px] font-semibold ${
+                        secili ? "border-[#4f46e5] bg-[#eef1fd] text-[#312e81]" : "border-[#dfe3f0] bg-white text-[#3b4262]"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        name="aracId"
+                        value={a.id}
+                        checked={secili}
+                        onChange={() =>
+                          setSeciliAraclar((o) => (o.includes(a.id) ? (o.length > 1 ? o.filter((x) => x !== a.id) : o) : [...o, a.id]))
+                        }
+                        className="h-5 w-5 rounded accent-[#4f46e5]"
+                      />
+                      {a.etiket}
+                    </label>
+                  );
+                })}
+              </div>
+              {seciliAraclar.length > 1 && (
+                <p className="mt-1.5 rounded-xl bg-[#fff7e6] px-3 py-2 text-[12.5px] font-semibold text-[#92400e]">
+                  {seciliAraclar.length} tır seçili: aşağıya <b>toplam</b> navlunu yaz, tırlara eşit bölünür ve her tıra ayrı sefer kaydedilir.
+                </p>
+              )}
+            </div>
+          )}
+
+          {araclar.length > 1 && duzenle && (
             <div>
               <label htmlFor="aracId" className="sf-etiket">
                 Tır / şoför
@@ -344,7 +387,7 @@ export default function YukForm({
 
           <TutarKdvGirisi
             tema="acik"
-            etiket="Navlun"
+            etiket={seciliAraclar.length > 1 && !duzenle ? `Toplam navlun (${seciliAraclar.length} tıra bölünür)` : "Navlun"}
             seferKurali
             baslangicTutar={baslangic?.tutarYazi || hazir?.tutarYazi || ""}
             baslangicKdvli={baslangic?.kdvli}

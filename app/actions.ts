@@ -92,10 +92,28 @@ export async function yukEkle(
   );
   if ("hata" in firmaSonuc) return firmaSonuc;
 
-  // Sefer KDV kuralı: 10.000 TL üstü %16, altı %20
-  const { netTutar, kdvTutar, toplamTutar } = kdvHesapla(tutarKurus, kdvli, kdvDahilMi, seferKdvOrani(tutarKurus));
   const odendiMi = formData.get("odendiMi") === "1";
-  const aracId = await formdakiAracId(formData.get("aracId"), async () => (await aktifArac())?.id ?? null);
+
+  // Birden fazla tır seçildiyse: her tıra ayrı sefer, toplam navlun eşit bölünür
+  const hamIdler = [...new Set(formData.getAll("aracId").map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0))];
+  let aracIdler: (number | null)[] = [];
+  if (hamIdler.length > 1) {
+    const var_ = await prisma.arac.findMany({ where: { id: { in: hamIdler } }, select: { id: true } });
+    const gecerli = new Set(var_.map((a) => a.id));
+    aracIdler = hamIdler.filter((id) => gecerli.has(id));
+  }
+  if (aracIdler.length < 2) {
+    aracIdler = [await formdakiAracId(hamIdler.length ? String(hamIdler[0]) : formData.get("aracId"), async () => (await aktifArac())?.id ?? null)];
+  }
+  const adet = aracIdler.length;
+  const pay = Math.floor(tutarKurus / adet);
+  const artan = tutarKurus - pay * adet; // kuruş artığı ilk tırlara 1'er
+  // Sefer KDV kuralı: 10.000 TL üstü %16, altı %20 — toplam navluna göre (tek fatura)
+  const oran = seferKdvOrani(tutarKurus);
+  const parcalar = aracIdler.map((aracId, i) => ({ aracId, ...kdvHesapla(pay + (i < artan ? 1 : 0), kdvli, kdvDahilMi, oran) }));
+  const { toplamTutar } = parcalar[0];
+  const aracId = parcalar[0].aracId;
+  const genelToplam = parcalar.reduce((t, p) => t + p.toplamTutar, 0);
 
   // Çift dokunma: aynı sefer az önce kaydedildiyse ikinci kez yazılmaz
   const ayni = await prisma.yuk.findFirst({
@@ -104,21 +122,25 @@ export async function yukEkle(
   });
   if (ayni) redirect("/yukler");
 
+  const km = kmOku(formData.get("km"));
+  const aciklama = metinOku(formData.get("aciklama")) || null;
   let yeniYuk: { id: number };
   try {
-    yeniYuk = await prisma.yuk.create({
+    const olusan = await prisma.$transaction(
+      parcalar.map(({ aracId, netTutar, kdvTutar, toplamTutar }) =>
+        prisma.yuk.create({
     data: {
       tarih,
       firmaId: firmaSonuc.id,
       nereden,
       nereye,
-      aciklama: metinOku(formData.get("aciklama")) || null,
+      aciklama,
       kdvli,
       kdvDahilMi,
       netTutar,
       kdvTutar,
       toplamTutar,
-      km: kmOku(formData.get("km")),
+      km,
       aracId,
       odemeDurumu: odendiMi ? "ODENDI" : "BEKLIYOR",
       odemeler: odendiMi
@@ -126,7 +148,10 @@ export async function yukEkle(
         : undefined,
     },
     select: { id: true },
-  });
+        })
+      )
+    );
+    yeniYuk = olusan[0];
   } catch (e) {
     console.error("[yukEkle]", e);
     return { hata: "Sefer kaydedilemedi, bağlantı yavaş olabilir. Birkaç saniye sonra tekrar dene." };
@@ -140,7 +165,7 @@ export async function yukEkle(
       nereden,
       nereye,
       firma: firma?.ad ?? "",
-      toplamTutar,
+      toplamTutar: genelToplam,
       aracId,
       cihaz: metinOku(formData.get("cihaz")) || null,
     });

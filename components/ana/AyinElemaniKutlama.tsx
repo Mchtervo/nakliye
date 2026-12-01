@@ -332,7 +332,7 @@ function Sahne({ k, kapat }: { k: AyinElemaniVeri; kapat: () => void }) {
 }
 
 /**
- * Ayın elemanı: bu telefonda o ay için ilk girişte (ya da bildirimden gelince)
+ * Ayın elemanı: uygulama her açılışta (oturum başına bir kez; ana sayfaya her dönüşte değil)
  * 10 sn kutlama oynar; ayın ilk haftası ana sayfada "tekrar izle" şeridi kalır.
  */
 export default function AyinElemaniKutlama({ k }: { k: AyinElemaniVeri }) {
@@ -342,7 +342,7 @@ export default function AyinElemaniKutlama({ k }: { k: AyinElemaniVeri }) {
   useEffect(() => {
     let goruldu = false;
     try {
-      goruldu = localStorage.getItem(GORULDU) === k.ay;
+      goruldu = sessionStorage.getItem(GORULDU) === k.ay;
     } catch {
       goruldu = false;
     }
@@ -359,7 +359,7 @@ export default function AyinElemaniKutlama({ k }: { k: AyinElemaniVeri }) {
   useEffect(() => {
     if (!acik) return;
     try {
-      localStorage.setItem(GORULDU, k.ay);
+      sessionStorage.setItem(GORULDU, k.ay);
     } catch {
       /* gizli sekme: her girişte oynar */
     }
