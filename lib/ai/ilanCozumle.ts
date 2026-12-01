@@ -76,6 +76,17 @@ Kurallar:
   * Ortak yükleme başlığı altında "AKSARAY+MERSİN KAPALI TIR" gibi "+" ile birden çok boşaltma yeri
     yazılmışsa, nereden ortak yükleme başlığıdır ("Gebze + Tuzla"), nereye="Aksaray + Mersin" olur;
     ASLA "Aksaray → Mersin" yapma!
+  * GENEL: "+" ile bağlanmış iki yer ("BİLECİK+ İNÖNÜ", "Gebze+Dilovası") HER ZAMAN aynı uçtaki ek
+    noktalardır, ASLA kendi aralarında rota değildir. "BİLECİK+ İNÖNÜ yüklemeli → ADANA" tek ilandır:
+    nereden="Bilecik + İnönü", nereye="Adana". Ayrıca "Bilecik → İnönü" ilanı ÜRETME!
+- BLOK BAŞLIĞI (SERT): "SİLİVRİ YÜKLEMELİ", "ÇERKEZKÖY YÜKLEMELİ", "GEBZE'DEN" gibi tek başına duran
+  başlık satırı, altındaki her güzergah satırının nereden'idir. Başlıktaki yeri METİNDEKİ GİBİ yaz
+  (nereden="Silivri"; "İstanbul" diye genelleme). Altındaki "OSMANİYE" satırı → Silivri → Osmaniye.
+- SEMT / İLÇE / YAKA KORU (SERT): Metinde il ile birlikte ilçe, semt, OSB veya yaka yazıyorsa nereden/nereye
+  alanına HEPSİNİ metindeki gibi yaz, kırpma: "İstanbul küçükköye" → "İstanbul Küçükköy",
+  "ist Eyüp" → "ist Eyüp", "Kocaeli/Derince" → "Kocaeli Derince". YALNIZ İSTANBUL için: İstanbul'un
+  hemen yanında veya bir alt satırında "AVRUPA" / "ANADOLU" (yakası) yazıyorsa onu da ekle:
+  "KAYSERİ➡️İSTANBUL" + alt satır "AVRUPA" → nereye="İstanbul Avrupa". Başka şehre "Avrupa/Anadolu" ekleme.
 - KÜÇÜK ARAÇ VE PARÇA YÜK YASAĞI (SERT): Sadece TIR / DORSE (13.60, tenteli, kapalı tır,
   açık/sal dorse, frigo, damper, lowbed) yüklerini çıkar. Kamyonet, panelvan, pikap, açık/kapalı Isuzu,
   Transit, Sprinter, Ducato, Daily, Canter, 6 teker, 8 teker, 10 teker (on teker), kırkayak ve
