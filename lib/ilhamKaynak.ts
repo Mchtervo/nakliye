@@ -104,10 +104,74 @@ async function hackerNews(): Promise<string> {
   }
 }
 
+type Depo = { full_name: string; html_url: string; description: string | null; stargazers_count: number; created_at: string };
+
+/**
+ * Gizli cevherler: son 21 günde açılmış, henüz az bilinen (10–600 yıldız) depolar. Her tur yıldızlar
+ * kaydedilir; bir sonraki turda "günde kaç yıldız" hızıyla sıralanır → patlamak üzere olanlar.
+ */
+async function gizliCevherler(dizin: string): Promise<string> {
+  const tarih = new Date(Date.now() - 21 * 864e5).toISOString().slice(0, 10);
+  const konular = [
+    "claude", "claude-code", "mcp", "ai-agent", "agents", "llm automation", "whatsapp ai", "telegram bot ai",
+    "browser agent", "voice agent", "ai crm", "logistics ai", "instagram automation", "video editing ai", "ocr llm",
+  ];
+  const sonuc = new Map<string, Depo>();
+  for (const [i, k] of konular.entries()) {
+    // Girişsiz GitHub araması dakikada 10 ile sınırlı → aralıklı sor
+    if (i > 0) await new Promise((r) => setTimeout(r, 6500));
+    const q = encodeURIComponent(`${k} created:>${tarih} stars:10..600`);
+    const j = await getir(`https://api.github.com/search/repositories?q=${q}&sort=stars&order=desc&per_page=15`, 15000);
+    try {
+      for (const d of (JSON.parse(j) as { items?: Depo[] }).items ?? []) sonuc.set(d.full_name, d);
+    } catch {
+      /* oran sınırı vb. */
+    }
+  }
+  // Sahte yıldızlı virüs tuzakları: "free download / portable setup / crack / x64 installer" vb.
+  const TUZAK = /\b(download|free\s*download|portable|setup|installer|crack(ed)?|keygen|activat(or|ion)|license\s*key|cheat|aimbot|spoofer|executor|x64|win(dows)?\s*(x64|edition)|pro\s*edition|studio\s*edition|full\s*version|hack\s*tool|unlocker|bypass)\b/i;
+  // "X Pro for Windows 10/11", "Uberduck Pro 2026" — ücretli ünlü programların sahte "masaüstü sürümleri"
+  const SAHTE_SURUM = /(for\s+windows|windows\s*1[01]|pro\s*20\d\d|-pro(-20\d\d)?$|mac\s*os\s*(x|app)\s*free)/i;
+  for (const [ad, d] of sonuc) {
+    const m = `${d.full_name} ${d.description ?? ""}`;
+    if (TUZAK.test(m) || SAHTE_SURUM.test(m) || SAHTE_SURUM.test(d.full_name.split("/")[1] ?? "")) sonuc.delete(ad);
+  }
+  if (sonuc.size === 0) return "";
+  const dosya = path.join(dizin, "github-yildiz.json");
+  let onceki: Record<string, { y: number; t: number }> = {};
+  try {
+    onceki = JSON.parse(await fs.readFile(dosya, "utf8"));
+  } catch {
+    /* ilk tur */
+  }
+  const simdi = Date.now();
+  const yeniKayit: Record<string, { y: number; t: number }> = { ...onceki };
+  const satirlar = [...sonuc.values()].map((d) => {
+    const o = onceki[d.full_name];
+    const gunHiz = o && simdi > o.t ? ((d.stargazers_count - o.y) / ((simdi - o.t) / 864e5)) : null;
+    const yasGun = Math.max(1, (simdi - new Date(d.created_at).getTime()) / 864e5);
+    // İlk görüşte ortalama hız (yıldız / gün yaşı), sonra gerçek ölçülen hız
+    const hiz = gunHiz ?? d.stargazers_count / yasGun;
+    if (!o) yeniKayit[d.full_name] = { y: d.stargazers_count, t: simdi };
+    else if (simdi - o.t > 20 * 3600e3) yeniKayit[d.full_name] = { y: d.stargazers_count, t: simdi };
+    return { d, hiz, olculdu: gunHiz !== null };
+  });
+  await fs.writeFile(dosya, JSON.stringify(yeniKayit), "utf8");
+  return satirlar
+    .sort((a, b) => b.hiz - a.hiz)
+    .slice(0, 25)
+    .map(
+      ({ d, hiz, olculdu }) =>
+        `- ${d.html_url} — ${(d.description ?? "").slice(0, 160)} (${d.stargazers_count}★, ${olculdu ? "ölçülen" : "ortalama"} hız ≈ ${hiz.toFixed(1)}★/gün, açılış ${d.created_at.slice(0, 10)})`
+    )
+    .join("\n");
+}
+
 export async function kaynakPaketi(dizin: string): Promise<string> {
-  const [ai, aw, gh, cc, hn] = await Promise.all([aiNews(), awesomeYeni(dizin), githubTrending(), claudeCodeDegisiklik(), hackerNews()]);
+  const [ai, aw, gh, cc, hn, gc] = await Promise.all([aiNews(), awesomeYeni(dizin), githubTrending(), claudeCodeDegisiklik(), hackerNews(), gizliCevherler(dizin)]);
   const b = (baslik: string, icerik: string) => (icerik ? `## ${baslik}\n${icerik}\n` : "");
   return [
+    b("GİZLİ CEVHERLER — GitHub'da henüz az bilinen ama hızla yıldız toplayan yeni projeler (en hızlı önce)", gc),
     b("AINews — X/Twitter'da yapay zekâ dünyasının son günleri (en çok konuşulanlar)", ai),
     b("awesome-claude-code — topluluğun Claude Code listesine YENİ eklenenler (eklenti, skill, araç)", aw),
     b("GitHub Trending — bugün en çok yıldız alanlar", gh),

@@ -49,7 +49,7 @@ function sonHaftaSayisi(l: { tarih: string }[]) {
   return l.filter((f) => new Date(f.tarih).getTime() >= sinir).length;
 }
 
-type Sp = { g?: string; p?: string; k?: string; s?: string; o?: string; q?: string };
+type Sp = { g?: string; p?: string; k?: string; s?: string; o?: string; q?: string; ara?: string; c?: string };
 
 export default async function IlhamPerisi({ searchParams }: { searchParams: Promise<Sp> }) {
   const sp = await searchParams;
@@ -67,8 +67,13 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
   };
 
   const yapilacak = sp.o === "yap";
+  const cevher = sp.c === "1";
+  const ara = (sp.ara ?? "").trim().toLocaleLowerCase("tr").slice(0, 80);
+  const araUyar = (f: (typeof tum)[number]) =>
+    !ara || [f.baslik, f.ne_yapmislar, f.bize_fikir, f.url, ...(f.etiketler ?? []), f.konu ?? ""].join(" ").toLocaleLowerCase("tr").includes(ara);
+  const cevherMi = (f: (typeof tum)[number]) => (f.etiketler ?? []).some((e) => e.toLocaleLowerCase("tr").includes("gizli"));
   let liste = tum.filter(
-    (f) => (!proje || fikirProjeleri(f).includes(proje.anahtar)) && (!kat || f.kategori === kat) && (yapilacak ? f.oy === "yap" : f.oy !== "begenme") && (!konuSecili || f.konu === konuSecili)
+    (f) => (!proje || fikirProjeleri(f).includes(proje.anahtar)) && (!kat || f.kategori === kat) && (yapilacak ? f.oy === "yap" : f.oy !== "begenme") && (!konuSecili || f.konu === konuSecili) && araUyar(f) && (!cevher || cevherMi(f))
   );
   if (enIyi) liste = [...liste].sort((a, b) => b.fayda - a.fayda || a.zorluk - b.zorluk);
   liste = liste.slice(0, 150);
@@ -116,6 +121,15 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
           </p>
         )}
 
+        <form action="/peri" className="mt-4 flex gap-2">
+          <input
+            name="ara"
+            defaultValue={sp.ara ?? ""}
+            placeholder="🔍 Peri'nin hafızasında ara: whatsapp, video, satış, maliyet…"
+            className="min-w-0 flex-1 rounded-xl bg-white/90 px-3 py-2.5 text-[14px] text-[#1e1b4b] outline-none"
+          />
+          <button className="shrink-0 rounded-xl bg-white/15 px-4 text-[14px] font-extrabold">Ara</button>
+        </form>
         <PeriyeSor />
         {istekler.length > 0 && (
           <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
@@ -199,6 +213,9 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
                   {KAT[k].ikon} {KAT[k].ad}
                 </Link>
               ))}
+              <Link href={bag({ p: proje?.anahtar, k: kat ?? undefined, s: sp.s, c: cevher ? undefined : "1" })} className={`rounded-full px-3 py-1 text-[12.5px] font-bold ${cevher ? "bg-[#a855f7]" : "bg-white/10"}`}>
+                💎 Gizli cevherler ({tum.filter(cevherMi).length})
+              </Link>
               <Link href={bag({ p: proje?.anahtar, k: kat ?? undefined, s: sp.s, o: yapilacak ? undefined : "yap" })} className={`rounded-full px-3 py-1 text-[12.5px] font-bold ${yapilacak ? "bg-[#f59e0b]" : "bg-white/10"}`}>
                 🚀 Yapılacaklar ({tum.filter((f) => f.oy === "yap").length})
               </Link>

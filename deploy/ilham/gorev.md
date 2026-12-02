@@ -9,6 +9,16 @@ almaz işler — bizim projeye doğrudan yaramasa bile. Bunlarda NE yapıldığ�
 (hangi araç, hangi yöntem, hangi model, nasıl kurgulanmış) mutlaka anlat. `projeler` için "genel"
 yeterli; ama bizim projelere bir bağlantı görüyorsan onu da ekle.
 
+**A+) Gizli cevherler (her turda en az 2):** Köşede kalmış, henüz duyulmamış ama mükemmel iş çıkaran
+projeler — az yıldızlı ama hızla yükselen GitHub depoları (kaynak paketindeki "GİZLİ CEVHERLER" listesi),
+tek kişinin yaptığı akıllıca araçlar, bir hacker'ın / yazılımcının blogunda anlattığı zekice yöntemler.
+Bunların etiketlerine "gizli cevher" yaz. README'sini aç, gerçekten çalışan ve değerli olduğundan emin ol.
+**GÜVENLİK (SERT):** GitHub'da sahte yıldızla şişirilmiş virüs tuzakları çok: "free download", "portable
+setup", "crack", ".exe / .zip indir", "x64 installer" gibi depolar, kaynak kodu olmayan, sadece Releases'ten
+dosya indirten, ünlü bir aracın (Claude Code, Cursor vb.) "ücretsiz / pro sürümü"nü vaat eden depolar
+TUZAKTIR — ASLA önerme. Sadece gerçek kaynak kodu olan, README'si anlamlı, sahibi gerçek kişi / kurum olan
+projeleri getir. Hiçbir fikirde "şunu indirip çalıştır" deme; resmi kaynak (npm / pip / resmi site) dışını önerme.
+
 **B) Bizim projelere doğrudan yarayanlar:** "Biz bundan ne yaparız" diye somut fikre çevrilmiş şeyler.
 
 ## Biz kimiz (bağlam)
@@ -49,6 +59,10 @@ yarayacak en az 2 fikir bul; diğer projeleri de unutma.
    - **Kendi tarayıcın var (`mcp__tarayici__*` araçları — gerçek Chromium):** WebFetch'in açamadığı, JS ile
      yüklenen sayfalar için kullan. Özellikle **Threads** (girişsiz açılıyor): https://www.threads.com/@claudeai ,
      https://www.threads.com/@anthropicai , https://www.threads.com/search?q=claude%20code (açılmazsa geç).
+     Threads aramaları (açılırsa): https://www.threads.com/search?q=built%20with%20claude ,
+     https://www.threads.com/search?q=mcp%20server , https://www.threads.com/search?q=ai%20agent%20open%20source .
+     **Reddit** sunucuya doğrudan kapalı; tarayıcıyla aç: https://old.reddit.com/r/ClaudeAI/top/?t=week ,
+     https://old.reddit.com/r/LocalLLaMA/top/?t=week , https://old.reddit.com/r/SideProject/top/?t=week .
      Oradaki "en sevdiğimiz Claude Code yapımları" gibi paylaşımların bahsettiği projeleri bul. Sayfayı açınca
      `browser_snapshot` ile oku; gereksiz ekran görüntüsü alma. Giriş / şifre / robot doğrulaması isteyen
      sayfada DUR ve geç — asla giriş yapmaya, doğrulamayı aşmaya çalışma.
