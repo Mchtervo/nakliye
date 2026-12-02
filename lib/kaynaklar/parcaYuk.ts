@@ -17,7 +17,6 @@ const KG = /\b(\d{1,3}(?:[.,]\d{3})?|\d{2,5})\s*(kg|kilo)\b/g;
 const YER = /\b\d{1,2}(?:[.,]\d+)?\s*(metre|mt|m)\s*(yer|bosluk)\b/;
 /** "0-7 TON TENTE ARAÇ", "0-5 TON" gibi 13.60/tır/dorse belirtmeyen hafif araç tonaj aralıkları */
 const KUCUK_TON_ARALIGI = /\b0\s+[1-8]\s+ton\b/;
-const PARCA_TON = 3;
 /** Bu tonajın üstü parça sayılmaz (listede başka satırın paleti karışmasın). */
 const TAM_TON = 10;
 
@@ -49,6 +48,8 @@ export function parcaYukMu(
   ilan: { yukTipi?: string | null; tonaj: number | null; nereden?: string | null; nereye?: string | null },
   hamMetin: string
 ): boolean {
+  // Patron kuralı (SERT): yazılı tonajı 10 tonun altındaki yük çekilmez — "komple 13.60" dese bile
+  if (ilan.tonaj != null && ilan.tonaj > 0 && ilan.tonaj < TAM_TON) return true;
   const s = sadelestir(hamMetin);
   // Tek ilanlık kısa mesajda açıkça "parça / 6 metre yer" yazıyorsa tonaj 10+ olsa da parçadır
   const acikParca = hamMetin.length < 500 && (PARCA.test(s) || YER.test(s));
@@ -60,11 +61,6 @@ export function parcaYukMu(
     !PALET.test(s) &&
     !YER.test(s) &&
     !/\b(kamyonet|panelvan)\b/.test(s);
-  if (ilan.tonaj != null && ilan.tonaj > 0 && ilan.tonaj <= PARCA_TON) {
-    // Hafif ama komple tır isteyen yük parça değildir ("KAPALI 13,60 0-2 TON", "boş pet şişe max 2 ton",
-    // "kapak açmalı 13.60 paletli malzeme 3 ton"): açık parça/palet adedi/metre yer yoksa tam tırdır.
-    return !kompleTir;
-  }
   if (kompleTir && !kucukKg(hamMetin)) return false;
   if (ilan.yukTipi && metinParcaMi(ilan.yukTipi)) return true;
   const satir = rotaSatiriniBul(ilan.nereden ?? null, ilan.nereye ?? null, hamMetin);

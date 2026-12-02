@@ -102,14 +102,17 @@ test("aracYerAdiMi, konteyner aktarma, kısa dorse olmaz ve hafif komple 13.60 t
   assert.equal(aracMetniUyuyorMu("konteynerden aktarma 13.60 tenteli", null, ["TENTELI"]), true);
   assert.equal(aracMetniUyuyorMu("13.60 açık kasa (kısa dorse olmaz)", null, ["TENTELI"]), true);
 
-  // Kapak açmalı hafif komple 13.60 tır ve 1000 kg bigbag birim ağırlığı parça yük sayılmaz
+  // Patron kuralı: 10 tonun altı "komple 13.60" dese bile çekilmez; 1000 kg bigbag birim ağırlığı parça sayılmaz
   assert.equal(
     parcaYukMu(
       { yukTipi: "Paletli plastik", tonaj: 2, nereden: "Ankara", nereye: "Bursa" },
       "ANKARA -> BURSA 13.60 KAPAK AÇMALI KOMPLE TIR 2 TON\n0532 111 22 33"
     ),
-    false
+    true
   );
+  assert.equal(parcaYukMu({ yukTipi: null, tonaj: 9.5, nereden: "Konya", nereye: "Bursa" }, "KONYA - BURSA 13.60 TIR 9.5 TON\n0532 111 22 33"), true);
+  assert.equal(parcaYukMu({ yukTipi: null, tonaj: 10, nereden: "Konya", nereye: "Bursa" }, "KONYA - BURSA 13.60 TIR 10 TON\n0532 111 22 33"), false);
+  assert.equal(parcaYukMu({ yukTipi: null, tonaj: 25, nereden: "Konya", nereye: "Bursa" }, "KONYA - BURSA 13.60 TIR 25 TON\n0532 111 22 33"), false);
   assert.equal(
     parcaYukMu(
       { yukTipi: "1000 kg bigbag gübre", tonaj: null, nereden: "Mersin", nereye: "Konya" },
