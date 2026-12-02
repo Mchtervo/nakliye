@@ -263,6 +263,17 @@ const DAHA_GRUPLAR: DahaGrup[] = [
     baslik: "Gelişmiş",
     ogeler: [
       {
+        href: "/ilham",
+        ad: "İlham",
+        aciklama: "Dünyada neler yapılıyor",
+        renk: "#ff9f0a",
+        ikon: (
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z" />
+          </svg>
+        ),
+      },
+      {
         href: "/ai",
         ad: "Yük merkezi",
         aciklama: "Kaynaklar ve özet",
@@ -304,7 +315,7 @@ const DAHA_GRUPLAR: DahaGrup[] = [
 ];
 
 /** Yalnız yöneticinin gördüğü bağlantılar (sayfalar middleware ile de kapalı). */
-const YONETICI_YOLLARI = new Set(["/ai", "/ayarlar", "/ayarlar#telefon-tuslari"]);
+const YONETICI_YOLLARI = new Set(["/ai", "/ayarlar", "/ayarlar#telefon-tuslari", "/ilham"]);
 
 const YONETIM_OGE: NavOge = {
   href: "/yonetim",

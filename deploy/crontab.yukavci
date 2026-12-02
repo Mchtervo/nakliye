@@ -62,3 +62,8 @@ GUVENLI=/home/yukavci/muhasebbe/deploy/cron/_guvenli.sh
 
 # Otomatik deploy — dakikada 1 (AUTO_DEPLOY=1 veya Ayarlar açık)
 * * * * * /bin/bash $GUVENLI auto-deploy.sh
+
+# İlham ekibi — 4 saatte bir dünyayı tarar (Claude Code, aylık üyelik anahtarı; yoksa atlar)
+15 0,4,8,12,16,20 * * * /bin/bash $GUVENLI ilham.sh
+# Sabah özet: son 24 saatin en iyi 3 fikri
+30 8 * * * /bin/bash $GUVENLI ilham-ozet.sh

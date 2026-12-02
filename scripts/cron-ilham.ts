@@ -1,0 +1,110 @@
+/**
+ * İlham ekibi turu (4 saatte bir, cron). Claude Code'u başsız (-p) çalıştırır:
+ * yalnız WebSearch / WebFetch / alt ajan izni var — dosya, komut, kod YOK.
+ * Kimlik: aylık üyelikten alınmış CLAUDE_CODE_OAUTH_TOKEN (~/.ilham.env); yoksa sessizce atlar.
+ */
+import { spawn } from "child_process";
+import { existsSync, readFileSync, mkdirSync } from "fs";
+import path from "path";
+import { ILHAM_DIR, ilhamEkle, ilhamFikirleri, ilhamTurHatasi } from "@/lib/ilham";
+
+const ENV_DOSYA = process.env.ILHAM_ENV || "/home/yukavci/.ilham.env";
+const SURE_MS = 35 * 60 * 1000;
+const ODAKLAR = [
+  "Ağırlık: Claude ve yapay zekâ dünyasındaki EN YENİ güncellemeler (son günlerde çıkan model, özellik, araç) ve bunlarla bizim sistemde neler yapılabileceği.",
+  "Ağırlık: GitHub'da son günlerde açılan / patlayan projeler — ajan takımları, otomasyonlar, WhatsApp/Telegram botları, lojistik ve filo yazılımları.",
+  "Ağırlık: X (Twitter) ve dünyada insanların Claude / yapay zekâ ile yapıp paylaştığı etkileyici işler; özellikle küçük işletme, nakliye, lojistik örnekleri.",
+];
+
+function anahtarOku(): string | null {
+  if (process.env.CLAUDE_CODE_OAUTH_TOKEN) return process.env.CLAUDE_CODE_OAUTH_TOKEN;
+  if (!existsSync(ENV_DOSYA)) return null;
+  const m = readFileSync(ENV_DOSYA, "utf8").match(/^CLAUDE_CODE_OAUTH_TOKEN=(.+)$/m);
+  return m ? m[1].trim().replace(/^["']|["']$/g, "") : null;
+}
+
+function sonJsonBlogu(metin: string): { ozet?: string; fikirler?: unknown[] } | null {
+  const bloklar = [...metin.matchAll(/```json\s*([\s\S]*?)```/g)];
+  const aday = bloklar.length ? bloklar[bloklar.length - 1][1] : metin.slice(metin.indexOf("{"), metin.lastIndexOf("}") + 1);
+  try {
+    return JSON.parse(aday);
+  } catch {
+    return null;
+  }
+}
+
+async function main() {
+  const anahtar = anahtarOku();
+  if (!anahtar) {
+    console.log("İlham: Claude anahtarı yok (~/.ilham.env) — tur atlandı");
+    return;
+  }
+  const saat = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Istanbul", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
+  const odak = ODAKLAR[Math.floor(saat / 4) % ODAKLAR.length];
+  const haftaOnce = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const onceki = (await ilhamFikirleri()).slice(0, 80).map((f) => `- ${f.baslik} — ${f.url}`).join("\n") || "(henüz yok)";
+  const sablon = readFileSync(path.join(process.cwd(), "deploy/ilham/gorev.md"), "utf8");
+  const istem = sablon.replace("{{ODAK}}", odak).replaceAll("{{HAFTA_ONCE}}", haftaOnce).replace("{{ONCEKILER}}", onceki);
+
+  const calisma = path.join(ILHAM_DIR, "calisma");
+  mkdirSync(calisma, { recursive: true });
+  const bas = Date.now();
+  const args = [
+    "-p",
+    "--output-format", "json",
+    "--max-turns", "80",
+    "--allowedTools", "WebSearch", "WebFetch", "Agent", "Task",
+    "--disallowedTools", "Bash", "Edit", "Write", "Read", "Glob", "Grep", "NotebookEdit", "MultiEdit",
+  ];
+  const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: process.env.HOME, LANG: "C.UTF-8", CLAUDE_CODE_OAUTH_TOKEN: anahtar };
+
+  const cikti = await new Promise<{ kod: number | null; out: string; err: string }>((coz) => {
+    const p = spawn("claude", args, { cwd: calisma, env, stdio: ["pipe", "pipe", "pipe"] });
+    let out = "";
+    let err = "";
+    const zaman = setTimeout(() => p.kill("SIGTERM"), SURE_MS);
+    p.stdout.on("data", (d) => (out += d));
+    p.stderr.on("data", (d) => (err += d));
+    p.on("close", (kod) => {
+      clearTimeout(zaman);
+      coz({ kod, out, err });
+    });
+    p.on("error", (e) => {
+      clearTimeout(zaman);
+      coz({ kod: -1, out, err: String(e) });
+    });
+    p.stdin.end(istem);
+  });
+  const sureSn = Math.round((Date.now() - bas) / 1000);
+  const tarih = new Date().toISOString();
+
+  let sonuc = "";
+  try {
+    const j = JSON.parse(cikti.out) as { result?: string; is_error?: boolean; subtype?: string };
+    sonuc = j.result ?? "";
+    if (j.is_error) throw new Error(`claude hata: ${j.subtype ?? ""} ${sonuc.slice(0, 200)}`);
+  } catch (e) {
+    const hata = (e instanceof Error ? e.message : String(e)) + " | " + cikti.err.slice(0, 300);
+    await ilhamTurHatasi({ tarih, odak, ozet: "", sureSn, hata: hata.slice(0, 500) });
+    console.log("İlham HATA:", hata.slice(0, 500));
+    process.exitCode = 1;
+    return;
+  }
+  const veri = sonJsonBlogu(sonuc);
+  if (!veri?.fikirler) {
+    await ilhamTurHatasi({ tarih, odak, ozet: "", sureSn, hata: "JSON çıktı okunamadı" });
+    console.log("İlham: JSON çıktı okunamadı");
+    process.exitCode = 1;
+    return;
+  }
+  const adet = await ilhamEkle(veri.fikirler, { tarih, odak, ozet: String(veri.ozet ?? "").slice(0, 600), sureSn });
+  console.log(`İlham turu bitti: ${adet} yeni fikir, ${sureSn} sn`);
+}
+
+main().then(
+  () => process.exit(),
+  (e) => {
+    console.error(e);
+    process.exit(1);
+  }
+);

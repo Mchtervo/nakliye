@@ -9,6 +9,7 @@ function uyeyeKapali(yol: string, yoneticiGoruyor: boolean): boolean {
   return [
     "/ai",
     "/ayarlar",
+    "/ilham",
     "/ana-onizleme",
     "/api/yedek",
     "/api/telegram",
