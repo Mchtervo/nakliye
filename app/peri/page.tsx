@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import KurDugmesi from "@/components/peri/KurDugmesi";
+import TamEkran from "@/components/peri/TamEkran";
 import { fikirProjeleri, ilhamFikirleri, ilhamProjeleri, ilhamTurlari, type IlhamKategori } from "@/lib/ilham";
 
 export const dynamic = "force-dynamic";
@@ -70,7 +71,7 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
 
   return (
     // Ayrı uygulama: ana menüyü örten tam ekran kabuk
-    <div className="fixed inset-0 z-[150] overflow-y-auto text-white" style={{ background: "radial-gradient(120% 70% at 50% 0%, #312e81 0%, #1e1b4b 45%, #0b0a24 100%)" }}>
+    <TamEkran arkaPlan="radial-gradient(120% 70% at 50% 0%, #312e81 0%, #1e1b4b 45%, #0b0a24 100%)">
       <div className="mx-auto max-w-3xl px-4 pb-20 pt-[max(1.25rem,env(safe-area-inset-top))]">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -224,6 +225,6 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
           </>
         )}
       </div>
-    </div>
+    </TamEkran>
   );
 }
