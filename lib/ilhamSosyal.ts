@@ -50,11 +50,18 @@ const TOHUM: SosyalHafiza = {
 };
 
 export async function sosyalHafizaOku(): Promise<SosyalHafiza> {
+  let h: SosyalHafiza;
   try {
-    return JSON.parse(await fs.readFile(DOSYA(), "utf8")) as SosyalHafiza;
+    h = JSON.parse(await fs.readFile(DOSYA(), "utf8")) as SosyalHafiza;
   } catch {
     return structuredClone(TOHUM);
   }
+  // Sonradan eklenen başlangıç hesap / etiketleri de kat (mevcut puanlara dokunmadan)
+  for (const t of TOHUM.hesaplar) if (!h.hesaplar.some((x) => x.platform === t.platform && x.ad.toLowerCase() === t.ad.toLowerCase())) h.hesaplar.push({ ...t });
+  for (const t of TOHUM.etiketler) if (!h.etiketler.some((x) => x.metin.toLowerCase() === t.metin.toLowerCase())) h.etiketler.push({ ...t });
+  h.hesaplar.sort((a, b) => b.puan - a.puan);
+  h.etiketler.sort((a, b) => b.puan - a.puan);
+  return h;
 }
 
 async function yaz(h: SosyalHafiza) {
