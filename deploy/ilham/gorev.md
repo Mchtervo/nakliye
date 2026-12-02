@@ -59,8 +59,10 @@ yarayacak en az 2 fikir bul; diğer projeleri de unutma.
    - **Kendi tarayıcın var (`mcp__tarayici__*` araçları — gerçek Chromium):** WebFetch'in açamadığı, JS ile
      yüklenen sayfalar için kullan. Özellikle **Threads** (girişsiz açılıyor): https://www.threads.com/@claudeai ,
      https://www.threads.com/@anthropicai , https://www.threads.com/search?q=claude%20code (açılmazsa geç).
-     Threads aramaları (açılırsa): https://www.threads.com/search?q=built%20with%20claude ,
-     https://www.threads.com/search?q=mcp%20server , https://www.threads.com/search?q=ai%20agent%20open%20source .
+     **Threads araması (oturum açık — mutlaka bak):** https://www.threads.com/search?q=claude%20code&serp_type=default ,
+     https://www.threads.com/search?q=built%20with%20claude&serp_type=default , https://www.threads.com/search?q=mcp%20server&serp_type=default ,
+     https://www.threads.com/search?q=ai%20agent%20open%20source&serp_type=default , https://www.threads.com/@boris_cherny
+     (Claude Code'un yapımcısı). Uzun seri paylaşımların (1/12 gibi) bahsettiği yöntemleri özetle.
      **Reddit** sunucuya doğrudan kapalı; tarayıcıyla aç: https://old.reddit.com/r/ClaudeAI/top/?t=week ,
      https://old.reddit.com/r/LocalLLaMA/top/?t=week , https://old.reddit.com/r/SideProject/top/?t=week .
      **X araması (tarayıcıyla; oturum açıksa sonuç gelir, giriş sayfası çıkarsa geç):**
