@@ -43,11 +43,13 @@ export type IlhamFikir = {
   sure?: string;
   /** Patronun oyu — ekip bir sonraki turda buna göre ayar çeker */
   oy?: IlhamOy;
+  /** "Peri'ye sor" ile gelen özel araştırmanın konusu */
+  konu?: string;
 };
 
 export type IlhamOy = "begen" | "begenme" | "yap";
 
-export type IlhamTur = { tarih: string; odak: string; ozet: string; adet: number; sureSn: number; hata?: string };
+export type IlhamTur = { tarih: string; odak: string; ozet: string; adet: number; sureSn: number; hata?: string; konu?: string };
 
 async function jsonOku<T>(dosya: string, bos: T): Promise<T> {
   try {
@@ -101,6 +103,7 @@ export async function ilhamEkle(ham: unknown[], tur: Omit<IlhamTur, "adet">): Pr
       etiketler: Array.isArray(o.etiketler) ? o.etiketler.map((e) => metin(e, 30)).filter(Boolean).slice(0, 6) : [],
       nasil: Array.isArray(o.nasil) ? o.nasil.map((e) => metin(e, 240)).filter(Boolean).slice(0, 6) : [],
       sure: metin(o.sure, 30) || undefined,
+      konu: tur.konu || undefined,
       projeler: (() => {
         const l = Array.isArray(o.projeler) ? o.projeler.map((e) => metin(e, 20).toLowerCase()).filter((e) => projeAnahtar.has(e)) : [];
         return l.length ? [...new Set(l)].slice(0, 4) : ["genel"];
@@ -129,4 +132,12 @@ export async function ilhamOyla(id: string, oy: IlhamOy): Promise<IlhamOy | null
   f.oy = f.oy === oy ? undefined : oy;
   await jsonYaz(DOSYA(), l);
   return f.oy ?? null;
+}
+
+/** "Peri'ye sor" kuyruğu: panelden yazılan konular dosyada bekler, cron sırayla araştırır. */
+const ISTEKLER = () => path.join(ILHAM_DIR, "istekler.json");
+export type IlhamIstek = { id: string; konu: string; tarih: string; durum: "bekliyor" | "calisiyor" | "bitti" | "hata"; adet?: number };
+export const ilhamIstekleri = () => jsonOku<IlhamIstek[]>(ISTEKLER(), []);
+export async function ilhamIstekYaz(l: IlhamIstek[]) {
+  await jsonYaz(ISTEKLER(), l.slice(0, 50));
 }

@@ -3,7 +3,8 @@ import Link from "next/link";
 import KurDugmesi from "@/components/peri/KurDugmesi";
 import TamEkran from "@/components/peri/TamEkran";
 import FikirIslemleri from "@/components/peri/FikirIslemleri";
-import { fikirProjeleri, ilhamFikirleri, ilhamProjeleri, ilhamTurlari, type IlhamKategori } from "@/lib/ilham";
+import PeriyeSor from "@/components/peri/PeriyeSor";
+import { fikirProjeleri, ilhamFikirleri, ilhamIstekleri, ilhamProjeleri, ilhamTurlari, type IlhamKategori } from "@/lib/ilham";
 
 export const dynamic = "force-dynamic";
 
@@ -46,11 +47,12 @@ function sonHaftaSayisi(l: { tarih: string }[]) {
   return l.filter((f) => new Date(f.tarih).getTime() >= sinir).length;
 }
 
-type Sp = { g?: string; p?: string; k?: string; s?: string; o?: string };
+type Sp = { g?: string; p?: string; k?: string; s?: string; o?: string; q?: string };
 
 export default async function IlhamPerisi({ searchParams }: { searchParams: Promise<Sp> }) {
   const sp = await searchParams;
-  const [tum, turlar] = await Promise.all([ilhamFikirleri(), ilhamTurlari()]);
+  const [tum, turlar, istekler] = await Promise.all([ilhamFikirleri(), ilhamTurlari(), ilhamIstekleri()]);
+  const konuSecili = sp.q ? istekler.find((x) => x.id === sp.q)?.konu ?? null : null;
   const projeler = ilhamProjeleri();
   const projeAd = new Map(projeler.map((p) => [p.anahtar, p]));
   const projelerSekmesi = sp.g === "projeler";
@@ -64,7 +66,7 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
 
   const yapilacak = sp.o === "yap";
   let liste = tum.filter(
-    (f) => (!proje || fikirProjeleri(f).includes(proje.anahtar)) && (!kat || f.kategori === kat) && (yapilacak ? f.oy === "yap" : f.oy !== "begenme")
+    (f) => (!proje || fikirProjeleri(f).includes(proje.anahtar)) && (!kat || f.kategori === kat) && (yapilacak ? f.oy === "yap" : f.oy !== "begenme") && (!konuSecili || f.konu === konuSecili)
   );
   if (enIyi) liste = [...liste].sort((a, b) => b.fayda - a.fayda || a.zorluk - b.zorluk);
   liste = liste.slice(0, 150);
@@ -107,6 +109,22 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
           <p className="mt-3 rounded-2xl bg-white/10 px-3 py-2 text-[12.5px] text-[#e0e7ff]">
             🧚 Son tur {tarihYaz(sonTur.tarih)} · {sonTur.hata ? `⚠️ ${sonTur.hata.slice(0, 80)}` : `${sonTur.adet} yeni fikir`} · her 4 saatte bir tarar
           </p>
+        )}
+
+        <PeriyeSor />
+        {istekler.length > 0 && (
+          <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+            {istekler.slice(0, 12).map((x) => (
+              <Link
+                key={x.id}
+                href={x.durum === "bitti" ? bag({ q: konuSecili === x.konu ? undefined : x.id }) : bag({})}
+                className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-bold ${konuSecili === x.konu ? "bg-[#fde68a] text-[#1e1b4b]" : "bg-white/10"}`}
+              >
+                {x.durum === "bitti" ? "✅" : x.durum === "hata" ? "⚠️" : x.durum === "calisiyor" ? "⏳" : "🕐"} {x.konu.slice(0, 40)}
+                {x.durum === "bitti" ? ` (${x.adet ?? 0})` : ""}
+              </Link>
+            ))}
+          </div>
         )}
 
         <nav className="mt-4 flex gap-2">

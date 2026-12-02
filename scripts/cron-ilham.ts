@@ -7,6 +7,10 @@ import { spawn } from "child_process";
 import { existsSync, readFileSync, mkdirSync } from "fs";
 import path from "path";
 import { ILHAM_DIR, ilhamEkle, ilhamFikirleri, ilhamProjeleri, ilhamTurHatasi } from "@/lib/ilham";
+import { kaynakPaketi } from "@/lib/ilhamKaynak";
+
+/** "Peri'ye sor" turu: komut satırındaki konu (yoksa normal 4 saatlik tur). */
+const KONU = process.argv.slice(2).join(" ").trim().slice(0, 200);
 
 const ENV_DOSYA = process.env.ILHAM_ENV || "/home/yukavci/.ilham.env";
 const SURE_MS = 35 * 60 * 1000;
@@ -41,7 +45,7 @@ async function main() {
   }
   const saat = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Istanbul", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
   const tur = Math.floor(saat / 4);
-  const odak = ODAKLAR[tur % ODAKLAR.length];
+  const odak = KONU ? `Peri'ye sor: ${KONU}` : ODAKLAR[tur % ODAKLAR.length];
   const projeler = ilhamProjeleri();
   // Öne çıkan proje: gün + tur ile döner, her proje gün içinde sıra alır ("genel" hariç)
   const asil = projeler.filter((p) => p.anahtar !== "genel");
@@ -66,15 +70,23 @@ async function main() {
     ]
       .filter(Boolean)
       .join("\n\n") || "(Henüz oy yok — çeşitli ve somut fikirler getir.)";
-  const sablon = readFileSync(path.join(process.cwd(), "deploy/ilham/gorev.md"), "utf8");
-  const istem = sablon
-    .replace("{{PROJELER}}", projeMetni)
-    .replace("{{ONE_CIKAN}}", oneCikan ? `${oneCikan.ad} (${oneCikan.anahtar})` : "Yük Avcısı")
-    .replace("{{TERCIHLER}}", tercihler)
-    .replace("{{ODAK}}", odak).replaceAll("{{HAFTA_ONCE}}", haftaOnce).replace("{{ONCEKILER}}", onceki);
-
   const calisma = path.join(ILHAM_DIR, "calisma");
   mkdirSync(calisma, { recursive: true });
+  const paket = (await kaynakPaketi(ILHAM_DIR)) || "(Bu tur kaynak paketi toplanamadı — kendin ara.)";
+  const konuMetni = KONU
+    ? `## ÖZEL ARAŞTIRMA (patron sordu): "${KONU}"\nBu turda SADECE bu konuya odaklan: dünyada bu konuda yapılmış en iyi / en çok ses getiren uygulamalar, GitHub projeleri (yıldız sayısıyla), X'te konuşulan örnekler, bunlar NASIL yapılmış (araç, model, mimari) ve biz bunu NASIL yaparız. 8-12 fikir getir; her birinin etiketlerine "${KONU.slice(0, 30)}" ekle. Yukarıdaki genel odak ve öne çıkan proje kuralını bu tur için yok say.`
+    : "";
+  const sablon = readFileSync(path.join(process.cwd(), "deploy/ilham/gorev.md"), "utf8");
+  // Fonksiyonlu replace: indirilen metindeki "$&" gibi kalıplar bozulmasın
+  const istem = sablon
+    .replace("{{PROJELER}}", () => projeMetni)
+    .replace("{{ONE_CIKAN}}", () => (oneCikan ? `${oneCikan.ad} (${oneCikan.anahtar})` : "Yük Avcısı"))
+    .replace("{{TERCIHLER}}", () => tercihler)
+    .replace("{{ODAK}}", () => odak)
+    .replace("{{KONU}}", () => konuMetni)
+    .replace("{{KAYNAK_PAKETI}}", () => (KONU ? "(Özel araştırma turu — konuya göre kendin ara.)" : paket))
+    .replaceAll("{{HAFTA_ONCE}}", () => haftaOnce)
+    .replace("{{ONCEKILER}}", () => onceki);
   const bas = Date.now();
   const args = [
     "-p",
@@ -124,7 +136,7 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  const adet = await ilhamEkle(veri.fikirler, { tarih, odak, ozet: String(veri.ozet ?? "").slice(0, 600), sureSn });
+  const adet = await ilhamEkle(veri.fikirler, { tarih, odak, ozet: String(veri.ozet ?? "").slice(0, 600), sureSn, konu: KONU || undefined });
   console.log(`İlham turu bitti: ${adet} yeni fikir, ${sureSn} sn`);
 }
 
