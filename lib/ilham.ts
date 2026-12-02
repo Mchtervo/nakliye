@@ -3,7 +3,7 @@
  * bulduğu fikirleri ILHAM_DIR/fikirler.json'a yazar. Panel "İlham" sayfası buradan okur.
  * Veritabanı kullanılmaz (şema değişikliği yok); dosya sunucuda kalır.
  */
-import { promises as fs, readFileSync } from "fs";
+import { promises as fs, existsSync, readdirSync, readFileSync, statSync } from "fs";
 import path from "path";
 
 export const ILHAM_DIR = process.env.ILHAM_DIR || "/home/yukavci/ilham";
@@ -154,7 +154,32 @@ export async function ilhamOyla(id: string, oy: IlhamOy): Promise<IlhamOy | null
 
 /** "Peri'ye sor" kuyruğu: panelden yazılan konular dosyada bekler, cron sırayla araştırır. */
 const ISTEKLER = () => path.join(ILHAM_DIR, "istekler.json");
-export type IlhamIstek = { id: string; konu: string; tarih: string; durum: "bekliyor" | "calisiyor" | "bitti" | "hata"; adet?: number };
+export type IlhamIstek = { id: string; konu: string; tarih: string; durum: "bekliyor" | "calisiyor" | "bitti" | "hata"; adet?: number; tur?: "konu" | "proje"; slug?: string };
+
+/** Hazırlanmış proje dosyaları (hafiza/proje-dosyalari/<slug>/DOSYA.md). */
+export function projeDosyalari(): { slug: string; baslik: string; tarih: string }[] {
+  const kok = path.join(ILHAM_DIR, "hafiza", "proje-dosyalari");
+  try {
+    return readdirSync(kok)
+      .filter((d) => existsSync(path.join(kok, d, "DOSYA.md")))
+      .map((d) => {
+        const md = readFileSync(path.join(kok, d, "DOSYA.md"), "utf8");
+        return { slug: d, baslik: md.match(/^#\s+(.+)$/m)?.[1]?.trim() ?? d, tarih: statSync(path.join(kok, d, "DOSYA.md")).mtime.toISOString() };
+      })
+      .sort((a, b) => b.tarih.localeCompare(a.tarih));
+  } catch {
+    return [];
+  }
+}
+
+export function projeDosyasiOku(slug: string): string | null {
+  if (!/^[a-z0-9-]{1,60}$/.test(slug)) return null;
+  try {
+    return readFileSync(path.join(ILHAM_DIR, "hafiza", "proje-dosyalari", slug, "DOSYA.md"), "utf8");
+  } catch {
+    return null;
+  }
+}
 export const ilhamIstekleri = () => jsonOku<IlhamIstek[]>(ISTEKLER(), []);
 export async function ilhamIstekYaz(l: IlhamIstek[]) {
   await jsonYaz(ISTEKLER(), l.slice(0, 50));

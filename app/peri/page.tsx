@@ -7,8 +7,9 @@ import TamEkran from "@/components/peri/TamEkran";
 import FikirIslemleri from "@/components/peri/FikirIslemleri";
 import PeriyeSor from "@/components/peri/PeriyeSor";
 import PeriBildirim from "@/components/peri/PeriBildirim";
+import ProjeDosyasiIste from "@/components/peri/ProjeDosyasiIste";
 import { pushAcikAnahtar } from "@/lib/bildirim/push";
-import { fikirProjeleri, ilhamFikirleri, ilhamHaftalik, ilhamIstekleri, ilhamProjeleri, ilhamTurlari, type IlhamKategori } from "@/lib/ilham";
+import { fikirProjeleri, ilhamFikirleri, ilhamHaftalik, ilhamIstekleri, ilhamProjeleri, ilhamTurlari, projeDosyalari, projeDosyasiOku, type IlhamKategori } from "@/lib/ilham";
 
 export const dynamic = "force-dynamic";
 
@@ -63,7 +64,7 @@ function sonHaftaSayisi(l: { tarih: string }[]) {
   return l.filter((f) => new Date(f.tarih).getTime() >= sinir).length;
 }
 
-type Sp = { g?: string; p?: string; k?: string; s?: string; o?: string; q?: string; ara?: string; c?: string; sayfa?: string };
+type Sp = { g?: string; p?: string; k?: string; s?: string; o?: string; q?: string; ara?: string; c?: string; sayfa?: string; d?: string };
 
 const SAYFA_BOYU = 10;
 
@@ -77,7 +78,9 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
   const konuSecili = sp.q ? istekler.find((x) => x.id === sp.q)?.konu ?? null : null;
   const projeler = ilhamProjeleri();
   const projeAd = new Map(projeler.map((p) => [p.anahtar, p]));
-  const projelerSekmesi = sp.g === "projeler";
+  const dosyalar = projeDosyalari();
+  const dosyaMetni = sp.g === "dosya" && sp.d ? projeDosyasiOku(sp.d) : null;
+  const projelerSekmesi = sp.g === "projeler" || sp.g === "dosya";
   const proje = projeler.find((p) => p.anahtar === sp.p) ?? null;
   const kat = (Object.keys(KAT) as IlhamKategori[]).find((k) => k === sp.k) ?? null;
   const enIyi = sp.s === "iyi";
@@ -167,9 +170,9 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
           <button className="shrink-0 rounded-xl bg-white/15 px-4 text-[14px] font-extrabold">Ara</button>
         </form>
         <PeriyeSor />
-        {istekler.length > 0 && (
+        {istekler.some((x) => x.tur !== "proje") && (
           <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
-            {istekler.slice(0, 12).map((x) => (
+            {istekler.filter((x) => x.tur !== "proje").slice(0, 12).map((x) => (
               <Link
                 key={x.id}
                 href={x.durum === "bitti" ? bag({ q: konuSecili === x.konu ? undefined : x.id }) : bag({})}
@@ -191,7 +194,43 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
           </Link>
         </nav>
 
-        {projelerSekmesi ? (
+        {dosyaMetni ? (
+          <article className="mt-4 rounded-[1.3rem] border border-white/10 bg-white/[0.07] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Link href={bag({ g: "projeler" })} className="rounded-full bg-white/10 px-3 py-1.5 text-[12.5px] font-bold">
+                ‹ Projelerim
+              </Link>
+              <a href={`https://github.com/Mchtervo/ilham-perisi-hafiza/blob/main/proje-dosyalari/${sp.d}/DOSYA.md`} target="_blank" rel="noopener noreferrer" className="text-[12.5px] font-bold text-[#fde68a]">
+                GitHub&apos;da aç ↗
+              </a>
+            </div>
+            <div className="mt-3 whitespace-pre-wrap text-[14px] leading-relaxed text-[#eef2ff]">{dosyaMetni}</div>
+          </article>
+        ) : projelerSekmesi ? (
+          <>
+          <ProjeDosyasiIste />
+          {(dosyalar.length > 0 || istekler.some((x) => x.tur === "proje")) && (
+            <section className="mt-4">
+              <h2 className="text-[15px] font-extrabold">🏗️ Proje dosyaları</h2>
+              <ul className="mt-2 space-y-2">
+                {istekler
+                  .filter((x) => x.tur === "proje" && x.durum !== "bitti")
+                  .map((x) => (
+                    <li key={x.id} className="rounded-2xl bg-white/[0.07] px-3 py-2.5 text-[13.5px]">
+                      {x.durum === "hata" ? "⚠️ Olmadı, tekrar dene: " : "⏳ Hazırlanıyor: "}
+                      {x.konu.slice(0, 90)}
+                    </li>
+                  ))}
+                {dosyalar.map((d) => (
+                  <li key={d.slug}>
+                    <Link href={bag({ g: "dosya", d: d.slug })} className="block rounded-2xl bg-[#14b8a6]/15 px-3 py-2.5 text-[14px] font-bold">
+                      📁 {d.baslik} <span className="text-[12px] font-normal text-[#a5b4fc]">· {tarihYaz(d.tarih)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <ul className="mt-4 space-y-3">
             {projeler.map((p) => (
               <li key={p.anahtar} className="rounded-[1.3rem] border border-white/10 bg-white/[0.07] p-4 backdrop-blur">
@@ -223,6 +262,7 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
               </li>
             ))}
           </ul>
+          </>
         ) : (
           <>
             <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
