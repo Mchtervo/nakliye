@@ -189,7 +189,42 @@ function gelenOku(): Gelen[] {
     });
 }
 
+/** Proje sayfası yoksa iskeletini açar (Claude sonra doldurur; yalnız içeriği verilen sayfayı güncelleyebildiği için şart). */
+function projeIskeletleri() {
+  for (const p of ilhamProjeleri()) {
+    const yol = `projeler/${p.anahtar}`;
+    if (!wikiYolGecerli(yol) || wikiSayfaOku(yol) !== null) continue;
+    const md = [
+      "---",
+      `baslik: ${p.ad}`,
+      "tur: projeler",
+      `ozet: ${p.ozet.replace(/\s+/g, " ").slice(0, 160)}`,
+      `guncel: ${BUGUN}`,
+      "---",
+      `# ${p.ikon} ${p.ad}`,
+      "",
+      "## Bu proje ne",
+      p.ozet,
+      ...(p.dertler?.length ? ["", "**Dertleri:**", ...p.dertler.map((d) => `- ${d}`)] : []),
+      ...(p.teknoloji ? ["", `**Teknoloji:** ${p.teknoloji}`] : []),
+      "",
+      "## İşe yarayacak araçlar ve yöntemler",
+      "_Peri dolduracak._",
+      "",
+      "## Sıradaki en iyi 3-5 adım",
+      "_Peri dolduracak._",
+      "",
+      "## İzlenecekler",
+      "",
+    ].join("\n");
+    const hedef = path.join(WIKI_DIR(), `${yol}.md`);
+    mkdirSync(path.dirname(hedef), { recursive: true });
+    writeFileSync(hedef, `${md}\n`, "utf8");
+  }
+}
+
 async function isle(k: string, tum: IlhamFikir[]) {
+  projeIskeletleri();
   const durum: Durum = existsSync(DURUM) ? JSON.parse(readFileSync(DURUM, "utf8")) : { son: "1970-01-01T00:00:00.000Z" };
   const bekleyen = tum.filter((f) => f.tarih > durum.son && f.oy !== "begenme").sort((a, b) => a.tarih.localeCompare(b.tarih));
   let gelen = gelenOku();
