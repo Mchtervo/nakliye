@@ -226,6 +226,7 @@ Cevabının SONUNDA, başka hiçbir şey yazmadan, tek bir ```json kod bloğu ve
     {
       "baslik": "Kısa, çarpıcı başlık",
       "kategori": "claude | github | x | dunya",
+      "tema": "sesli-asistan | ai-video | kodla-video | gorsel | claude-code | model-haber | otomasyon | satis-sosyal | lojistik | arac-kiralama | dugun-foto | 3d-mekan | para-urun | diger",
       "url": "https://... (doğrulanmış gerçek link)",
       "ne_yapmislar": "Adam / ekip ne yapmış, 2-3 cümle",
       "nasil_yapilmis": "NASIL kurulmuş: hangi modeller (Claude/GPT/Gemini…), hangi araçlar/kütüphaneler, parçalar nasıl bağlanmış (mimari / akış), yaklaşık maliyet — 2-4 cümle, somut",
@@ -249,6 +250,11 @@ Cevabının SONUNDA, başka hiçbir şey yazmadan, tek bir ```json kod bloğu ve
 `oturum`: X / Threads sayfasını tarayıcıyla açtığında giriş sayfası ya da "giriş yap" duvarı çıktıysa "dustu",
 sorunsuz okuduysan "acik", hiç açmadıysan "bakilmadi".
 `fayda` ve `zorluk` 1-5 arası tam sayı (5 = çok faydalı / çok zor).
+`tema`: fikrin ANA konusu, listeden tek bir kod. **Çeşitlilik kuralı:** bir turda aynı temadan en fazla 2 fikir;
+fikirlerin en az yarısı Claude DIŞI yapay zekâlar / araçlar olsun (ChatGPT/OpenAI, Gemini/Google, Grok, DeepSeek/Qwen/Kling,
+açık kaynak modeller, video/görsel/ses modelleri). "Kodla video / Remotion / animasyon skill" temasından turda en fazla 1 fikir.
+**Tazelik kuralı:** GitHub projesi son 30 günde açılmış ya da son 7 günde büyük güncelleme almış olmalı; daha eskileri sistem
+zaten otomatik atıyor, boşuna getirme.
 `projeler`: yukarıdaki proje anahtarlarından (yukavci, redmedya, mertcanfilo, tft, nobetci, viral, yeniurun, ajans, genel) bir veya birkaçı.
 `bize_fikir` içinde hangi projeye NE ekleneceğini açıkça yaz ("Mertcan Filo'ya şunu ekleriz: ...").
 `nasil`: bizim projede uygulamak için 3-5 kısa, somut adım (hangi ekran / hangi özellik değişir).

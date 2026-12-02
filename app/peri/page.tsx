@@ -22,6 +22,7 @@ import {
   type IlhamKategori,
   type IlhamProje,
 } from "@/lib/ilham";
+import { TEMALAR, kelimeVar, norm, temaBilgi } from "@/lib/ilhamTema";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +51,7 @@ const KAT: Record<IlhamKategori, { ad: string; ikon: string }> = {
 
 const SEKMELER = [
   { kod: "akis", ad: "Akış", ikon: "💡" },
+  { kod: "konu", ad: "Konular", ikon: "📚" },
   { kod: "firsat", ad: "Fırsatlar", ikon: "⭐" },
   { kod: "proje", ad: "Projeler", ikon: "🗂️" },
   { kod: "sor", ad: "Ara & Sor", ikon: "🔎" },
@@ -68,11 +70,11 @@ const MODELLER = [
   { kod: "acik", ad: "Açık kaynak", ikon: "🟣", kelimeler: ["open source", "open-source", "opensource", "açık kaynak", "llama", "mistral", "ollama", "gemma", "hugging face", "huggingface"] },
   { kod: "video", ad: "Video & görsel", ikon: "🎬", kelimeler: ["video", "görsel", "image", "midjourney", "flux", "runway", "kling", "veo", "sora", "higgsfield", "comfyui", "remotion", "avatar"] },
 ] as const;
-const modelMetni = (f: IlhamFikir) => `${f.baslik} ${f.ne_yapmislar} ${f.nasil_yapilmis ?? ""} ${(f.etiketler ?? []).join(" ")}`.toLocaleLowerCase("tr");
-/** Fikrin metninde bu yapay zekâya ait kelime geçiyor mu (düz arama; derlemede bozulmaz). */
+const modelMetni = (f: IlhamFikir) => norm(`${f.baslik} ${f.ne_yapmislar} ${f.nasil_yapilmis ?? ""} ${(f.etiketler ?? []).join(" ")}`);
+/** Fikrin metninde bu yapay zekâya ait KELİME geçiyor mu ("OpenAI" bulunur; "sorar" sora sayılmaz). */
 const modelUyar = (m: { kelimeler: readonly string[] }, f: IlhamFikir) => {
   const t = modelMetni(f);
-  return m.kelimeler.some((k) => t.includes(k));
+  return m.kelimeler.some((k) => kelimeVar(t, k));
 };
 
 const tarihYaz = (iso: string) =>
@@ -92,13 +94,21 @@ function tazeRapor(r?: { tarih: string; metin: string }) {
 const bombaMi = (f: IlhamFikir) => Boolean(f.firsat) || (f.etiketler ?? []).some((e) => /bomba/i.test(e));
 const cevherMi = (f: IlhamFikir) => (f.etiketler ?? []).some((e) => /gizli/i.test(e));
 
-type Sp = { s?: string; p?: string; k?: string; f?: string; o?: string; q?: string; ara?: string; sayfa?: string; d?: string; t?: string; g?: string; m?: string };
+type Sp = { c?: string; s?: string; p?: string; k?: string; f?: string; o?: string; q?: string; ara?: string; sayfa?: string; d?: string; t?: string; g?: string; m?: string };
 
 /* ---------- Küçük parçalar (panel-tasarim: tek vurgu, nötr yüzey, çizgi ikon) ---------- */
 
 const IKON: Record<string, React.ReactNode> = {
   akis: <path d="M4 6h16M4 12h16M4 18h10" />,
   firsat: <path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z" />,
+  konu: (
+    <>
+      <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+      <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
+      <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+      <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+    </>
+  ),
   proje: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
   sor: (
     <>
@@ -135,7 +145,7 @@ function Meta({ f, projeAd }: { f: IlhamFikir; projeAd: Map<string, IlhamProje> 
       <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: p?.renk ?? "#9aa0b8" }} />
       <span className="truncate">{p?.ad.split(" (")[0].split(" / ")[0] ?? "Genel"}</span>
       <span aria-hidden>·</span>
-      <span className="shrink-0">{KAT[f.kategori].ad}</span>
+      <span className="truncate">{temaBilgi(f.tema).ad}</span>
     </div>
   );
 }
@@ -145,7 +155,7 @@ function Isaretler({ f }: { f: IlhamFikir }) {
   return (
     <div className="mt-2 flex flex-wrap gap-1.5 text-[11.5px] font-bold">
       {f.firsat && <span className="rounded-md bg-[#ecfdf3] px-1.5 py-0.5 text-[#15803d]">TR&apos;de yok · fırsat</span>}
-      {f.etki && <span className="rounded-md bg-[var(--p-yuzey2)] px-1.5 py-0.5 text-[#b4233c]">▲ {f.etki.slice(0, 34)}</span>}
+      {f.etki && <span className="rounded-md bg-[var(--p-yuzey2)] px-1.5 py-0.5 text-[#b4233c]">▲ {f.etki.length > 34 ? `${f.etki.slice(0, 33)}…` : f.etki}</span>}
     </div>
   );
 }
@@ -172,22 +182,26 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
 
   const proje = projeler.find((p) => p.anahtar === sp.p) ?? null;
   const kat = (Object.keys(KAT) as IlhamKategori[]).find((k) => k === sp.k) ?? null;
-  const ara = (sp.ara ?? "").trim().toLocaleLowerCase("tr").slice(0, 80);
+  const ara = norm((sp.ara ?? "").trim()).slice(0, 80);
+  const tema = TEMALAR.find((t) => t.kod === sp.c) ?? null;
+  /** "Bana göre değil" denenler hiçbir listede ve sayıda görünmez */
+  const gorunen = tum.filter((f) => f.oy !== "begenme");
   const konuSecili = sp.q ? (istekler.find((x) => x.id === sp.q)?.konu ?? null) : null;
   const firsatTuru = sp.t === "cevher" ? "cevher" : sp.t === "yap" ? "yap" : "bomba";
   const model = MODELLER.find((x) => x.kod === sp.m) ?? null;
 
-  let liste = tum.filter((f) => f.oy !== "begenme");
+  let liste = gorunen;
   if (sekme === "akis")
-    liste = liste.filter((f) => (!proje || fikirProjeleri(f).includes(proje.anahtar)) && (!kat || f.kategori === kat) && (!model || modelUyar(model, f)));
-  if (sekme === "firsat") liste = tum.filter((f) => (firsatTuru === "yap" ? f.oy === "yap" : firsatTuru === "cevher" ? cevherMi(f) : bombaMi(f)));
+    liste = liste.filter((f) => (!tema || f.tema === tema.kod) && (!proje || fikirProjeleri(f).includes(proje.anahtar)) && (!kat || f.kategori === kat) && (!model || modelUyar(model, f)));
+  if (sekme === "firsat") liste = gorunen.filter((f) => (firsatTuru === "yap" ? f.oy === "yap" : firsatTuru === "cevher" ? cevherMi(f) : bombaMi(f)));
+  if (sekme === "konu") liste = [];
   if (sekme === "sor")
     liste =
       ara || konuSecili
         ? liste.filter(
             (f) =>
               (!konuSecili || f.konu === konuSecili) &&
-              (!ara || [f.baslik, f.ne_yapmislar, f.bize_fikir, f.nasil_yapilmis ?? "", f.sektor ?? "", ...(f.etiketler ?? [])].join(" ").toLocaleLowerCase("tr").includes(ara))
+              (!ara || norm([f.baslik, f.ne_yapmislar, f.bize_fikir, f.nasil_yapilmis ?? "", f.sektor ?? "", ...(f.etiketler ?? [])].join(" ")).includes(ara) || norm(f.url).includes(ara))
           )
         : [];
   if (sp.o === "iyi") liste = [...liste].sort((a, c) => c.fayda - a.fayda || a.zorluk - c.zorluk);
@@ -196,7 +210,9 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
   const sayfa = Math.min(toplamSayfa, Math.max(1, Number(sp.sayfa) || 1));
   const goster = liste.slice((sayfa - 1) * SAYFA_BOYU, sayfa * SAYFA_BOYU);
   const sayac = new Map<string, number>();
-  for (const f of tum) for (const p of fikirProjeleri(f)) sayac.set(p, (sayac.get(p) ?? 0) + 1);
+  for (const f of gorunen) for (const p of fikirProjeleri(f)) sayac.set(p, (sayac.get(p) ?? 0) + 1);
+  const temaSayac = new Map<string, IlhamFikir[]>();
+  for (const f of gorunen) temaSayac.set(f.tema ?? "diger", [...(temaSayac.get(f.tema ?? "diger") ?? []), f]);
 
   const cip = (aktif: boolean, href: string, yazi: React.ReactNode, sayi?: number, nokta?: string) => (
     <Link href={href} className="peri-cip" data-aktif={aktif ? "1" : "0"}>
@@ -314,7 +330,7 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
               <span className="min-w-0">
                 <span className="block text-[18px] font-extrabold leading-tight">İlham Perisi</span>
                 <span className="block truncate text-[12px] text-[#aab3e6]">
-                  {tum.length} fikir · bu hafta {sonHaftaSayisi(tum)}
+                  {gorunen.length} fikir · bu hafta {sonHaftaSayisi(gorunen)}
                   {sonTur ? ` · son tur ${new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit" }).format(new Date(sonTur.tarih))}` : ""}
                 </span>
               </span>
@@ -332,6 +348,11 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
         </nav>
 
         <main className="mx-auto max-w-4xl px-4 pb-28 pt-4 sm:pb-12">
+          {sp.f && !acik && (
+            <div className="peri-kart mb-4 p-4 text-[14px]">
+              Bu fikir bulunamadı. <Link href={bag({ ...sp, f: undefined })} className="font-bold text-[var(--p-vurgu)]">Listeye dön</Link>
+            </div>
+          )}
           {acik ? (
             <article className="peri-kart peri-giris overflow-hidden">
               {acik.gorsel && (
@@ -387,7 +408,7 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
                     <p className="peri-etiket">Adım adım</p>
                     <ol className="mt-2 space-y-2">
                       {acik.nasil.map((a, i) => (
-                        <li key={a} className="flex gap-3 text-[14.5px] leading-relaxed">
+                        <li key={i} className="flex gap-3 text-[14.5px] leading-relaxed">
                           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--p-yazi)] text-[12px] font-bold text-white">{i + 1}</span>
                           <span>{a.replace(/^\d+[.)]\s*/, "")}</span>
                         </li>
@@ -437,28 +458,73 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
             </article>
           ) : sekme === "akis" ? (
             <>
-              <h1 className="text-[22px] font-extrabold tracking-[-0.01em]">Akış</h1>
+              <h1 className="text-[22px] font-extrabold tracking-[-0.01em]">{tema ? tema.ad : "Akış"}</h1>
+              {tema && (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <span className="text-[13px] text-[var(--p-soluk)]">{temaSayac.get(tema.kod)?.length ?? 0} fikir bu konuda</span>
+                  <Link href={bag({ s: "akis", p: proje?.anahtar, k: kat ?? undefined, o: sp.o, m: model?.kod })} className="peri-cip" data-aktif="1">
+                    Konu: {tema.ad} ✕
+                  </Link>
+                  <Link href={bag({ s: "konu" })} className="text-[13px] font-bold text-[var(--p-vurgu)]">
+                    Bütün konular
+                  </Link>
+                </div>
+              )}
               {sira(
                 "Proje",
                 <>
-                  {cip(!proje, bag({ s: "akis", k: kat ?? undefined, o: sp.o, m: model?.kod }), "Hepsi", tum.length)}
-                  {projeler.map((p) => cip(proje?.anahtar === p.anahtar, bag({ s: "akis", p: p.anahtar, k: kat ?? undefined, o: sp.o, m: model?.kod }), p.ad.split(" (")[0].split(" / ")[0], sayac.get(p.anahtar) ?? 0, p.renk))}
+                  {cip(!proje, bag({ s: "akis", c: tema?.kod, k: kat ?? undefined, o: sp.o, m: model?.kod }), "Hepsi", gorunen.length)}
+                  {projeler.map((p) => cip(proje?.anahtar === p.anahtar, bag({ s: "akis", c: tema?.kod, p: p.anahtar, k: kat ?? undefined, o: sp.o, m: model?.kod }), p.ad.split(" (")[0].split(" / ")[0], sayac.get(p.anahtar) ?? 0, p.renk))}
                 </>
               )}
               {sira(
                 "Yapay zekâ",
                 MODELLER.map((x) =>
-                  cip(model?.kod === x.kod, bag({ s: "akis", p: proje?.anahtar, k: kat ?? undefined, o: sp.o, m: model?.kod === x.kod ? undefined : x.kod }), x.ad, tum.filter((f) => modelUyar(x, f)).length)
+                  cip(model?.kod === x.kod, bag({ s: "akis", c: tema?.kod, p: proje?.anahtar, k: kat ?? undefined, o: sp.o, m: model?.kod === x.kod ? undefined : x.kod }), x.ad, gorunen.filter((f) => (!proje || fikirProjeleri(f).includes(proje.anahtar)) && modelUyar(x, f)).length)
                 )
               )}
               {sira(
                 "Kaynak ve sıralama",
                 <>
-                  {(Object.keys(KAT) as IlhamKategori[]).map((k) => cip(kat === k, bag({ s: "akis", p: proje?.anahtar, k: kat === k ? undefined : k, o: sp.o, m: model?.kod }), KAT[k].ad))}
-                  {cip(sp.o === "iyi", bag({ s: "akis", p: proje?.anahtar, k: kat ?? undefined, o: sp.o === "iyi" ? undefined : "iyi", m: model?.kod }), "En faydalı önce")}
+                  {(Object.keys(KAT) as IlhamKategori[]).map((k) => cip(kat === k, bag({ s: "akis", c: tema?.kod, p: proje?.anahtar, k: kat === k ? undefined : k, o: sp.o, m: model?.kod }), KAT[k].ad))}
+                  {cip(sp.o === "iyi", bag({ s: "akis", c: tema?.kod, p: proje?.anahtar, k: kat ?? undefined, o: sp.o === "iyi" ? undefined : "iyi", m: model?.kod }), "En faydalı önce")}
                 </>
               )}
               {kartlar}
+            </>
+          ) : sekme === "konu" ? (
+            <>
+              <h1 className="text-[22px] font-extrabold tracking-[-0.01em]">Konular</h1>
+              <p className="mt-1 text-[13.5px] text-[var(--p-soluk)]">Peri&apos;nin bulduğu her şey konu konu. Hiçbir fikir silinmez; hepsi burada ve GitHub hafızasında durur.</p>
+              <ul className="mt-4 grid gap-2.5 sm:grid-cols-2">
+                {TEMALAR.filter((t) => temaSayac.has(t.kod))
+                  .sort((a, c) => (temaSayac.get(c.kod)?.length ?? 0) - (temaSayac.get(a.kod)?.length ?? 0))
+                  .map((t) => {
+                    const l = temaSayac.get(t.kod) ?? [];
+                    const yeni = sonHaftaSayisi(l);
+                    return (
+                      <li key={t.kod}>
+                        <Link href={`/peri?s=akis&c=${t.kod}`} className="peri-kart block h-full p-4">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="flex min-w-0 items-center gap-2 text-[15px] font-bold">
+                              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: t.renk }} />
+                              <span className="truncate">{t.ad}</span>
+                            </span>
+                            <span className="shrink-0 text-[13px] font-bold text-[var(--p-soluk)]">{l.length}</span>
+                          </div>
+                          {yeni > 0 && <p className="mt-1 text-[12px] font-semibold text-[#15803d]">bu hafta {yeni} yeni</p>}
+                          <ul className="mt-2 space-y-1">
+                            {l.slice(0, 2).map((f) => (
+                              <li key={f.id} className="truncate text-[13px] text-[var(--p-soluk)]">
+                                · {f.baslik}
+                              </li>
+                            ))}
+                          </ul>
+                        </Link>
+                      </li>
+                    );
+                  })}
+              </ul>
             </>
           ) : sekme === "firsat" ? (
             <>
@@ -467,9 +533,9 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
               {sira(
                 "Tür",
                 <>
-                  {cip(firsatTuru === "bomba", bag({ s: "firsat", t: "bomba" }), "Bomba fırsatlar", tum.filter(bombaMi).length)}
-                  {cip(firsatTuru === "cevher", bag({ s: "firsat", t: "cevher" }), "Gizli cevherler", tum.filter(cevherMi).length)}
-                  {cip(firsatTuru === "yap", bag({ s: "firsat", t: "yap" }), "Yapılacaklar", tum.filter((f) => f.oy === "yap").length)}
+                  {cip(firsatTuru === "bomba", bag({ s: "firsat", t: "bomba" }), "Bomba fırsatlar", gorunen.filter(bombaMi).length)}
+                  {cip(firsatTuru === "cevher", bag({ s: "firsat", t: "cevher" }), "Gizli cevherler", gorunen.filter(cevherMi).length)}
+                  {cip(firsatTuru === "yap", bag({ s: "firsat", t: "yap" }), "Yapılacaklar", gorunen.filter((f) => f.oy === "yap").length)}
                 </>
               )}
               {kartlar}
@@ -507,7 +573,7 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
                 <ul className="mt-2 grid gap-2.5 sm:grid-cols-2">
                   {projeler.map((p) => (
                     <li key={p.anahtar}>
-                      <Link href={bag({ s: "akis", p: p.anahtar })} className="peri-kart block h-full p-4">
+                      <Link href={bag({ s: "akis", c: tema?.kod, p: p.anahtar })} className="peri-kart block h-full p-4">
                         <div className="flex items-center justify-between gap-2">
                           <span className="flex min-w-0 items-center gap-2 text-[15px] font-bold">
                             <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: p.renk }} />

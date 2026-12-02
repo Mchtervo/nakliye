@@ -64,7 +64,7 @@ GUVENLI=/home/yukavci/muhasebbe/deploy/cron/_guvenli.sh
 * * * * * /bin/bash $GUVENLI auto-deploy.sh
 
 # İlham ekibi — 4 saatte bir dünyayı tarar (Claude Code, aylık üyelik anahtarı; yoksa atlar)
-15 0,4,8,12,16,20 * * * /bin/bash $GUVENLI ilham.sh
+15 8,12,16,20 * * * /bin/bash $GUVENLI ilham.sh
 # Sabah özet: son 24 saatin en iyi 3 fikri
 30 8 * * * /bin/bash $GUVENLI ilham-ozet.sh
 # "Peri'ye sor" kuyruğu — bekleyen konu varsa özel araştırma
@@ -76,4 +76,4 @@ GUVENLI=/home/yukavci/muhasebbe/deploy/cron/_guvenli.sh
 # Gece yetenek yazarı: SKILL.md'leri araştırıp geliştirir (viral-motion vb.)
 30 3 * * * /bin/bash $GUVENLI ilham-beceri.sh
 # İlham Perisi hızlı sosyal tur — her saat (X + Threads son saatler); derin turun olduğu saatlerde atlanır
-40 1-3,5-7,9-11,13-15,17-19,21-23 * * * /bin/bash $GUVENLI ilham-hizli.sh
+40 9-11,13-15,17-19,21,22 * * * /bin/bash $GUVENLI ilham-hizli.sh

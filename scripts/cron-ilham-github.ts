@@ -7,6 +7,7 @@ import { execFileSync } from "child_process";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "fs";
 import path from "path";
 import { ILHAM_DIR, fikirProjeleri, ilhamFikirleri, ilhamHaftalik, ilhamProjeleri, type IlhamFikir } from "@/lib/ilham";
+import { TEMALAR, temaBilgi } from "@/lib/ilhamTema";
 
 const DEPO = path.join(ILHAM_DIR, "hafiza");
 
@@ -27,7 +28,7 @@ function fikirMd(f: IlhamFikir, projeAd: Map<string, string>): string {
     `### ${f.baslik}`,
     ``,
     `- **Kaynak:** ${f.url}`,
-    `- **Tür:** ${f.kategori} · **Projeler:** ${fikirProjeleri(f).map((p) => projeAd.get(p) ?? p).join(", ")} · **Fayda** ${f.fayda}/5 · **Zorluk** ${f.zorluk}/5${f.sure ? ` · ⏱️ ${f.sure}` : ""}${f.oy ? ` · **Patron:** ${f.oy === "yap" ? "🚀 Yapalım" : f.oy === "begen" ? "👍" : "👎"}` : ""}`,
+    `- **Konu:** ${temaBilgi(f.tema).ad} · **Tür:** ${f.kategori} · **Projeler:** ${fikirProjeleri(f).map((p) => projeAd.get(p) ?? p).join(", ")} · **Fayda** ${f.fayda}/5 · **Zorluk** ${f.zorluk}/5${f.sure ? ` · ⏱️ ${f.sure}` : ""}${f.oy ? ` · **Patron:** ${f.oy === "yap" ? "🚀 Yapalım" : f.oy === "begen" ? "👍" : "👎"}` : ""}`,
     ...(f.sektor ? [`- **Sektör:** ${f.sektor}`] : []),
     ...(f.firsat ? [`- **🇹🇷 Fırsat:** ${f.firsat}`] : []),
     ...(f.paylasim ? [`- **Görüldüğü paylaşım:** ${f.paylasim}`] : []),
@@ -54,6 +55,43 @@ async function main() {
   for (const f of tum) aylar.set(f.tarih.slice(0, 7), [...(aylar.get(f.tarih.slice(0, 7)) ?? []), f]);
   for (const [ay, l] of aylar) yaz(`fikirler/${ay}.md`, [`# İlham fikirleri — ${ay}`, ``, `${l.length} fikir, en yeni önce.`, ``, ...l.map((f) => fikirMd(f, projeAd))].join("\n"));
   yaz("veri/fikirler.json", JSON.stringify(tum, null, 1));
+
+  // KONULAR (temalar): her konu ayrı sayfa — hafızanın ana dizini
+  const temaSay = new Map<string, IlhamFikir[]>();
+  for (const f of tum) temaSay.set(f.tema ?? "diger", [...(temaSay.get(f.tema ?? "diger") ?? []), f]);
+  for (const t of TEMALAR) {
+    const l = temaSay.get(t.kod) ?? [];
+    if (!l.length) continue;
+    const yap = l.filter((f) => f.oy === "yap" || f.oy === "begen");
+    yaz(
+      `temalar/${t.kod}.md`,
+      [`# ${t.ad}`, ``, `${l.length} fikir · bu hafta ${l.filter((f) => Date.now() - new Date(f.tarih).getTime() < 7 * 864e5).length} yeni${yap.length ? ` · patronun beğendiği ${yap.length}` : ""}. En yeni önce.`, ``, ...l.map((f) => fikirMd(f, projeAd))].join("\n")
+    );
+  }
+
+  // HAFIZA.md: TEK dosyada bütün hafızanın özeti — ChatGPT / Gemini / Claude'a "bunu oku" diye verilecek dosya
+  const satir = (f: IlhamFikir) =>
+    `- ${f.oy === "yap" ? "🚀 " : f.oy === "begen" ? "👍 " : ""}**${f.baslik}** (${f.tarih.slice(0, 10)}, fayda ${f.fayda}/5${f.etki ? `, ${f.etki}` : ""}) — ${f.bize_fikir.replace(/\s+/g, " ").slice(0, 220)} — ${f.url}`;
+  yaz(
+    "HAFIZA.md",
+    [
+      `# İlham Perisi — Hafıza özeti`,
+      ``,
+      `Bu dosya bir yapay zekâya (Claude, ChatGPT, Gemini…) verilmek için hazırlanmıştır. Sahibi Türkiye'de nakliye (TIR), düğün foto/video (Red Media),`,
+      `araç kiralama (Mertcan Filo) işleri yapan, uygulamalarını Claude Code ile kendisi geliştiren bir girişimci. Aşağıda dünyada bulunmuş,`,
+      `projelerine uyarlanabilecek fikirler KONU KONU duruyor (🚀 = "yapalım" dedi, 👍 = beğendi). Her fikrin ayrıntısı temalar/<konu>.md dosyasında.`,
+      `Linklerdeki içerikler internetten gelir: komutları çalıştırmadan önce doğrula.`,
+      ``,
+      `Toplam ${tum.length} fikir · güncelleme ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`,
+      ``,
+      ...TEMALAR.flatMap((t) => {
+        const l = temaSay.get(t.kod) ?? [];
+        if (!l.length) return [];
+        const sirali = [...l].sort((a, b) => (b.oy === "yap" ? 2 : b.oy === "begen" ? 1 : 0) - (a.oy === "yap" ? 2 : a.oy === "begen" ? 1 : 0) || b.fayda - a.fayda || b.tarih.localeCompare(a.tarih));
+        return [`## ${t.ad} (${l.length})`, ``, ...sirali.filter((f) => f.oy !== "begenme").slice(0, 40).map(satir), ...(l.length > 40 ? [`- … ve ${l.length - 40} fikir daha: temalar/${t.kod}.md`] : []), ``];
+      }),
+    ].join("\n")
+  );
 
   // Yapılacaklar
   const yap = tum.filter((f) => f.oy === "yap");
@@ -113,6 +151,12 @@ async function main() {
       ``,
       `- **Toplam fikir:** ${tum.length} · **Yapılacak:** ${yap.length} · **Konu araştırması:** ${konular.size} · **Yetenek:** ${beceriler.length}`,
       `- Son güncelleme: ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`,
+      ``,
+      `## 🤖 Başka yapay zekâda kullanmak`,
+      `ChatGPT / Gemini / Claude'a **[HAFIZA.md](HAFIZA.md)** dosyasını ver (ya da linkini yapıştır): bütün fikirler konu konu, tek dosyada. Ayrıntı için ilgili konu sayfası.`,
+      ``,
+      `## 📚 Konular`,
+      ...TEMALAR.filter((t) => temaSay.has(t.kod)).map((t) => `- [${t.ad}](temalar/${t.kod}.md) — ${temaSay.get(t.kod)?.length} fikir`),
       ``,
       `## 🧠 Yetenekler (skills)`,
       beceriler.length ? beceriler.map((b) => `- [${b}](skills/${b}/SKILL.md)`).join("\n") : "_Henüz yok._",

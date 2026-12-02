@@ -8,6 +8,7 @@ import { existsSync, readFileSync, mkdirSync, writeFileSync } from "fs";
 import path from "path";
 import { ILHAM_DIR, ilhamEkle, ilhamFikirleri, ilhamProjeleri, ilhamTurHatasi, periBildir } from "@/lib/ilham";
 import { kaynakPaketi } from "@/lib/ilhamKaynak";
+import { claudeAracIzinleri, tarayiciAyari } from "@/lib/ilhamTarayici";
 
 /** "Peri'ye sor" turu: komut satırındaki konu (yoksa normal 4 saatlik tur). */
 /** Saatlik "hızlı sosyal tur": yalnız X + Threads'in son saatleri (derin tur 4 saatte bir ayrı). */
@@ -22,21 +23,6 @@ const ODAKLAR = [
   "Ağırlık: GitHub'da son günlerde açılan / patlayan projeler — ajan takımları, otomasyonlar, WhatsApp/Telegram botları, lojistik ve filo yazılımları.",
   "Ağırlık: X (Twitter) ve dünyada insanların Claude / yapay zekâ ile yapıp paylaştığı etkileyici işler; özellikle küçük işletme, nakliye, lojistik örnekleri.",
 ];
-
-/**
- * Tarayıcı ayarı: X / Threads için ayrı hesapla bir kez giriş yapılmış oturum dosyası varsa
- * (ILHAM_DIR/oturum.json, chmod 600) tarayıcı onunla açılır; yoksa girişsiz.
- */
-function tarayiciAyari(calisma: string): string {
-  const temel = JSON.parse(readFileSync(path.join(process.cwd(), "deploy/ilham/mcp.json"), "utf8")) as {
-    mcpServers: { tarayici: { command: string; args: string[] } };
-  };
-  const oturum = path.join(ILHAM_DIR, "oturum.json");
-  if (existsSync(oturum)) temel.mcpServers.tarayici.args.push("--storage-state", oturum);
-  const hedef = path.join(calisma, "..", "mcp-calisan.json");
-  writeFileSync(hedef, JSON.stringify(temel), { mode: 0o600 });
-  return hedef;
-}
 
 function anahtarOku(): string | null {
   if (process.env.CLAUDE_CODE_OAUTH_TOKEN) return process.env.CLAUDE_CODE_OAUTH_TOKEN;
@@ -151,9 +137,8 @@ olanlar. Rakip takibi, GitHub listeleri, haber siteleri bu turda YOK. SADECE OKU
     "-p",
     "--output-format", "json",
     "--max-turns", HIZLI ? "45" : "80",
-    "--mcp-config", tarayiciAyari(calisma),
-    "--allowedTools", "WebSearch", "WebFetch", "Agent", "Task", "mcp__tarayici",
-    "--disallowedTools", "Bash", "Edit", "Write", "Read", "Glob", "Grep", "NotebookEdit", "MultiEdit",
+    "--mcp-config", tarayiciAyari(true),
+    ...claudeAracIzinleri(true),
   ];
   const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: process.env.HOME, LANG: "C.UTF-8", CLAUDE_CODE_OAUTH_TOKEN: anahtar };
 
@@ -189,6 +174,9 @@ olanlar. Rakip takibi, GitHub listeleri, haber siteleri bu turda YOK. SADECE OKU
       throw new Error(`claude hata: ${j.subtype ?? ""} ${sonuc.slice(0, 200)}`);
     }
   } catch (e) {
+    if (/usage limit|rate limit|limit reached|too many requests|\b429\b|overloaded/i.test(`${cikti.out.slice(-2000)} ${cikti.err.slice(-2000)}`) && !existsSync(DURAKLAT())) {
+      writeFileSync(DURAKLAT(), JSON.stringify({ kadar: Date.now() + 3600e3 }));
+    }
     const hata = (e instanceof Error ? e.message : String(e)) + " | " + cikti.err.slice(0, 300);
     await ilhamTurHatasi({ tarih, odak, ozet: "", sureSn, hata: hata.slice(0, 500) });
     console.log("İlham HATA:", hata.slice(0, 500));
@@ -244,13 +232,13 @@ async function turBildirimi(adet: number) {
     const saat = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Istanbul", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
     const guclu = yeni.filter((f) => f.fayda >= 4);
     if (saat < 8 || guclu.length === 0) return console.log("Hızlı tur: bildirim yok (gece ya da güçlü fikir yok)");
-    const n = await periBildir({ baslik: `⚡ Sosyal medyada yeni: ${guclu[0].baslik.slice(0, 60)}`, metin: guclu.slice(0, 3).map((f) => `• ${f.baslik}`).join("\n"), url: "/peri" });
+    const n = await periBildir({ baslik: `⚡ Sosyal medyada yeni: ${guclu[0].baslik.slice(0, 60)}`, metin: guclu.slice(0, 3).map((f) => `• ${f.baslik}`).join("\n"), url: `/peri?f=${guclu[0].id}` });
     return console.log(`İlham bildirimi (hızlı): ${n} cihaz`);
   }
   const n = await periBildir({
     baslik: KONU ? `🔎 "${KONU.slice(0, 40)}" araştırması bitti: ${adet} fikir` : `💡 Yeni ilham: ${adet} fikir`,
     metin: yeni.slice(0, 3).map((f) => `• ${f.baslik}`).join("\n"),
-    url: "/peri",
+    url: adet === 1 ? `/peri?f=${yeni[0].id}` : "/peri",
   });
   console.log(`İlham bildirimi: ${n} cihaz`);
 }

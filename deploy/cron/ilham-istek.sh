@@ -4,4 +4,4 @@ set -euo pipefail
 grep -q "\"bekliyor\"" "${ILHAM_DIR:-/home/yukavci/ilham}/istekler.json" 2>/dev/null || exit 0
 # shellcheck source=/dev/null
 source "$(dirname "$0")/_ortak.sh"
-cron_calistir "ilham-istek" npm run ts -- scripts/cron-ilham-istek.ts
+cron_calistir "ilham-istek" nice -n 10 npm run ts -- scripts/cron-ilham-istek.ts

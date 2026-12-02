@@ -2,4 +2,4 @@
 set -euo pipefail
 # shellcheck source=/dev/null
 source "$(dirname "$0")/_ortak.sh"
-cron_calistir "ilham" npm run ts -- scripts/cron-ilham.ts
+cron_calistir "ilham" nice -n 10 npm run ts -- scripts/cron-ilham.ts

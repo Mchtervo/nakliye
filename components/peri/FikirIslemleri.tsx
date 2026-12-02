@@ -9,6 +9,7 @@ export default function FikirIslemleri({ id, oy, isEmri }: { id: string; oy: Ilh
   const [secili, setSecili] = useState<IlhamOy | null>(oy);
   const [bekliyor, basla] = useTransition();
   const [kopyalandi, setKopyalandi] = useState(false);
+  const [elle, setElle] = useState(false);
 
   const oyla = (o: IlhamOy) =>
     basla(async () => {
@@ -42,13 +43,19 @@ export default function FikirIslemleri({ id, oy, isEmri }: { id: string; oy: Ilh
             setKopyalandi(true);
             setTimeout(() => setKopyalandi(false), 2500);
           } catch {
-            /* izin yok */
+            setElle(true); // pano izni yok → metni seçili göster, elle kopyalasın
           }
         }}
         className="peri-dugme peri-dugme-ana sm:ml-auto"
       >
         {kopyalandi ? "Kopyalandı — Claude'a yapıştır" : "Claude'a iş olarak ver"}
       </button>
+      {elle && (
+        <div className="w-full">
+          <p className="peri-etiket mb-1">Kopyalanamadı — metni seç ve kopyala</p>
+          <textarea readOnly value={isEmri} rows={6} className="peri-girdi w-full !h-auto text-[13px]" onFocus={(e) => e.currentTarget.select()} autoFocus />
+        </div>
+      )}
     </div>
   );
 }

@@ -7,7 +7,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import { ILHAM_DIR, ilhamFikirleri } from "@/lib/ilham";
 
-export type SosyalHesap = { platform: "x" | "threads"; ad: string; puan: number; neden?: string; son?: string };
+export type SosyalHesap = { platform: "x" | "threads"; ad: string; puan: number; neden?: string; son?: string; /** Patron oylarından şimdiye kadar eklenen puan */ oyPuan?: number };
 export type SosyalHafiza = { hesaplar: SosyalHesap[]; etiketler: { metin: string; puan: number }[] };
 
 const DOSYA = () => path.join(ILHAM_DIR, "sosyal-hafiza.json");
@@ -95,7 +95,8 @@ export async function sosyalOgren(gelen: { hesaplar?: unknown; etiketler?: unkno
       if (!platform || ad.length < 2) continue;
       const var_ = h.hesaplar.find((y) => y.platform === platform && y.ad.toLowerCase() === ad.toLowerCase());
       if (var_) {
-        var_.puan = Math.min(var_.puan + 1, 20);
+        // Aynı hesap her tur geri söylenince puanı şişmesin: günde en fazla +1
+        if (Date.now() - new Date(var_.son ?? 0).getTime() > 20 * 3600e3) var_.puan = Math.min(var_.puan + 1, 20);
         var_.son = new Date().toISOString();
       } else h.hesaplar.push({ platform, ad, puan: 2, neden: String(o.neden ?? "").slice(0, 120), son: new Date().toISOString() });
     }
@@ -123,9 +124,12 @@ export async function sosyalOgren(gelen: { hesaplar?: unknown; etiketler?: unkno
   const fikirler = await ilhamFikirleri();
   for (const hs of h.hesaplar) {
     const kalip = hs.platform === "x" ? `x.com/${hs.ad.toLowerCase()}/` : `threads.com/@${hs.ad.toLowerCase()}/`;
-    const ilgili = fikirler.filter((f) => `${f.url} ${f.paylasim ?? ""}`.toLowerCase().includes(kalip) && f.oy);
+    const ilgili = fikirler.filter((f) => `${f.url} ${f.paylasim ?? ""}`.toLowerCase().replace(/twitter\.com\//g, "x.com/").replace(/threads\.net\//g, "threads.com/").includes(kalip) && f.oy);
     const oyPuan = ilgili.reduce((t, f) => t + (f.oy === "begenme" ? -3 : 2), 0);
-    if (oyPuan) hs.puan = Math.max(-5, Math.min(hs.puan + oyPuan, 25));
+    // Oylar her turda yeniden eklenmesin: yalnız değişen kısım uygulanır
+    const fark = oyPuan - (hs.oyPuan ?? 0);
+    if (fark) hs.puan = Math.max(-5, Math.min(hs.puan + fark, 25));
+    hs.oyPuan = oyPuan;
   }
   h.hesaplar = h.hesaplar.filter((x) => x.puan > -3);
   await yaz(h);

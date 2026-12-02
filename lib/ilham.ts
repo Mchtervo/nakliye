@@ -1,15 +1,15 @@
 /**
  * İlham ekibi: sunucuda Claude Code (aylık üyelik anahtarıyla) 4 saatte bir dünyayı tarar,
- * bulduğu fikirleri ILHAM_DIR/fikirler.json'a yazar. Panel "İlham" sayfası buradan okur.
+ * bulduğu fikirleri ILHAM_DIR/arsiv/<ay>.json'a yazar (kalıcı; hiçbir fikir silinmez). Panel "İlham" sayfası buradan okur.
  * Veritabanı kullanılmaz (şema değişikliği yok); dosya sunucuda kalır.
  */
 import { promises as fs, existsSync, readdirSync, readFileSync, statSync } from "fs";
 import path from "path";
+import { TEMA_KODLARI, norm, temaBul } from "@/lib/ilhamTema";
 
 export const ILHAM_DIR = process.env.ILHAM_DIR || "/home/yukavci/ilham";
 const DOSYA = () => path.join(ILHAM_DIR, "fikirler.json");
 const TURLAR = () => path.join(ILHAM_DIR, "turlar.json");
-const AZAMI = 600;
 
 export type IlhamKategori = "claude" | "github" | "x" | "dunya";
 
@@ -57,6 +57,8 @@ export type IlhamFikir = {
   oy?: IlhamOy;
   /** "Peri'ye sor" ile gelen özel araştırmanın konusu */
   konu?: string;
+  /** Ana konu (lib/ilhamTema TEMALAR) */
+  tema?: string;
 };
 
 export type IlhamOy = "begen" | "begenme" | "yap";
@@ -78,31 +80,181 @@ async function jsonYaz(dosya: string, veri: unknown) {
   await fs.rename(gecici, dosya);
 }
 
-export const ilhamFikirleri = () => jsonOku<IlhamFikir[]>(DOSYA(), []);
 export const ilhamTurlari = () => jsonOku<IlhamTur[]>(TURLAR(), []);
+
+/* ---------------- KALICI HAFIZA: hiçbir fikir silinmez ----------------
+ * Fikirler ILHAM_DIR/arsiv/YYYY-MM.json dosyalarında (ay ay) sonsuza kadar durur.
+ * Patronun oyları ayrı dosyada (durum.json): cron fikir yazarken oy kaybolmaz.
+ * Eski tek dosya (fikirler.json) ilk açılışta arşive taşınır (fikirler.json.eski olarak kalır).
+ */
+const ARSIV = () => path.join(ILHAM_DIR, "arsiv");
+const DURUM = () => path.join(ILHAM_DIR, "durum.json");
+const ayDosyasi = (ay: string) => path.join(ARSIV(), `${ay}.json`);
+const ayOf = (iso: string) => (/^\d{4}-\d{2}/.test(iso) ? iso.slice(0, 7) : new Date().toISOString().slice(0, 7));
+type Durum = Record<string, { oy?: IlhamOy }>;
+
+async function arsivGoc() {
+  if (existsSync(ARSIV())) return;
+  const eski = await jsonOku<IlhamFikir[]>(DOSYA(), []);
+  const gecici = `${ARSIV()}.tmp-${process.pid}`;
+  await fs.mkdir(gecici, { recursive: true });
+  const aylar = new Map<string, IlhamFikir[]>();
+  for (const f of eski) aylar.set(ayOf(f.tarih), [...(aylar.get(ayOf(f.tarih)) ?? []), f]);
+  for (const [ay, l] of aylar) await fs.writeFile(path.join(gecici, `${ay}.json`), JSON.stringify(l, null, 1), "utf8");
+  const durum: Durum = {};
+  for (const f of eski) if (f.oy) durum[f.id] = { oy: f.oy };
+  try {
+    await fs.rename(gecici, ARSIV());
+  } catch {
+    await fs.rm(gecici, { recursive: true, force: true }); // başka süreç taşıdı
+    return;
+  }
+  if (Object.keys(durum).length && !existsSync(DURUM())) await jsonYaz(DURUM(), durum);
+  if (existsSync(DOSYA())) await fs.rename(DOSYA(), `${DOSYA()}.eski`).catch(() => null);
+}
+
+let onbellek: { imza: string; liste: IlhamFikir[] } | null = null;
+
+/** TÜM fikirler (bütün aylar), en yeni önce; oylar ve konular işlenmiş. Dosyalar değişmedikçe bellekten. */
+export async function ilhamFikirleri(): Promise<IlhamFikir[]> {
+  await arsivGoc();
+  const dosyalar = (await fs.readdir(ARSIV()).catch(() => [] as string[])).filter((d) => /^\d{4}-\d{2}\.json$/.test(d)).sort().reverse();
+  const yollar = [...dosyalar.map((d) => path.join(ARSIV(), d)), DURUM()];
+  const imza = (
+    await Promise.all(
+      yollar.map(async (p) => {
+        try {
+          const s = await fs.stat(p);
+          return `${p}:${s.mtimeMs}:${s.size}`;
+        } catch {
+          return `${p}:-`;
+        }
+      })
+    )
+  ).join("|");
+  if (onbellek?.imza === imza) return onbellek.liste;
+  const durum = await jsonOku<Durum>(DURUM(), {});
+  const liste = (await Promise.all(dosyalar.map((d) => jsonOku<IlhamFikir[]>(path.join(ARSIV(), d), [])))).flat();
+  liste.sort((a, b) => b.tarih.localeCompare(a.tarih));
+  for (const f of liste) {
+    f.oy = durum[f.id]?.oy;
+    if (!f.tema || !TEMA_KODLARI.includes(f.tema)) f.tema = temaBul(f);
+  }
+  onbellek = { imza, liste };
+  return liste;
+}
+
+/** Var olan fikirlerin alanlarını (görsel vb.) kendi ay dosyalarında günceller. */
+async function fikirleriGuncelle(degisen: IlhamFikir[]) {
+  const aylar = new Map<string, Map<string, IlhamFikir>>();
+  for (const f of degisen) {
+    const ay = ayOf(f.tarih);
+    if (!aylar.has(ay)) aylar.set(ay, new Map());
+    aylar.get(ay)!.set(f.id, f);
+  }
+  for (const [ay, m] of aylar) {
+    const l = await jsonOku<IlhamFikir[]>(ayDosyasi(ay), []);
+    await jsonYaz(
+      ayDosyasi(ay),
+      l.map((x) => {
+        const y = m.get(x.id);
+        return y ? { ...x, gorsel: y.gorsel, tema: y.tema } : x;
+      })
+    );
+  }
+}
+
+/** Tekrar kontrolü için link anahtarı: www / utm / twitter↔x / threads.net↔com farkları yok sayılır. */
+export function kanonikLink(url: string, baslik = ""): string {
+  try {
+    const u = new URL(url.trim());
+    const host = u.hostname.toLowerCase().replace(/^www\./, "").replace(/^(mobile\.)?twitter\.com$/, "x.com").replace(/^threads\.net$/, "threads.com");
+    let yol = u.pathname.replace(/\/+$/, "");
+    // Sürüm notu / haber sayfaları: aynı sayfada her hafta YENİ bir güncelleme olur → başlıkla ayır
+    const guncellemeSayfasi = /changelog|release|news|whats-new|updates?$/i.test(yol);
+    if (host === "github.com" && !guncellemeSayfasi) {
+      const p = yol.split("/").filter(Boolean);
+      if (p.length >= 2) yol = `/${p[0]}/${p[1]}`;
+    }
+    for (const k of [...u.searchParams.keys()]) if (/^(utm_.*|ref|s|t|si|igsh|fbclid)$/i.test(k)) u.searchParams.delete(k);
+    const q = u.searchParams.toString();
+    return `${host}${yol}${q ? `?${q}` : ""}`.toLowerCase() + (guncellemeSayfasi ? `#${norm(baslik).slice(0, 60)}` : "");
+  } catch {
+    return url.toLowerCase();
+  }
+}
+
+/**
+ * GitHub deposunu gerçekten kontrol et (yıldız, açılış, son güncelleme). Ağ / sınır sorununda null (fikir yine eklenir).
+ * Karar: yok / arşivlenmiş → at; 45 günden eski VE 14 gündür dokunulmamış → "herkesin bildiği eski şey", at.
+ */
+async function githubDogrula(url: string): Promise<{ durum: "yok" | "eski" | "tamam"; yildiz?: number; olusturma?: string } | null> {
+  const m = url.match(/^https:\/\/github\.com\/([^/]+)\/([^/#?]+)/i);
+  if (!m || /^(orgs|topics|trending|search|features|collections|sponsors|marketplace)$/i.test(m[1])) return null;
+  try {
+    const r = await fetch(`https://api.github.com/repos/${m[1]}/${m[2].replace(/\.git$/, "")}`, {
+      headers: { "User-Agent": "ilham-perisi", Accept: "application/vnd.github+json", ...(process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}) },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (r.status === 404) return { durum: "yok" };
+    if (!r.ok) return null;
+    const j = (await r.json()) as { archived?: boolean; stargazers_count?: number; created_at?: string; pushed_at?: string };
+    if (j.archived) return { durum: "yok" };
+    const yas = (Date.now() - new Date(j.created_at ?? 0).getTime()) / 864e5;
+    const dokunma = (Date.now() - new Date(j.pushed_at ?? 0).getTime()) / 864e5;
+    return { durum: yas > 45 && dokunma > 14 ? "eski" : "tamam", yildiz: j.stargazers_count, olusturma: j.created_at?.slice(0, 10) };
+  } catch {
+    return null;
+  }
+}
 
 const KATEGORI: IlhamKategori[] = ["claude", "github", "x", "dunya"];
 const sinirla = (n: unknown) => Math.min(5, Math.max(1, Math.round(Number(n) || 3)));
 const metin = (v: unknown, uz: number) => (typeof v === "string" ? v.trim().slice(0, uz) : "");
 
-/** Model çıktısını doğrular; bozuk / linksiz / tekrar eden fikirleri atar. Eklenen sayıyı döndürür. */
+/** Model çıktısını doğrular; bozuk / linksiz / tekrar eden / eski fikirleri atar. Eklenen sayıyı döndürür. */
 export async function ilhamEkle(ham: unknown[], tur: Omit<IlhamTur, "adet">): Promise<number> {
   const projeAnahtar = new Set(ilhamProjeleri().map((p) => p.anahtar));
   const mevcut = await ilhamFikirleri();
-  const gorulen = new Set(mevcut.flatMap((f) => [f.url.toLowerCase().replace(/\/+$/, ""), f.baslik.toLocaleLowerCase("tr")]));
+  // Bütün arşive karşı (eskiden yalnız son 600'e bakıyordu → silinenler "yeni" diye geri geliyordu)
+  const gorulen = new Set(mevcut.flatMap((f) => [kanonikLink(f.url, f.baslik), norm(f.baslik)]));
+  const paylasimlar = new Set(mevcut.map((f) => f.paylasim).filter(Boolean).map((p) => kanonikLink(p!)));
   const simdi = new Date().toISOString();
   const yeni: IlhamFikir[] = [];
+  let atilan = 0;
   for (const h of ham) {
     if (!h || typeof h !== "object") continue;
     const o = h as Record<string, unknown>;
     const url = metin(o.url, 500);
     const baslik = metin(o.baslik, 140);
-    if (!/^https?:\/\/\S+$/i.test(url) || !baslik) continue;
-    const anahtarUrl = url.toLowerCase().replace(/\/+$/, "");
-    if (gorulen.has(anahtarUrl) || gorulen.has(baslik.toLocaleLowerCase("tr"))) continue;
+    if (!/^https:\/\/\S+$/i.test(url) || !baslik) continue;
+    const anahtarUrl = kanonikLink(url, baslik);
+    if (gorulen.has(anahtarUrl) || gorulen.has(norm(baslik))) continue;
+    let etiketler = Array.isArray(o.etiketler) ? o.etiketler.map((e) => metin(e, 30)).filter(Boolean).slice(0, 6) : [];
+    let etki = metin(o.etki, 80) || undefined;
+    // GitHub: gerçekten var mı, gerçekten yeni mi? (konu araştırmalarında eski ama işe yarar araç olabilir → atma)
+    const d = await githubDogrula(url);
+    if (d?.durum === "yok") {
+      atilan += 1;
+      continue;
+    }
+    if (d?.durum === "eski" && !tur.konu) {
+      atilan += 1;
+      continue;
+    }
+    if (d) {
+      const eskiMi = d.olusturma ? (Date.now() - new Date(d.olusturma).getTime()) / 864e5 > 30 : false;
+      if (eskiMi || (d.yildiz ?? 0) > 1500) etiketler = etiketler.filter((e) => !/gizli|cevher/i.test(e));
+      if (eskiMi && !etiketler.includes("bilinen proje")) etiketler.push("bilinen proje");
+      if (d.yildiz !== undefined && !/★/.test(etki ?? "")) etki = `${d.yildiz.toLocaleString("tr-TR")}★${etki ? ` · ${etki}` : ""}`.slice(0, 80);
+    }
+    let paylasim = /^https:\/\/(www\.)?(threads\.(com|net)|x\.com|twitter\.com)\//i.test(metin(o.paylasim, 300)) ? metin(o.paylasim, 300) : undefined;
+    if (paylasim && paylasimlar.has(kanonikLink(paylasim))) paylasim = undefined; // aynı paylaşım 4 fikre kaynak olmasın
+    if (paylasim) paylasimlar.add(kanonikLink(paylasim));
     gorulen.add(anahtarUrl);
+    gorulen.add(norm(baslik));
     const kat = String(o.kategori ?? "").toLowerCase() as IlhamKategori;
-    yeni.push({
+    const f: IlhamFikir = {
       id: `${Date.now().toString(36)}-${yeni.length}`,
       tarih: simdi,
       baslik,
@@ -112,44 +264,53 @@ export async function ilhamEkle(ham: unknown[], tur: Omit<IlhamTur, "adet">): Pr
       bize_fikir: metin(o.bize_fikir, 1200),
       fayda: sinirla(o.fayda),
       zorluk: sinirla(o.zorluk),
-      etiketler: Array.isArray(o.etiketler) ? o.etiketler.map((e) => metin(e, 30)).filter(Boolean).slice(0, 6) : [],
+      etiketler,
       nasil: Array.isArray(o.nasil) ? o.nasil.map((e) => metin(e, 240)).filter(Boolean).slice(0, 6) : [],
       sure: metin(o.sure, 30) || undefined,
-      etki: metin(o.etki, 80) || undefined,
+      etki,
       nasil_yapilmis: metin(o.nasil_yapilmis, 900) || undefined,
       sektor: metin(o.sektor, 60) || undefined,
       firsat: metin(o.firsat, 40) || undefined,
-      paylasim: /^https:\/\/(www\.)?(threads\.(com|net)|x\.com|twitter\.com)\//i.test(metin(o.paylasim, 300)) ? metin(o.paylasim, 300) : undefined,
+      paylasim,
       gorsel: /^https:\/\/\S+$/i.test(metin(o.gorsel, 500)) ? metin(o.gorsel, 500) : undefined,
       konu: tur.konu || undefined,
       projeler: (() => {
         const l = Array.isArray(o.projeler) ? o.projeler.map((e) => metin(e, 20).toLowerCase()).filter((e) => projeAnahtar.has(e)) : [];
         return l.length ? [...new Set(l)].slice(0, 4) : ["genel"];
       })(),
-    });
+    };
+    const t = metin(o.tema, 30).toLowerCase();
+    f.tema = TEMA_KODLARI.includes(t) && t !== "diger" ? t : temaBul(f);
+    yeni.push(f);
   }
-  await jsonYaz(DOSYA(), [...yeni, ...mevcut].slice(0, AZAMI));
+  if (yeni.length) {
+    const ay = ayOf(simdi);
+    const l = await jsonOku<IlhamFikir[]>(ayDosyasi(ay), []);
+    await jsonYaz(ayDosyasi(ay), [...yeni, ...l]);
+  }
+  if (atilan) console.log(`İlham: ${atilan} fikir atıldı (GitHub'da yok ya da eski)`);
   const turlar = await ilhamTurlari();
-  await jsonYaz(TURLAR(), [{ ...tur, adet: yeni.length }, ...turlar].slice(0, 200));
+  await jsonYaz(TURLAR(), [{ ...tur, adet: yeni.length }, ...turlar].slice(0, 500));
   return yeni.length;
 }
 
 export async function ilhamTurHatasi(tur: Omit<IlhamTur, "adet">) {
   const turlar = await ilhamTurlari();
-  await jsonYaz(TURLAR(), [{ ...tur, adet: 0 }, ...turlar].slice(0, 200));
+  await jsonYaz(TURLAR(), [{ ...tur, adet: 0 }, ...turlar].slice(0, 500));
 }
 
 /** Fikrin projeleri (eski kayıtlar yalnız nakliye içindi). */
 export const fikirProjeleri = (f: IlhamFikir) => (f.projeler?.length ? f.projeler : ["yukavci"]);
 
-/** Fikre oy ver (aynı oya tekrar basmak oyu kaldırır). */
+/** Fikre oy ver (aynı oya tekrar basmak oyu kaldırır). Oylar ayrı dosyada → cron yazarken kaybolmaz. */
 export async function ilhamOyla(id: string, oy: IlhamOy): Promise<IlhamOy | null> {
-  const l = await ilhamFikirleri();
-  const f = l.find((x) => x.id === id);
-  if (!f) return null;
-  f.oy = f.oy === oy ? undefined : oy;
-  await jsonYaz(DOSYA(), l);
-  return f.oy ?? null;
+  if (!(await ilhamFikirleri()).some((x) => x.id === id)) return null;
+  const durum = await jsonOku<Durum>(DURUM(), {});
+  const yeni = durum[id]?.oy === oy ? undefined : oy;
+  if (yeni) durum[id] = { ...durum[id], oy: yeni };
+  else delete durum[id];
+  await jsonYaz(DURUM(), durum);
+  return yeni ?? null;
 }
 
 /** "Peri'ye sor" kuyruğu: panelden yazılan konular dosyada bekler, cron sırayla araştırır. */
@@ -237,12 +398,14 @@ export const ilhamHaftalik = () => jsonOku<{ tarih: string; metin: string }[]>(p
 export async function ilhamGorselleriTamamla(azami = 30): Promise<number> {
   const l = await ilhamFikirleri();
   let n = 0;
+  const degisen: IlhamFikir[] = [];
   for (const f of l.slice(0, azami)) {
     if (f.gorsel) continue;
     try {
       const gh = f.url.match(/^https:\/\/github\.com\/([^/]+\/[^/#?]+)/);
       if (gh) {
         f.gorsel = `https://opengraph.githubassets.com/1/${gh[1]}`;
+        degisen.push(f);
         n += 1;
         continue;
       }
@@ -256,12 +419,13 @@ export async function ilhamGorselleriTamamla(azami = 30): Promise<number> {
       const adres = m?.[1] ? new URL(m[1].replace(/&amp;/g, "&"), f.url).href : null;
       if (adres && adres.startsWith("https://")) {
         f.gorsel = adres;
+        degisen.push(f);
         n += 1;
       }
     } catch {
       /* geç */
     }
   }
-  if (n) await jsonYaz(DOSYA(), l);
+  if (degisen.length) await fikirleriGuncelle(degisen);
   return n;
 }

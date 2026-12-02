@@ -9,6 +9,7 @@ import { spawn, spawnSync } from "child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "fs";
 import path from "path";
 import { ILHAM_DIR, fikirProjeleri, ilhamFikirleri, ilhamIstekleri, periBildir } from "@/lib/ilham";
+import { WEB_UYARI_BASLIGI, claudeAracIzinleri, tarayiciAyari, tehlikeTara } from "@/lib/ilhamTarayici";
 
 const ENV_DOSYA = process.env.ILHAM_ENV || "/home/yukavci/.ilham.env";
 
@@ -93,10 +94,8 @@ Cevabının SONUNDA dosyanın tamamını şu işaretler arasına koy:
 
   const calisma = path.join(ILHAM_DIR, "calisma");
   mkdirSync(calisma, { recursive: true });
-  const mcp = path.join(ILHAM_DIR, "mcp-calisan.json");
-  const args = ["-p", "--output-format", "json", "--max-turns", "150", ...(existsSync(mcp) ? ["--mcp-config", mcp] : []),
-    "--allowedTools", "WebSearch", "WebFetch", "Agent", "Task", ...(existsSync(mcp) ? ["mcp__tarayici"] : []),
-    "--disallowedTools", "Bash", "Edit", "Write", "Read", "Glob", "Grep", "NotebookEdit", "MultiEdit"];
+  // Girişsiz tarayıcı + yalnız okuma araçları (X/Threads oturumu proje araştırmasına verilmez)
+  const args = ["-p", "--output-format", "json", "--max-turns", "150", "--mcp-config", tarayiciAyari(false), ...claudeAracIzinleri(true)];
   const out = await new Promise<string>((coz) => {
     const p = spawn("claude", args, { cwd: calisma, env: { PATH: process.env.PATH, HOME: process.env.HOME, LANG: "C.UTF-8", CLAUDE_CODE_OAUTH_TOKEN: k }, stdio: ["pipe", "pipe", "pipe"] });
     let o = "";
@@ -123,7 +122,9 @@ Cevabının SONUNDA dosyanın tamamını şu işaretler arasına koy:
   const slug = projeSlug(is.konu.split(/[,:(—-]/)[0]);
   const dizin = path.join(ILHAM_DIR, "hafiza", "proje-dosyalari", slug);
   mkdirSync(dizin, { recursive: true });
-  writeFileSync(path.join(dizin, "DOSYA.md"), `${m[1].trim()}\n\n---\n_İlham Perisi tarafından ${new Date().toISOString().slice(0, 10)} tarihinde hazırlandı. İstek: "${is.konu}"_\n`, "utf8");
+  const tehlike = tehlikeTara(m[1]);
+  const uyari = `${WEB_UYARI_BASLIGI}${tehlike.length ? `\n>\n> 🚩 **Dikkat — şüpheli içerik bulundu:** ${tehlike.join(", ")}. Bu bölümleri uygulamadan önce mutlaka kontrol et.` : ""}\n\n`;
+  writeFileSync(path.join(dizin, "DOSYA.md"), `${uyari}${m[1].trim()}\n\n---\n_İlham Perisi tarafından ${new Date().toISOString().slice(0, 10)} tarihinde hazırlandı. İstek: "${is.konu}"_\n`, "utf8");
   writeFileSync(path.join(ILHAM_DIR, `proje-${slug}.txt`), slug);
   console.log(`Proje dosyası yazıldı: ${slug} (${m[1].length} karakter)`);
   const r = spawnSync("npm", ["run", "-s", "ts", "--", "scripts/cron-ilham-github.ts"], { encoding: "utf8", env: process.env });
