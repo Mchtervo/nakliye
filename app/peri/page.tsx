@@ -58,6 +58,18 @@ type Sekme = (typeof SEKMELER)[number]["kod"];
 
 const SAYFA_BOYU = 10;
 
+/** "Hangi yapay zekâ" süzgeci: fikrin metninde geçen model / firma adlarından bulunur. */
+const MODELLER = [
+  { kod: "claude", ad: "Claude", ikon: "🟠", kalip: /(claude|anthropic|opus|sonnet|haiku|fable)/i },
+  { kod: "openai", ad: "ChatGPT / OpenAI", ikon: "🟢", kalip: /(gpt|chatgpt|openai|sora|codex)/i },
+  { kod: "gemini", ad: "Gemini / Google", ikon: "🔵", kalip: /(gemini|google|deepmind|veo|nano banana|imagen)/i },
+  { kod: "grok", ad: "Grok", ikon: "⚫", kalip: /(grok|xai)/i },
+  { kod: "cin", ad: "DeepSeek / Qwen / Kimi", ikon: "🔴", kalip: /(deepseek|qwen|kimi|glm|minimax|hailuo|seedance|kling)/i },
+  { kod: "acik", ad: "Açık kaynak", ikon: "🟣", kalip: /(open[- ]?source|açık kaynak|llama|mistral|ollama|gemma|hugging ?face)/i },
+  { kod: "video", ad: "Video & görsel", ikon: "🎬", kalip: /(video|görsel|image|midjourney|flux|runway|kling|veo|sora|higgsfield|comfyui|remotion|avatar)/i },
+] as const;
+const modelMetni = (f: IlhamFikir) => `${f.baslik} ${f.ne_yapmislar} ${f.nasil_yapilmis ?? ""} ${(f.etiketler ?? []).join(" ")}`;
+
 const tarihYaz = (iso: string) =>
   new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
@@ -75,7 +87,7 @@ function tazeRapor(r?: { tarih: string; metin: string }) {
 const bombaMi = (f: IlhamFikir) => Boolean(f.firsat) || (f.etiketler ?? []).some((e) => /bomba/i.test(e));
 const cevherMi = (f: IlhamFikir) => (f.etiketler ?? []).some((e) => /gizli/i.test(e));
 
-type Sp = { s?: string; p?: string; k?: string; f?: string; o?: string; q?: string; ara?: string; sayfa?: string; d?: string; t?: string; g?: string };
+type Sp = { s?: string; p?: string; k?: string; f?: string; o?: string; q?: string; ara?: string; sayfa?: string; d?: string; t?: string; g?: string; m?: string };
 
 function Puan({ n, renk }: { n: number; renk: string }) {
   return (
@@ -136,7 +148,9 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
   const firsatTuru = sp.t === "cevher" ? "cevher" : sp.t === "yap" ? "yap" : "bomba";
 
   let liste = tum.filter((f) => f.oy !== "begenme");
-  if (sekme === "akis") liste = liste.filter((f) => (!proje || fikirProjeleri(f).includes(proje.anahtar)) && (!kat || f.kategori === kat));
+  const model = MODELLER.find((x) => x.kod === sp.m) ?? null;
+  if (sekme === "akis")
+    liste = liste.filter((f) => (!proje || fikirProjeleri(f).includes(proje.anahtar)) && (!kat || f.kategori === kat) && (!model || model.kalip.test(modelMetni(f))));
   if (sekme === "firsat") liste = tum.filter((f) => (firsatTuru === "yap" ? f.oy === "yap" : firsatTuru === "cevher" ? cevherMi(f) : bombaMi(f)));
   if (sekme === "sor")
     liste = ara || konuSecili
@@ -386,9 +400,22 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
                 )
               )}
             </div>
+            <div className="-mx-4 mt-1.5 flex items-center gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+              <span className="shrink-0 text-[11.5px] font-black uppercase tracking-wider text-[#6b7290]">🤖 Yapay zekâ</span>
+              {MODELLER.map((x) =>
+                cip(
+                  model?.kod === x.kod,
+                  bag({ s: "akis", p: proje?.anahtar, k: kat ?? undefined, o: sp.o, m: model?.kod === x.kod ? undefined : x.kod }),
+                  <>
+                    {x.ikon} {x.ad} <span className="opacity-60">{tum.filter((f) => x.kalip.test(modelMetni(f))).length}</span>
+                  </>,
+                  "#0e1534"
+                )
+              )}
+            </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              {(Object.keys(KAT) as IlhamKategori[]).map((k) => cip(kat === k, bag({ s: "akis", p: proje?.anahtar, k: kat === k ? undefined : k, o: sp.o }), `${KAT[k].ikon} ${KAT[k].ad}`, "#0e1534"))}
-              {cip(sp.o === "iyi", bag({ s: "akis", p: proje?.anahtar, k: kat ?? undefined, o: sp.o === "iyi" ? undefined : "iyi" }), "⭐ En faydalı önce", "#f59e0b")}
+              {(Object.keys(KAT) as IlhamKategori[]).map((k) => cip(kat === k, bag({ s: "akis", p: proje?.anahtar, k: kat === k ? undefined : k, o: sp.o, m: model?.kod }), `${KAT[k].ikon} ${KAT[k].ad}`, "#0e1534"))}
+              {cip(sp.o === "iyi", bag({ s: "akis", p: proje?.anahtar, k: kat ?? undefined, o: sp.o === "iyi" ? undefined : "iyi", m: model?.kod }), "⭐ En faydalı önce", "#f59e0b")}
             </div>
             {kartlar}
           </>
