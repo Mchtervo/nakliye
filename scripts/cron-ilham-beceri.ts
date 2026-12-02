@@ -40,7 +40,14 @@ async function main() {
   const tum = await ilhamFikirleri();
   const calisma = path.join(ILHAM_DIR, "calisma");
   mkdirSync(calisma, { recursive: true });
-  for (const b of beceriler) {
+  // Her gece: viral-motion (öncelik) + sıradaki 1 yetenek; komut satırından ad verilirse yalnız o
+  const istenen = process.argv.slice(2);
+  const gun = Math.floor(Date.now() / 864e5);
+  const digerleri = beceriler.filter((b) => b.ad !== "viral-motion");
+  const bugun = istenen.length
+    ? beceriler.filter((b) => istenen.includes(b.ad))
+    : [...beceriler.filter((b) => b.ad === "viral-motion"), ...(digerleri.length ? [digerleri[gun % digerleri.length]] : [])];
+  for (const b of bugun) {
     const hedef = path.join(ILHAM_DIR, "hafiza", "skills", b.ad, "SKILL.md");
     const mevcut = existsSync(hedef) ? readFileSync(hedef, "utf8") : "";
     const ilgili = tum

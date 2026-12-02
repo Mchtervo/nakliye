@@ -91,12 +91,14 @@ async function main() {
   const konuMetni = KONU
     ? `## ÖZEL ARAŞTIRMA (patron sordu): "${KONU}"\nBu turda SADECE bu konuya odaklan: dünyada bu konuda yapılmış en iyi / en çok ses getiren uygulamalar, GitHub projeleri (yıldız sayısıyla), X'te konuşulan örnekler, bunlar NASIL yapılmış (araç, model, mimari) ve biz bunu NASIL yaparız. 8-12 fikir getir; her birinin etiketlerine "${KONU.slice(0, 30)}" ekle. Yukarıdaki genel odak ve öne çıkan proje kuralını bu tur için yok say.`
     : "";
+  const nabiz = await import("@/lib/ilhamNabiz").then((m) => m.yukAvcisiNabzi()).catch(() => "");
   const sablon = readFileSync(path.join(process.cwd(), "deploy/ilham/gorev.md"), "utf8");
   // Fonksiyonlu replace: indirilen metindeki "$&" gibi kalıplar bozulmasın
   const istem = sablon
     .replace("{{PROJELER}}", () => projeMetni)
     .replace("{{ONE_CIKAN}}", () => (oneCikan ? `${oneCikan.ad} (${oneCikan.anahtar})` : "Yük Avcısı"))
     .replace("{{TERCIHLER}}", () => tercihler)
+    .replace("{{NABIZ}}", () => nabiz || "(Bu tur veri alınamadı.)")
     .replace("{{ODAK}}", () => odak)
     .replace("{{KONU}}", () => konuMetni)
     .replace("{{KAYNAK_PAKETI}}", () => (KONU ? "(Özel araştırma turu — konuya göre kendin ara.)" : paket))

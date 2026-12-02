@@ -43,6 +43,13 @@ geliştiriyoruz. Üzerinde çalıştığımız projeler:
 Her fikri hangi projemize yaradığıyla eşleştir. Bu turda özellikle **{{ONE_CIKAN}}** projesine
 yarayacak en az 2 fikir bul; diğer projeleri de unutma.
 
+## Gerçek dertler — sistemlerimizin bugünkü nabzı
+
+{{NABIZ}}
+
+Bu rakamlardaki sorunlara (çok elenen ilan türleri, hata sebepleri, yapay zekâ maliyeti) çözüm getirecek
+araç / yöntem / model gördüğünde öncelik ver ve fikirde hangi rakamı düzelteceğini söyle.
+
 ## Bu turun odağı
 
 {{ODAK}}

@@ -2,8 +2,99 @@
   {
     "ad": "viral-motion",
     "baslik": "Viral video motion efektleri (Reels / Shorts / TikTok)",
-    "etiketler": ["viral", "video", "motion", "animasyon", "remotion", "after effects", "altyazı", "kinetik", "reels", "shorts"],
-    "projeler": ["viral", "redmedya"],
+    "etiketler": [
+      "viral",
+      "video",
+      "motion",
+      "animasyon",
+      "remotion",
+      "after effects",
+      "altyazı",
+      "kinetik",
+      "reels",
+      "shorts"
+    ],
+    "projeler": [
+      "viral",
+      "redmedya"
+    ],
     "kapsam": "Konuşmacı videosunu viral kısa videoya çevirmenin A'dan Z'ye tüm teknikleri: konuşmadan kelime-kelime zamanlı altyazı (Whisper vb. kelime zaman damgaları), kinetik tipografi (kelime vurgulama, pop/bounce/scale, renk vurgusu, emoji patlaması), cümleye uygun motion grafik ve ikon/görsel yerleştirme, zoom punch-in / ken burns / sarsıntı, geçişler (whip, glitch, flash), B-roll ve yapay zekâ görsel üretimi, ses efektleri (whoosh, pop) ve müzik ritmine kesme, kanca (ilk 1-3 sn) ve izlenme süresi taktikleri, 9:16 güvenli alanlar. Araçlar ve kod: Remotion (React), HTML/CSS/GSAP/SVG ile kodla animasyon, fframes, Lottie, ffmpeg (drawtext, ASS altyazı, zoompan, xfade), After Effects (ifadeler/expressions, MOGRT şablonları, ExtendScript ile otomasyon, Essential Graphics), Premiere / CapCut iş akışları. Her teknik için: ne zaman kullanılır, nasıl yapılır (kısa kod / adım), hangi araçla, örnek kaynak linki."
+  },
+  {
+    "ad": "claude-code-ustaligi",
+    "baslik": "Claude Code ustalığı (ajan ekipleri, skills, hooks, MCP, en iyi iş akışları)",
+    "etiketler": [
+      "claude code",
+      "skill",
+      "mcp",
+      "hook",
+      "agent",
+      "ajan",
+      "subagent",
+      "claude"
+    ],
+    "projeler": [
+      "genel"
+    ],
+    "kapsam": "Claude Code'u en verimli kullanmanın A-Z'si: CLAUDE.md yazımı, skills / plugins / hooks / slash komutları, MCP sunucuları, alt ajanlar ve ajan ekipleri, paralel çalışma, planlama, test ve doğrulama döngüleri, başsız (-p) ve zamanlanmış kullanım, maliyet ve bağlam yönetimi; Anthropic ekibinin ve Claude Code'u yapan Boris Cherny'nin paylaştığı yöntemler, topluluğun en çok yıldız alan kurulumları. Her teknik: ne işe yarar, nasıl kurulur (dosya / komut), ne zaman kullanılır."
+  },
+  {
+    "ad": "instagram-satis-dm",
+    "baslik": "Instagram / WhatsApp yapay zekâ satış asistanı (DM, yorumdan DM, teklif)",
+    "etiketler": [
+      "instagram",
+      "dm",
+      "whatsapp",
+      "satış",
+      "teklif",
+      "manychat",
+      "müşteri",
+      "randevu"
+    ],
+    "projeler": [
+      "redmedya",
+      "mertcanfilo"
+    ],
+    "kapsam": "Düğün foto-video (Red Media) ve aylık araç kiralama (Mertcan Filo) için mesajla satış yapan yapay zekânın A-Z'si: Instagram Graph API ile DM ve yorum olayları (webhook), 'yoruma kelime yaz → DM gelsin' akışı, 24 saat mesaj kuralı ve izinler, WhatsApp Business / Cloud API, satış konuşması kurgusu (soru sırası, itiraz karşılama, fiyatı ne zaman söyleme), teklif sayfası ve randevuya çevirme, insan devri, takip mesajları, ölçüm. Resmi Meta dokümanlarına dayan; Meta kurallarını çiğneyen yöntem önerme."
+  },
+  {
+    "ad": "panel-tasarim",
+    "baslik": "Göz alıcı yönetim paneli ve arayüz tasarımı (dashboard, grafik, animasyon)",
+    "etiketler": [
+      "dashboard",
+      "panel",
+      "arayüz",
+      "ui",
+      "tasarım",
+      "grafik",
+      "animasyon",
+      "tailwind",
+      "shadcn"
+    ],
+    "projeler": [
+      "yukavci",
+      "mertcanfilo",
+      "redmedya"
+    ],
+    "kapsam": "Next.js + Tailwind (ve PHP paneller) için 'yapay zekâ yaptı' gibi görünmeyen, şık ve hızlı panel tasarımının A-Z'si: yerleşim ve hiyerarşi, kart ve tablo desenleri, sayı ve grafik gösterimi (Recharts vb.), mikro animasyonlar (Motion / CSS), mobil öncelik, koyu-açık tema, erişilebilirlik ve kontrast, boş / yükleniyor / hata durumları; X / Threads / Dribbble'da paylaşılan dikkat çekici dashboard örneklerinden çıkarılan dersler, en çok yıldızlı açık kaynak bileşen kütüphaneleri."
+  },
+  {
+    "ad": "yuk-ilan-okuma",
+    "baslik": "Mesajlardan yapay zekâyla veri çıkarma (yük ilanı okuma) — doğruluk ve maliyet",
+    "etiketler": [
+      "ilan",
+      "extraction",
+      "çıkarma",
+      "ocr",
+      "maliyet",
+      "model",
+      "haiku",
+      "prompt",
+      "eval"
+    ],
+    "projeler": [
+      "yukavci"
+    ],
+    "kapsam": "WhatsApp / Telegram / Facebook grup mesajlarından yük ilanını (güzergah, fiyat, tonaj, telefon) LLM ile doğru ve ucuz çıkarmanın A-Z'si: yapılandırılmış çıktı / JSON şema, prompt önbellekleme, toplu işleme (batch), ucuz model + pahalı model kademesi, ön filtre ve tekrar ayıklama, değerlendirme seti (eval) kurup doğruluk ölçme, Türkçe yer adı / ilçe normalleştirme, maliyet izleme. Yeni çıkan ucuz modeller ve gerçek dünya örnekleri."
   }
 ]
