@@ -241,14 +241,14 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
                       ))}
                     </div>
                     {f.nasil && f.nasil.length > 0 && (
-                      <details className="mt-2 rounded-xl bg-white/[0.06] px-3 py-2 text-[13px] text-[#e0e7ff]">
-                        <summary className="cursor-pointer font-extrabold text-white">🛠️ Nasıl yaparız{f.sure ? ` · ⏱️ ${f.sure}` : ""}</summary>
+                      <div className="mt-2 rounded-xl bg-white/[0.06] px-3 py-2 text-[13px] text-[#e0e7ff]">
+                        <p className="font-extrabold text-white">🛠️ Nasıl yaparız{f.sure ? ` · ⏱️ ${f.sure}` : ""}</p>
                         <ol className="mt-1.5 list-decimal space-y-1 pl-5">
                           {f.nasil.map((a) => (
                             <li key={a}>{a}</li>
                           ))}
                         </ol>
-                      </details>
+                      </div>
                     )}
                     <a href={f.url} target="_blank" rel="noopener noreferrer" className="mt-2.5 inline-block text-[13px] font-bold text-[#fde68a]">
                       Kaynağa git ↗

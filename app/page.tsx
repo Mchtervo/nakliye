@@ -17,6 +17,7 @@ import { yeniIlanSinir } from "@/lib/ilanTazelik";
 import { ayNetleri } from "@/lib/krediKarti";
 import { yuklerAcikMi } from "@/lib/uyeIlan";
 import TirlarOzeti from "@/components/ana/TirlarOzeti";
+import IlhamKarti from "@/components/ana/IlhamKarti";
 
 export const dynamic = "force-dynamic";
 
@@ -155,9 +156,16 @@ export default async function PanelSayfasi() {
       alacaklar={firmaAlacaklari}
       acikAnahtar={pushAcikAnahtar()}
       tirlar={
-        <Suspense fallback={<div className="ana-iskelet h-40" />}>
-          <TirlarOzeti />
-        </Suspense>
+        <>
+          {b.rol === "admin" && (
+            <Suspense fallback={null}>
+              <IlhamKarti />
+            </Suspense>
+          )}
+          <Suspense fallback={<div className="ana-iskelet h-40" />}>
+            <TirlarOzeti />
+          </Suspense>
+        </>
       }
     />
   );

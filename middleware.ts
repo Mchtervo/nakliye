@@ -26,6 +26,13 @@ function uyeyeKapali(yol: string, yoneticiGoruyor: boolean): boolean {
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
+  // İlham Perisi kendi adresinde (peri.<alan>): kök adres doğrudan uygulamayı açar
+  if ((req.headers.get("host") ?? "").startsWith("peri.") && pathname === "/") {
+    const u = req.nextUrl.clone();
+    u.pathname = "/peri";
+    return NextResponse.redirect(u);
+  }
+
   if (
     pathname.startsWith("/giris") ||
     pathname === "/kayit" ||

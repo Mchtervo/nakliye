@@ -138,6 +138,22 @@ async function main() {
   }
   const adet = await ilhamEkle(veri.fikirler, { tarih, odak, ozet: String(veri.ozet ?? "").slice(0, 600), sureSn, konu: KONU || undefined });
   console.log(`İlham turu bitti: ${adet} yeni fikir, ${sureSn} sn`);
+  if (adet > 0) await turBildirimi(adet).catch((e) => console.log("İlham bildirim hatası:", e instanceof Error ? e.message : e));
+}
+
+/** Her turdan sonra yöneticinin telefonuna: "💡 Yeni ilham: şunun, bunun hakkında". */
+async function turBildirimi(adet: number) {
+  const { pushGonder, pushKullanilabilir } = await import("@/lib/bildirim/push");
+  if (!pushKullanilabilir()) return;
+  const yeni = (await ilhamFikirleri()).slice(0, adet).sort((a, b) => b.fayda - a.fayda);
+  const site = (process.env.SITE_URL || "").replace(/\/$/, "");
+  const url = site ? `${site.replace("://", "://peri.")}/peri` : "/peri";
+  await pushGonder({
+    baslik: KONU ? `🔎 "${KONU.slice(0, 40)}" araştırması bitti: ${adet} fikir` : `💡 Yeni ilham: ${adet} fikir`,
+    metin: yeni.slice(0, 3).map((f) => `• ${f.baslik}`).join("\n"),
+    detay: yeni.map((f) => `• ${f.baslik}\n  → ${f.bize_fikir}`).join("\n\n"),
+    url,
+  });
 }
 
 main().then(
