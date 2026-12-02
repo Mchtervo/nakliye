@@ -183,3 +183,6 @@ export async function periBildir(icerik: { baslik: string; metin: string; url?: 
   if (olu.length) await jsonYaz(ABONELER(), l.filter((a) => !olu.includes(a.endpoint)));
   return n;
 }
+
+/** Pazar raporları ("Haftanın efsaneleri"), en yeni önce. */
+export const ilhamHaftalik = () => jsonOku<{ tarih: string; metin: string }[]>(path.join(ILHAM_DIR, "haftalik.json"), []);

@@ -6,7 +6,7 @@ import FikirIslemleri from "@/components/peri/FikirIslemleri";
 import PeriyeSor from "@/components/peri/PeriyeSor";
 import PeriBildirim from "@/components/peri/PeriBildirim";
 import { pushAcikAnahtar } from "@/lib/bildirim/push";
-import { fikirProjeleri, ilhamFikirleri, ilhamIstekleri, ilhamProjeleri, ilhamTurlari, type IlhamKategori } from "@/lib/ilham";
+import { fikirProjeleri, ilhamFikirleri, ilhamHaftalik, ilhamIstekleri, ilhamProjeleri, ilhamTurlari, type IlhamKategori } from "@/lib/ilham";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +44,10 @@ const cubuk = (n: number, renk: string) => (
   </span>
 );
 
+function taze(r?: { tarih: string; metin: string }) {
+  return r && Date.now() - new Date(r.tarih).getTime() < 8 * 864e5 ? r : null;
+}
+
 function sonHaftaSayisi(l: { tarih: string }[]) {
   const sinir = Date.now() - 7 * 864e5;
   return l.filter((f) => new Date(f.tarih).getTime() >= sinir).length;
@@ -53,7 +57,8 @@ type Sp = { g?: string; p?: string; k?: string; s?: string; o?: string; q?: stri
 
 export default async function IlhamPerisi({ searchParams }: { searchParams: Promise<Sp> }) {
   const sp = await searchParams;
-  const [tum, turlar, istekler] = await Promise.all([ilhamFikirleri(), ilhamTurlari(), ilhamIstekleri()]);
+  const [tum, turlar, istekler, haftalik] = await Promise.all([ilhamFikirleri(), ilhamTurlari(), ilhamIstekleri(), ilhamHaftalik()]);
+  const sonRapor = taze(haftalik[0]);
   const konuSecili = sp.q ? istekler.find((x) => x.id === sp.q)?.konu ?? null : null;
   const projeler = ilhamProjeleri();
   const projeAd = new Map(projeler.map((p) => [p.anahtar, p]));
@@ -121,6 +126,12 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
           </p>
         )}
 
+        {sonRapor && (
+          <section className="mt-4 rounded-[1.3rem] p-4 text-[#1e1b4b] shadow-lg" style={{ background: "linear-gradient(135deg, #fde68a, #fbbf24)" }}>
+            <p className="text-[12px] font-black uppercase tracking-[0.16em]">🏆 Haftanın efsaneleri · {tarihYaz(sonRapor.tarih)}</p>
+            <div className="mt-2 whitespace-pre-wrap text-[13.5px] leading-relaxed">{sonRapor.metin.replace(/\*\*/g, "").replace(/^#+\s*/gm, "")}</div>
+          </section>
+        )}
         <form action="/peri" className="mt-4 flex gap-2">
           <input
             name="ara"

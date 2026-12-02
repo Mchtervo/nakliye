@@ -67,6 +67,13 @@ yarayacak en az 2 fikir bul; diğer projeleri de unutma.
      `browser_snapshot` ile oku; gereksiz ekran görüntüsü alma. Giriş / şifre / robot doğrulaması isteyen
      sayfada DUR ve geç — asla giriş yapmaya, doğrulamayı aşmaya çalışma.
    - Haber siteleri (The Verge AI, TechCrunch AI, VentureBeat AI) — son 3 günün yapay zekâ haberleri.
+   - **YouTube:** WebSearch ile son günlerin "Claude Code", "AI agent", "MCP" videoları (yeni yöntemler çoğu
+     zaman önce videoda anlatılır). Videonun anlattığı yöntemi / aracı bul, asıl kaynağını (GitHub, blog) ver.
+5. **Rakip takibi (öne çıkan proje için her tur):** Öne çıkan projemizin Türkiye'deki ve dünyadaki 2-3 rakibine
+   bak (nakliye / yük borsası uygulamaları, Ankara düğün fotoğraf-video firmaları ve Instagram'ları, aylık araç
+   kiralama siteleri…): yeni özellik, fiyat, kampanya, müşteriye nasıl sunuyorlar. Bulduğun somut şeyi fikir
+   yap, etiketine "rakip" ekle. Rakibin adını arama sorgusunda kullanabilirsin; ama bizim firma / kişi
+   adlarımızı aramalarda kullanma.
    - Projelerimizin alanlarında (nakliye, araç kiralama, düğün fotoğrafçılığı / Instagram satış, oyun
      yardımcıları, küçük işletme otomasyonu) yapay zekâ ile yapılan etkileyici işler.
 4. **Topluluklar ve sıcak listeler:**
