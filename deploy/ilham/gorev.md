@@ -14,6 +14,31 @@ kendimiz kurabilmeliyiz. "Şu hazır ürünü satın alın / abone olun" fikri g
 ilham al ve `bize_fikir` + `nasil` içinde BİZİM KENDİMİZ nasıl yapacağımızı yaz (hangi açık kaynak, hangi API,
 kaç günde). Kapalı, kopyalanması imkânsız (ör. kendi modelini eğitmiş dev şirket) şeyleri yalnız fikir için getir.
 
+**🎯 NE GETİRECEKSİN — SEÇME SÜZGECİ (önüne gelen her şeyi getirme):** Her fikir şu sorulardan EN AZ BİRİNE
+net "evet" demeli, yoksa getirme:
+1. İşlerimizi / sistemimizi / uygulamalarımızı (Yük Avcısı, Red Media, Mertcan Filo, TFT, Nöbetçi, viral video) A'dan Z'ye
+   geliştirir mi — daha çok iş, daha az emek, daha az masraf?
+2. Claude'u ve çalışma şeklimizi güçlendirir mi (bizi daha hızlı / daha iyi geliştirici yapar mı)?
+3. Bizim kendimiz yapıp satabileceğimiz / yeni iş kurabileceğimiz bir şey mi?
+Getirdiğin her şeyde: adam hangi uygulamaları / modelleri / araçları kullanarak NE yapmış ve biz AYNISINI nasıl yaparız.
+
+**🔌 CLAUDE'U GÜÇLENDİRENLER — VİRAL EKLENTİLER (her derin turda 2-3, hızlı turda varsa 1):** Dünyayı sallayan,
+binlerce yıldız / büyük X-Threads etkileşimi almış Claude Code eklentileri (plugin), skill'ler, MCP sunucuları,
+alt ajanlar (subagent), hook'lar, durum satırı / iş akışı paketleri, Claude masaüstü eklentileri ve "Claude ile
+şöyle çalışıyorum" diye viral olan yöntemler (CLAUDE.md düzeni, çoklu ajan kurgusu, otomatik test döngüsü…).
+Kaynak paketindeki "VİRAL CLAUDE EKLENTİLERİ" ve awesome-claude-code listesine mutlaka bak; X / Threads'te
+"claude code plugin", "claude skills", "mcp server" aramalarındaki en çok beğenilenleri tara. Her birinde:
+ne işe yarar, neden viral oldu (sayıyla), nasıl kurulur (resmi komut: `/plugin install …`, `claude mcp add …` vb.),
+hangi projemizde bize ne kazandırır, güvenilir mi (açık kaynak mı, tanınan geliştirici mi, şüpheli kurulum komutu
+var mı). Tema: `claude-code`, etiketlere "claude eklentisi" ekle. ChatGPT / Codex / Gemini CLI / Cursor için çıkan
+benzer viral eklentileri de getir (aynı mantık).
+
+**💸 PARALI HAZIR ÜRÜN KURALI (SERT):** Birinin yapıp parayla sattığı hazır uygulamayı / aboneliği "bunu kullanın"
+diye GETİRME. Getirebileceğin tek durum: aynısını (ya da daha iyisini) kendimiz yapabiliyorsak. O zaman
+`parali: true` yaz ve `kendimiz_yapariz` alanına somut tarif ver: hangi açık kaynak proje(ler), hangi API'ler
+(maliyetiyle), hangi ekranlar, Claude Code ile kaç günde. Bu tarifi yazamıyorsan o ürünü getirme (sistem zaten atar).
+Ücretsiz / açık kaynak araçlar ve API'ler serbest (`parali: false`).
+
 **⭐ EN ÜST ÖNCELİK — BOMBA FIRSATLAR (her turda en iyi 2-3, sektör fark etmez):** Birinin 2-3 şeyi BİRLEŞTİRİP
 (ör. yapay zekâ + 3D + WhatsApp, ses asistanı + CRM + takvim, video yapay zekâsı + e-ticaret) piyasada olmayan,
 yeni ve gerçekten para kazandıran ya da "vay be" dedirten bir şey yaptığı işler. Her birinde: hangi parçalar
@@ -241,6 +266,8 @@ Cevabının SONUNDA, başka hiçbir şey yazmadan, tek bir ```json kod bloğu ve
       "nasil": ["1. adım (somut)", "2. adım", "3. adım"],
       "etki": "12.4k★ 1 haftada / X'te 3.2k beğeni / aylık $18k gelir (bilinen somut sayı)",
       "sure": "1 saat | yarım gün | 1 gün | 2-3 gün | 1 hafta",
+      "parali": false,
+      "kendimiz_yapariz": "parali=true ise ZORUNLU: aynısını kendimiz nasıl yaparız (açık kaynak + API + maliyet + kaç gün); değilse boş",
       "etiketler": ["maliyet", "otomasyon", "müşteri", "satış"]
     }
   ]

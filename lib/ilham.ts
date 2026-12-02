@@ -59,6 +59,10 @@ export type IlhamFikir = {
   konu?: string;
   /** Ana konu (lib/ilhamTema TEMALAR) */
   tema?: string;
+  /** Kaynak parayla satılan hazır ürünse true */
+  parali?: boolean;
+  /** Paralı ürünün aynısını kendimiz nasıl yaparız (açık kaynak + API + süre) */
+  kendimiz_yapariz?: string;
 };
 
 export type IlhamOy = "begen" | "begenme" | "yap";
@@ -230,6 +234,13 @@ export async function ilhamEkle(ham: unknown[], tur: Omit<IlhamTur, "adet">): Pr
     if (!/^https:\/\/\S+$/i.test(url) || !baslik) continue;
     const anahtarUrl = kanonikLink(url, baslik);
     if (gorulen.has(anahtarUrl) || gorulen.has(norm(baslik))) continue;
+    // Paralı hazır ürün: yalnız "aynısını kendimiz şöyle yaparız" tarifi varsa kabul
+    const parali = o.parali === true || o.parali === "true";
+    const kendimiz = metin(o.kendimiz_yapariz, 900);
+    if (parali && kendimiz.length < 40) {
+      atilan += 1;
+      continue;
+    }
     let etiketler = Array.isArray(o.etiketler) ? o.etiketler.map((e) => metin(e, 30)).filter(Boolean).slice(0, 6) : [];
     let etki = metin(o.etki, 80) || undefined;
     // GitHub: gerçekten var mı, gerçekten yeni mi? (konu araştırmalarında eski ama işe yarar araç olabilir → atma)
@@ -274,6 +285,8 @@ export async function ilhamEkle(ham: unknown[], tur: Omit<IlhamTur, "adet">): Pr
       paylasim,
       gorsel: /^https:\/\/\S+$/i.test(metin(o.gorsel, 500)) ? metin(o.gorsel, 500) : undefined,
       konu: tur.konu || undefined,
+      parali: parali || undefined,
+      kendimiz_yapariz: kendimiz || undefined,
       projeler: (() => {
         const l = Array.isArray(o.projeler) ? o.projeler.map((e) => metin(e, 20).toLowerCase()).filter((e) => projeAnahtar.has(e)) : [];
         return l.length ? [...new Set(l)].slice(0, 4) : ["genel"];
@@ -288,7 +301,7 @@ export async function ilhamEkle(ham: unknown[], tur: Omit<IlhamTur, "adet">): Pr
     const l = await jsonOku<IlhamFikir[]>(ayDosyasi(ay), []);
     await jsonYaz(ayDosyasi(ay), [...yeni, ...l]);
   }
-  if (atilan) console.log(`İlham: ${atilan} fikir atıldı (GitHub'da yok ya da eski)`);
+  if (atilan) console.log(`İlham: ${atilan} fikir atıldı (GitHub'da yok / eski ya da kendimiz yapamayacağımız paralı ürün)`);
   const turlar = await ilhamTurlari();
   await jsonYaz(TURLAR(), [{ ...tur, adet: yeni.length }, ...turlar].slice(0, 500));
   return yeni.length;

@@ -169,11 +169,39 @@ async function gizliCevherler(dizin: string): Promise<string> {
     .join("\n");
 }
 
+/**
+ * Viral Claude eklentileri: son 30 günde açılıp HIZLA yıldız toplayan Claude Code eklentileri / skill'ler /
+ * MCP sunucuları / alt ajanlar (gizli cevherlerin tersine: büyükler, "dünyayı sallayanlar"). Gün başına yıldıza göre.
+ */
+async function viralEklentiler(): Promise<string> {
+  const tarih = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+  const sorgular = ["claude code plugin", "claude skills", "claude code skill", "mcp server", "claude subagents", "claude code hooks", "agent skills", "codex cli plugin"];
+  const sonuc = new Map<string, Depo>();
+  for (const [i, k] of sorgular.entries()) {
+    await new Promise((r) => setTimeout(r, i === 0 ? 7000 : 6500)); // GitHub arama sınırı (dakikada 10)
+    const q = encodeURIComponent(`${k} created:>${tarih} stars:>80`);
+    const j = await getir(`https://api.github.com/search/repositories?q=${q}&sort=stars&order=desc&per_page=12`, 15000);
+    try {
+      for (const d of (JSON.parse(j) as { items?: Depo[] }).items ?? []) sonuc.set(d.full_name, d);
+    } catch {
+      /* oran sınırı vb. */
+    }
+  }
+  const gunluk = (d: Depo) => d.stargazers_count / Math.max(1, (Date.now() - new Date(d.created_at).getTime()) / 864e5);
+  return [...sonuc.values()]
+    .filter((d) => !/\b(download|crack|keygen|portable|installer)\b/i.test(`${d.full_name} ${d.description ?? ""}`))
+    .sort((a, b) => gunluk(b) - gunluk(a))
+    .slice(0, 15)
+    .map((d) => `- ${d.html_url} — ${d.stargazers_count}★ (günde ~${Math.round(gunluk(d))}★, açılış ${d.created_at.slice(0, 10)}) — ${(d.description ?? "").slice(0, 160)}`)
+    .join("\n");
+}
+
 export async function kaynakPaketi(dizin: string): Promise<string> {
-  const [ai, aw, gh, cc, hn, gc] = await Promise.all([aiNews(), awesomeYeni(dizin), githubTrending(), claudeCodeDegisiklik(), hackerNews(), gizliCevherler(dizin)]);
+  const [ai, aw, gh, cc, hn, [gc, ve]] = await Promise.all([aiNews(), awesomeYeni(dizin), githubTrending(), claudeCodeDegisiklik(), hackerNews(), gizliCevherler(dizin).then(async (g) => [g, await viralEklentiler()] as const)]);
   const b = (baslik: string, icerik: string) => (icerik ? `## ${baslik}\n${icerik}\n` : "");
   return [
     b("GİZLİ CEVHERLER — GitHub'da henüz az bilinen ama hızla yıldız toplayan yeni projeler (en hızlı önce)", gc),
+    b("VİRAL CLAUDE EKLENTİLERİ — son 30 günde patlayan Claude Code eklenti / skill / MCP / alt ajan depoları (günde en çok yıldız alan önce)", ve),
     b("AINews — X/Twitter'da yapay zekâ dünyasının son günleri (en çok konuşulanlar)", ai),
     b("awesome-claude-code — topluluğun Claude Code listesine YENİ eklenenler (eklenti, skill, araç)", aw),
     b("GitHub Trending — bugün en çok yıldız alanlar", gh),

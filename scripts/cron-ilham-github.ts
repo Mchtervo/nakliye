@@ -39,6 +39,7 @@ function fikirMd(f: IlhamFikir, projeAd: Map<string, string>): string {
     ...(f.nasil_yapilmis ? [``, `**🧩 Nasıl yapılmış:** ${f.nasil_yapilmis}`] : []),
     ``,
     `**Biz ne yaparız:** ${f.bize_fikir}`,
+    ...(f.kendimiz_yapariz ? [``, `**🛠️ ${f.parali ? "Paralı ürün — aynısını kendimiz nasıl yaparız" : "Kendimiz nasıl yaparız"}:** ${f.kendimiz_yapariz}`] : []),
     ...(f.nasil?.length ? [``, `**Adımlar:**`, ...f.nasil.map((a, i) => `${i + 1}. ${a}`)] : []),
     ``,
   ].join("\n");

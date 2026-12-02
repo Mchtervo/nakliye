@@ -391,6 +391,12 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
                   <p className="peri-etiket !text-[var(--p-vurgu)]">Biz ne yaparız</p>
                   <p className="mt-1.5 text-[15px] leading-relaxed">{acik.bize_fikir}</p>
                 </section>
+                {acik.kendimiz_yapariz && (
+                  <section className="mt-5 rounded-[10px] border border-[var(--p-cizgi)] bg-[var(--p-yuzey2)] p-4">
+                    <p className="peri-etiket">{acik.parali ? "Paralı ürün — aynısını kendimiz nasıl yaparız" : "Kendimiz nasıl yaparız"}</p>
+                    <p className="mt-1.5 text-[14.5px] leading-relaxed">{acik.kendimiz_yapariz}</p>
+                  </section>
+                )}
                 {acik.ne_yapmislar && (
                   <section className="mt-5">
                     <p className="peri-etiket">Ne yapmışlar</p>
@@ -435,6 +441,7 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
                     `Ne yapmışlar: ${acik.ne_yapmislar}`,
                     acik.nasil_yapilmis ? `Nasıl yapılmış: ${acik.nasil_yapilmis}` : "",
                     `Bizim için fikir: ${acik.bize_fikir}`,
+                    acik.kendimiz_yapariz ? `Kendimiz nasıl yaparız (paralı ürün kopyalanmaz, kendimiz kurarız): ${acik.kendimiz_yapariz}` : "",
                     acik.nasil?.length ? `Önerilen adımlar:\n${acik.nasil.map((a, i) => `${i + 1}. ${a}`).join("\n")}` : "",
                     `Hangi proje: ${fikirProjeleri(acik).map((pa) => projeAd.get(pa)?.ad ?? pa).join(", ")}`,
                     "Önce kaynağı incele, bizim projeye nasıl uyarlanacağını kısaca planla, sonra uygula ve gerçek akışla test et.",
