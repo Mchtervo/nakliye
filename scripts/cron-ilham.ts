@@ -258,9 +258,10 @@ async function turBildirimi(adet: number) {
   if (HIZLI) {
     // Saatlik turda bildirim yağmuru olmasın: yalnız gündüz ve gerçekten güçlü (fayda 4+) bir şey varsa
     const saat = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Istanbul", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
-    const guclu = yeni.filter((f) => f.fayda >= 4);
-    if (saat < 8 || guclu.length === 0) return console.log("Hızlı tur: bildirim yok (gece ya da güçlü fikir yok)");
-    const n = await periBildir({ baslik: `⚡ Sosyal medyada yeni: ${guclu[0].baslik.slice(0, 60)}`, metin: guclu.slice(0, 3).map((f) => `• ${f.baslik}`).join("\n"), url: `/peri?f=${guclu[0].id}` });
+    // Gündüz her yeni fikirde haber ver (en faydalısı başlıkta); gece sessiz
+    const guclu = yeni;
+    if (saat < 8 || guclu.length === 0) return console.log("Hızlı tur: bildirim yok (gece ya da fikir yok)");
+    const n = await periBildir({ baslik: `⚡ ${guclu.length > 1 ? `${guclu.length} yeni fikir: ` : ""}${guclu[0].baslik.slice(0, 60)}`, metin: guclu.slice(0, 3).map((f) => `• ${f.baslik}`).join("\n"), url: `/peri?f=${guclu[0].id}` });
     return console.log(`İlham bildirimi (hızlı): ${n} cihaz`);
   }
   const n = await periBildir({
