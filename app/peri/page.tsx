@@ -209,7 +209,7 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
   const sira = (etiket: string, icerik: React.ReactNode) => (
     <div className="mt-3">
       <p className="peri-etiket mb-1.5">{etiket}</p>
-      <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">{icerik}</div>
+      <div className="flex flex-wrap gap-1.5">{icerik}</div>
     </div>
   );
 
