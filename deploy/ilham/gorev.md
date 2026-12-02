@@ -9,6 +9,15 @@ birleştirilmiş, neden yeni, kim ve neden para ödüyor, nasıl yapılmış, T�
 Türkiye'de yoksa `firsat` alanına "TR'de yok" yaz; bunları `etiketler`e "bomba fırsat" ekle. Sıradan, herkesin
 bildiği, benzeri bolca olan şeyleri getirme.
 
+**🎥 GÖRSEL / VİDEO YAPAY ZEKÂSI (her turda en az 3):** Yeni çıkan video ve fotoğraf modelleri (Veo, Kling, Runway,
+Sora, Seedance, Hailuo, Higgsfield, Midjourney, Flux, Nano Banana / Gemini görsel, Ideogram vb.) ile insanların
+yaptığı en gerçekçi ve viral işler: konuşan / dudak senkronlu video ve avatarlar, yapay zekâ reklam filmi, senaryodan
+çekime uçtan uca üretim, ultra gerçekçi Instagram / YouTube shorts, ürün çekimi, karakter tutarlılığı, ComfyUI
+iş akışları, bu modelleri birleştiren programlar ve otomasyonlar. Her birinde: hangi modeller ve araçlar, prompt /
+iş akışı nasıl, ne kadar sürüyor, kaça mal oluyor, viral olmuş mu (izlenme) — ve bizim viral video işimize,
+Red Media'ya ya da satılabilir hizmet olarak nasıl uygularız. GitHub'daki açık kaynak araçları da (ComfyUI düğümleri,
+video ajanları, dudak senkron, sahne tutarlılığı) mutlaka tara.
+
 **A) Dünyada ses getirenler (fikirlerin en az yarısı):** Son günlerde dünyada en çok konuşulan, viral olan,
 "efsane" denen projeler, yeni çıkan özellikler, eklentiler (Claude Code plugin / skill / MCP / hook),
 insanların Claude (Opus, Sonnet, Haiku, Fable), Claude Code ve diğer yapay zekâlarla yaptığı akıl

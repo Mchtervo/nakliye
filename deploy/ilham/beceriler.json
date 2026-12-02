@@ -21,6 +21,33 @@
     "kapsam": "Konuşmacı videosunu viral kısa videoya çevirmenin A'dan Z'ye tüm teknikleri: konuşmadan kelime-kelime zamanlı altyazı (Whisper vb. kelime zaman damgaları), kinetik tipografi (kelime vurgulama, pop/bounce/scale, renk vurgusu, emoji patlaması), cümleye uygun motion grafik ve ikon/görsel yerleştirme, zoom punch-in / ken burns / sarsıntı, geçişler (whip, glitch, flash), B-roll ve yapay zekâ görsel üretimi, ses efektleri (whoosh, pop) ve müzik ritmine kesme, kanca (ilk 1-3 sn) ve izlenme süresi taktikleri, 9:16 güvenli alanlar. Araçlar ve kod: Remotion (React), HTML/CSS/GSAP/SVG ile kodla animasyon, fframes, Lottie, ffmpeg (drawtext, ASS altyazı, zoompan, xfade), After Effects (ifadeler/expressions, MOGRT şablonları, ExtendScript ile otomasyon, Essential Graphics), Premiere / CapCut iş akışları. Her teknik için: ne zaman kullanılır, nasıl yapılır (kısa kod / adım), hangi araçla, örnek kaynak linki."
   },
   {
+    "ad": "ai-video-uretim",
+    "baslik": "Yapay zekâ ile ultra gerçekçi video / görsel üretimi (reklam filmi, konuşan video, viral shorts)",
+    "etiketler": [
+      "video",
+      "görsel",
+      "veo",
+      "kling",
+      "runway",
+      "sora",
+      "higgsfield",
+      "midjourney",
+      "flux",
+      "comfyui",
+      "avatar",
+      "lip sync",
+      "reklam",
+      "shorts"
+    ],
+    "projeler": [
+      "viral",
+      "redmedya",
+      "ajans",
+      "genel"
+    ],
+    "kapsam": "Yeni video ve görsel modelleriyle profesyonel içerik üretmenin A-Z'si: model seçimi (Veo, Kling, Runway, Sora, Seedance, Hailuo, Higgsfield; görselde Midjourney, Flux, Nano Banana / Gemini, Ideogram) — hangisi neye iyi, fiyatları; prompt yazımı (kamera, ışık, lens, hareket dili), karakter ve ürün tutarlılığı (referans görsel, LoRA), konuşan video / dudak senkronu ve avatar, ses-müzik ekleme, senaryodan storyboard'a ve sahne sahne üretime uçtan uca reklam filmi akışı, ultra gerçekçi viral shorts / Reels kurgusu, ComfyUI iş akışları, toplu üretim otomasyonu, kalite kontrol, telif / kişilik hakkı ve 'yapay zekâ ile üretildi' etiket kuralları. Gerçek kişileri izinsiz taklit eden (deepfake) kullanımları yazma; reklamda izin ve şeffaflık kurallarını yaz."
+  },
+  {
     "ad": "is-asistani",
     "baslik": "Yapay zekâ iş asistanı / dijital çalışan kurmak (arayan, yazan, iş yapan)",
     "etiketler": [

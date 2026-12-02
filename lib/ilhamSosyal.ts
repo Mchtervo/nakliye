@@ -37,6 +37,15 @@ const TOHUM: SosyalHafiza = {
     { metin: "AI employee", puan: 4 },
     { metin: "voice agent", puan: 4 },
     { metin: "AI receptionist", puan: 3 },
+    { metin: "#aivideo", puan: 5 },
+    { metin: "#aifilm", puan: 4 },
+    { metin: "#comfyui", puan: 4 },
+    { metin: "#veo3", puan: 4 },
+    { metin: "#kling", puan: 4 },
+    { metin: "#higgsfield", puan: 4 },
+    { metin: "#nanobanana", puan: 3 },
+    { metin: "AI commercial", puan: 4 },
+    { metin: "lip sync AI", puan: 3 },
   ],
 };
 
