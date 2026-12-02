@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "tarayici": {
+      "command": "playwright-mcp",
+      "args": ["--headless", "--isolated", "--browser", "chromium", "--viewport-size", "1280,1600", "--block-service-workers"]
+    }
+  }
+}

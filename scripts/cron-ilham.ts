@@ -92,7 +92,8 @@ async function main() {
     "-p",
     "--output-format", "json",
     "--max-turns", "80",
-    "--allowedTools", "WebSearch", "WebFetch", "Agent", "Task",
+    "--mcp-config", path.join(process.cwd(), "deploy/ilham/mcp.json"),
+    "--allowedTools", "WebSearch", "WebFetch", "Agent", "Task", "mcp__tarayici",
     "--disallowedTools", "Bash", "Edit", "Write", "Read", "Glob", "Grep", "NotebookEdit", "MultiEdit",
   ];
   const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: process.env.HOME, LANG: "C.UTF-8", CLAUDE_CODE_OAUTH_TOKEN: anahtar };

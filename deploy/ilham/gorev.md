@@ -46,6 +46,13 @@ yarayacak en az 2 fikir bul; diğer projeleri de unutma.
      `site:x.com @claudeai`, `site:x.com @AnthropicAI`, `site:x.com Claude Fable`, `site:x.com "Claude Code" plugin`,
      `site:x.com MCP server`, `site:x.com claude skill`, `"Claude Code" viral`, `"made with Claude" demo`.
    - Paylaşılan şeyin asıl kaynağına (GitHub, blog, demo) git; X linki açılmazsa kaynağın linkini ver.
+   - **Kendi tarayıcın var (`mcp__tarayici__*` araçları — gerçek Chromium):** WebFetch'in açamadığı, JS ile
+     yüklenen sayfalar için kullan. Özellikle **Threads** (girişsiz açılıyor): https://www.threads.com/@claudeai ,
+     https://www.threads.com/@anthropicai , https://www.threads.com/search?q=claude%20code (açılmazsa geç).
+     Oradaki "en sevdiğimiz Claude Code yapımları" gibi paylaşımların bahsettiği projeleri bul. Sayfayı açınca
+     `browser_snapshot` ile oku; gereksiz ekran görüntüsü alma. Giriş / şifre / robot doğrulaması isteyen
+     sayfada DUR ve geç — asla giriş yapmaya, doğrulamayı aşmaya çalışma.
+   - Haber siteleri (The Verge AI, TechCrunch AI, VentureBeat AI) — son 3 günün yapay zekâ haberleri.
    - Projelerimizin alanlarında (nakliye, araç kiralama, düğün fotoğrafçılığı / Instagram satış, oyun
      yardımcıları, küçük işletme otomasyonu) yapay zekâ ile yapılan etkileyici işler.
 4. **Topluluklar ve sıcak listeler:**
