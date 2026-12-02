@@ -4,7 +4,7 @@
  * Kimlik: aylık üyelikten alınmış CLAUDE_CODE_OAUTH_TOKEN (~/.ilham.env); yoksa sessizce atlar.
  */
 import { spawn } from "child_process";
-import { existsSync, readFileSync, mkdirSync } from "fs";
+import { existsSync, readFileSync, mkdirSync, writeFileSync } from "fs";
 import path from "path";
 import { ILHAM_DIR, ilhamEkle, ilhamFikirleri, ilhamProjeleri, ilhamTurHatasi, periBildir } from "@/lib/ilham";
 import { kaynakPaketi } from "@/lib/ilhamKaynak";
@@ -19,6 +19,21 @@ const ODAKLAR = [
   "Ağırlık: GitHub'da son günlerde açılan / patlayan projeler — ajan takımları, otomasyonlar, WhatsApp/Telegram botları, lojistik ve filo yazılımları.",
   "Ağırlık: X (Twitter) ve dünyada insanların Claude / yapay zekâ ile yapıp paylaştığı etkileyici işler; özellikle küçük işletme, nakliye, lojistik örnekleri.",
 ];
+
+/**
+ * Tarayıcı ayarı: X / Threads için ayrı hesapla bir kez giriş yapılmış oturum dosyası varsa
+ * (ILHAM_DIR/oturum.json, chmod 600) tarayıcı onunla açılır; yoksa girişsiz.
+ */
+function tarayiciAyari(calisma: string): string {
+  const temel = JSON.parse(readFileSync(path.join(process.cwd(), "deploy/ilham/mcp.json"), "utf8")) as {
+    mcpServers: { tarayici: { command: string; args: string[] } };
+  };
+  const oturum = path.join(ILHAM_DIR, "oturum.json");
+  if (existsSync(oturum)) temel.mcpServers.tarayici.args.push("--storage-state", oturum);
+  const hedef = path.join(calisma, "..", "mcp-calisan.json");
+  writeFileSync(hedef, JSON.stringify(temel), { mode: 0o600 });
+  return hedef;
+}
 
 function anahtarOku(): string | null {
   if (process.env.CLAUDE_CODE_OAUTH_TOKEN) return process.env.CLAUDE_CODE_OAUTH_TOKEN;
@@ -92,7 +107,7 @@ async function main() {
     "-p",
     "--output-format", "json",
     "--max-turns", "80",
-    "--mcp-config", path.join(process.cwd(), "deploy/ilham/mcp.json"),
+    "--mcp-config", tarayiciAyari(calisma),
     "--allowedTools", "WebSearch", "WebFetch", "Agent", "Task", "mcp__tarayici",
     "--disallowedTools", "Bash", "Edit", "Write", "Read", "Glob", "Grep", "NotebookEdit", "MultiEdit",
   ];

@@ -63,6 +63,11 @@ yarayacak en az 2 fikir bul; diğer projeleri de unutma.
      https://www.threads.com/search?q=mcp%20server , https://www.threads.com/search?q=ai%20agent%20open%20source .
      **Reddit** sunucuya doğrudan kapalı; tarayıcıyla aç: https://old.reddit.com/r/ClaudeAI/top/?t=week ,
      https://old.reddit.com/r/LocalLLaMA/top/?t=week , https://old.reddit.com/r/SideProject/top/?t=week .
+     **X araması (tarayıcıyla; oturum açıksa sonuç gelir, giriş sayfası çıkarsa geç):**
+     https://x.com/search?q=%22built%20with%20claude%22&f=top , https://x.com/search?q=%22claude%20code%22%20min_faves%3A500&f=top ,
+     https://x.com/search?q=mcp%20server%20min_faves%3A200&f=top , https://x.com/claudeai , https://x.com/AnthropicAI .
+     **OTURUMLU HESAPLARDA SADECE OKU:** asla paylaşım yapma, beğenme, takip etme, yorum / mesaj yazma,
+     profil ayarına dokunma. Sadece sayfa aç ve oku.
      Oradaki "en sevdiğimiz Claude Code yapımları" gibi paylaşımların bahsettiği projeleri bul. Sayfayı açınca
      `browser_snapshot` ile oku; gereksiz ekran görüntüsü alma. Giriş / şifre / robot doğrulaması isteyen
      sayfada DUR ve geç — asla giriş yapmaya, doğrulamayı aşmaya çalışma.
