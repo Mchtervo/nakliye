@@ -60,13 +60,13 @@ const SAYFA_BOYU = 10;
 
 /** "Hangi yapay zekâ" süzgeci: fikrin metninde geçen model / firma adlarından bulunur. */
 const MODELLER = [
-  { kod: "claude", ad: "Claude", ikon: "🟠", kalip: /(claude|anthropic|opus|sonnet|haiku|fable)/i },
-  { kod: "openai", ad: "ChatGPT / OpenAI", ikon: "🟢", kalip: /(gpt|chatgpt|openai|sora|codex)/i },
-  { kod: "gemini", ad: "Gemini / Google", ikon: "🔵", kalip: /(gemini|google|deepmind|veo|nano banana|imagen)/i },
-  { kod: "grok", ad: "Grok", ikon: "⚫", kalip: /(grok|xai)/i },
-  { kod: "cin", ad: "DeepSeek / Qwen / Kimi", ikon: "🔴", kalip: /(deepseek|qwen|kimi|glm|minimax|hailuo|seedance|kling)/i },
-  { kod: "acik", ad: "Açık kaynak", ikon: "🟣", kalip: /(open[- ]?source|açık kaynak|llama|mistral|ollama|gemma|hugging ?face)/i },
-  { kod: "video", ad: "Video & görsel", ikon: "🎬", kalip: /(video|görsel|image|midjourney|flux|runway|kling|veo|sora|higgsfield|comfyui|remotion|avatar)/i },
+  { kod: "claude", ad: "Claude", ikon: "🟠", kelimeler: ["claude", "anthropic", "opus", "sonnet", "haiku", "fable"] },
+  { kod: "openai", ad: "ChatGPT / OpenAI", ikon: "🟢", kelimeler: ["gpt", "chatgpt", "openai", "sora", "codex"] },
+  { kod: "gemini", ad: "Gemini / Google", ikon: "🔵", kelimeler: ["gemini", "google", "deepmind", "veo", "nano banana", "imagen"] },
+  { kod: "grok", ad: "Grok", ikon: "⚫", kelimeler: ["grok", "xai"] },
+  { kod: "cin", ad: "DeepSeek / Qwen / Kimi", ikon: "🔴", kelimeler: ["deepseek", "qwen", "kimi", "glm", "minimax", "hailuo", "seedance", "kling"] },
+  { kod: "acik", ad: "Açık kaynak", ikon: "🟣", kelimeler: ["open source", "open-source", "opensource", "açık kaynak", "llama", "mistral", "ollama", "gemma", "hugging face", "huggingface"] },
+  { kod: "video", ad: "Video & görsel", ikon: "🎬", kelimeler: ["video", "görsel", "image", "midjourney", "flux", "runway", "kling", "veo", "sora", "higgsfield", "comfyui", "remotion", "avatar"] },
 ] as const;
 const modelMetni = (f: IlhamFikir) => `${f.baslik} ${f.ne_yapmislar} ${f.nasil_yapilmis ?? ""} ${(f.etiketler ?? []).join(" ")}`.toLocaleLowerCase("tr");
 /** Fikrin metninde bu yapay zekâya ait kelime geçiyor mu (düz arama; derlemede bozulmaz). */
