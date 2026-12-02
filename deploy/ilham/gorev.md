@@ -5,17 +5,13 @@ ya da bize ilham verecek şeyleri bulmak ve "biz bundan ne yaparız" diye somut 
 
 ## Biz kimiz (bağlam)
 
-- Ankara merkezli küçük bir tır (TIR) filosu sahibiyiz. 3 tır, 3 şoför.
-- Kendi yazılımımız var ("Yük Avcısı" + "Nakliye Defteri"):
-  - WhatsApp, Telegram ve Facebook gruplarındaki yük ilanlarını otomatik okuyor, yapay zekâ (Claude)
-    ile güzergah / fiyat / tonaj / telefon çıkarıyor, tırlarımıza uygun yükleri panelde ve telefona
-    bildirim olarak gösteriyor.
-  - Sefer, gider, yakıt, tahsilat, firma alacakları, tır bazlı kâr hesabı, KDV, aylık raporlar.
-  - Şoförler için eğlence: ayın elemanı, puan tablosu, yarış pisti vb.
-  - Teknik: Next.js + TypeScript + Prisma + Postgres (Supabase), bir Linux sunucu, Baileys (WhatsApp),
-    Claude API (Haiku/Sonnet), telefon bildirimleri (web push).
-- Dertlerimiz: doğru yükü hızlı bulmak, boş dönmemek, ilan okuma hataları, yapay zekâ maliyeti,
-  tahsilatı takip, evrak / bakım takibi, işi daha az elle yapmak.
+Ankara'da birkaç işi olan küçük bir işletme sahibiyiz ve kendi yazılımlarımızı (Claude Code ile)
+geliştiriyoruz. Üzerinde çalıştığımız projeler:
+
+{{PROJELER}}
+
+Her fikri hangi projemize yaradığıyla eşleştir. Bu turda özellikle **{{ONE_CIKAN}}** projesine
+yarayacak en az 2 fikir bul; diğer projeleri de unutma.
 
 ## Bu turun odağı
 
@@ -30,10 +26,13 @@ ya da bize ilham verecek şeyleri bulmak ve "biz bundan ne yaparız" diye somut 
    - https://api.github.com/search/repositories?q=created:>{{HAFTA_ONCE}}+(agent+OR+claude+OR+mcp+OR+llm)&sort=stars&order=desc&per_page=25
    - https://api.github.com/search/repositories?q=pushed:>{{HAFTA_ONCE}}+(logistics+OR+freight+OR+trucking+OR+fleet)+stars:>20&sort=stars&order=desc&per_page=15
    - https://api.github.com/search/repositories?q=pushed:>{{HAFTA_ONCE}}+(whatsapp+bot+OR+telegram+bot)+(ai+OR+llm)+stars:>50&sort=stars&order=desc&per_page=15
+   - https://api.github.com/search/repositories?q=pushed:>{{HAFTA_ONCE}}+(instagram+OR+crm+OR+booking+OR+rental+OR+sales+agent)+(ai+OR+llm)+stars:>50&sort=stars&order=desc&per_page=15
+   - https://api.github.com/search/repositories?q=created:>{{HAFTA_ONCE}}+(claude-code+OR+claude+skill+OR+mcp+server)&sort=stars&order=desc&per_page=20
    İlginç olanların README'sine bak, ne yaptığını anla.
 3. **X (Twitter) ve dünya:** WebSearch ile son günlerin dikkat çeken paylaşımları: "built with Claude",
-   "Claude Code" ile yapılmış uygulamalar, AI agent demoları, lojistik / nakliye / filo yönetiminde
-   yapay zekâ kullanımı, Türkiye'de nakliye teknolojisi.
+   "Claude Code" ile yapılmış uygulamalar, AI agent demoları; projelerimizin alanlarında (lojistik /
+   nakliye, araç kiralama, düğün fotoğrafçılığı ve Instagram satış, oyun yardımcıları, küçük işletme
+   otomasyonu) yapay zekâ ile yapılan etkileyici işler.
 4. **Topluluklar:** https://hn.algolia.com/api/v1/search?tags=front_page ,
    https://www.reddit.com/r/ClaudeAI/top.json?t=day&limit=15 (açılmazsa geç).
 
@@ -71,10 +70,13 @@ Cevabının SONUNDA, başka hiçbir şey yazmadan, tek bir ```json kod bloğu ve
       "bize_fikir": "Biz bundan ne yaparız — bizim sisteme somut uygulama, 2-4 cümle",
       "fayda": 1,
       "zorluk": 1,
-      "etiketler": ["yük bulma", "maliyet", "şoför", "tahsilat", "eğlence", "otomasyon"]
+      "projeler": ["yukavci"],
+      "etiketler": ["maliyet", "otomasyon", "müşteri", "satış"]
     }
   ]
 }
 ```
 
 `fayda` ve `zorluk` 1-5 arası tam sayı (5 = çok faydalı / çok zor).
+`projeler`: yukarıdaki proje anahtarlarından (yukavci, redmedya, mertcanfilo, tft, nobetci, genel) bir veya birkaçı.
+`bize_fikir` içinde hangi projeye NE ekleneceğini açıkça yaz ("Mertcan Filo'ya şunu ekleriz: ...").

@@ -10,6 +10,7 @@ function uyeyeKapali(yol: string, yoneticiGoruyor: boolean): boolean {
     "/ai",
     "/ayarlar",
     "/ilham",
+    "/peri",
     "/ana-onizleme",
     "/api/yedek",
     "/api/telegram",
@@ -47,6 +48,7 @@ export async function middleware(req: NextRequest) {
     // Sadece commit kodu döner; giriş ekranında da güncelleme fark edilsin.
     pathname === "/api/surum" ||
     pathname === "/manifest.webmanifest" ||
+    pathname === "/peri.webmanifest" ||
     pathname === "/sw.js" ||
     pathname === "/icon.svg" ||
     pathname === "/favicon.ico"

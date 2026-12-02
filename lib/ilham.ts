@@ -3,7 +3,7 @@
  * bulduğu fikirleri ILHAM_DIR/fikirler.json'a yazar. Panel "İlham" sayfası buradan okur.
  * Veritabanı kullanılmaz (şema değişikliği yok); dosya sunucuda kalır.
  */
-import { promises as fs } from "fs";
+import { promises as fs, readFileSync } from "fs";
 import path from "path";
 
 export const ILHAM_DIR = process.env.ILHAM_DIR || "/home/yukavci/ilham";
@@ -12,6 +12,17 @@ const TURLAR = () => path.join(ILHAM_DIR, "turlar.json");
 const AZAMI = 600;
 
 export type IlhamKategori = "claude" | "github" | "x" | "dunya";
+
+export type IlhamProje = { anahtar: string; ad: string; ikon: string; renk: string; ozet: string; ozellikler: string[]; dertler: string[]; teknoloji: string };
+
+/** Projelerimiz (deploy/ilham/projeler.json — yeni proje eklemek için oraya yaz). */
+export function ilhamProjeleri(): IlhamProje[] {
+  try {
+    return JSON.parse(readFileSync(path.join(process.cwd(), "deploy/ilham/projeler.json"), "utf8")) as IlhamProje[];
+  } catch {
+    return [];
+  }
+}
 
 export type IlhamFikir = {
   id: string;
@@ -24,6 +35,8 @@ export type IlhamFikir = {
   fayda: number;
   zorluk: number;
   etiketler: string[];
+  /** Hangi projelerimize yarar (eski kayıtlarda yok → yukavci) */
+  projeler?: string[];
 };
 
 export type IlhamTur = { tarih: string; odak: string; ozet: string; adet: number; sureSn: number; hata?: string };
@@ -52,6 +65,7 @@ const metin = (v: unknown, uz: number) => (typeof v === "string" ? v.trim().slic
 
 /** Model çıktısını doğrular; bozuk / linksiz / tekrar eden fikirleri atar. Eklenen sayıyı döndürür. */
 export async function ilhamEkle(ham: unknown[], tur: Omit<IlhamTur, "adet">): Promise<number> {
+  const projeAnahtar = new Set(ilhamProjeleri().map((p) => p.anahtar));
   const mevcut = await ilhamFikirleri();
   const gorulen = new Set(mevcut.flatMap((f) => [f.url.toLowerCase().replace(/\/+$/, ""), f.baslik.toLocaleLowerCase("tr")]));
   const simdi = new Date().toISOString();
@@ -77,6 +91,10 @@ export async function ilhamEkle(ham: unknown[], tur: Omit<IlhamTur, "adet">): Pr
       fayda: sinirla(o.fayda),
       zorluk: sinirla(o.zorluk),
       etiketler: Array.isArray(o.etiketler) ? o.etiketler.map((e) => metin(e, 30)).filter(Boolean).slice(0, 6) : [],
+      projeler: (() => {
+        const l = Array.isArray(o.projeler) ? o.projeler.map((e) => metin(e, 20).toLowerCase()).filter((e) => projeAnahtar.has(e)) : [];
+        return l.length ? [...new Set(l)].slice(0, 4) : ["genel"];
+      })(),
     });
   }
   await jsonYaz(DOSYA(), [...yeni, ...mevcut].slice(0, AZAMI));
@@ -89,3 +107,6 @@ export async function ilhamTurHatasi(tur: Omit<IlhamTur, "adet">) {
   const turlar = await ilhamTurlari();
   await jsonYaz(TURLAR(), [{ ...tur, adet: 0 }, ...turlar].slice(0, 200));
 }
+
+/** Fikrin projeleri (eski kayıtlar yalnız nakliye içindi). */
+export const fikirProjeleri = (f: IlhamFikir) => (f.projeler?.length ? f.projeler : ["yukavci"]);

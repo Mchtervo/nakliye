@@ -6,7 +6,7 @@
 import { spawn } from "child_process";
 import { existsSync, readFileSync, mkdirSync } from "fs";
 import path from "path";
-import { ILHAM_DIR, ilhamEkle, ilhamFikirleri, ilhamTurHatasi } from "@/lib/ilham";
+import { ILHAM_DIR, ilhamEkle, ilhamFikirleri, ilhamProjeleri, ilhamTurHatasi } from "@/lib/ilham";
 
 const ENV_DOSYA = process.env.ILHAM_ENV || "/home/yukavci/.ilham.env";
 const SURE_MS = 35 * 60 * 1000;
@@ -40,11 +40,26 @@ async function main() {
     return;
   }
   const saat = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Istanbul", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
-  const odak = ODAKLAR[Math.floor(saat / 4) % ODAKLAR.length];
+  const tur = Math.floor(saat / 4);
+  const odak = ODAKLAR[tur % ODAKLAR.length];
+  const projeler = ilhamProjeleri();
+  // Öne çıkan proje: gün + tur ile döner, her proje gün içinde sıra alır ("genel" hariç)
+  const asil = projeler.filter((p) => p.anahtar !== "genel");
+  const gun = Math.floor(Date.now() / 864e5);
+  const oneCikan = asil.length ? asil[(gun * 6 + tur) % asil.length] : null;
+  const projeMetni = projeler
+    .map((p) => `- **${p.ad}** (anahtar: ${p.anahtar}) — ${p.ozet}${p.ozellikler.length ? `
+  Özellikler: ${p.ozellikler.join("; ")}` : ""}
+  Dertler: ${p.dertler.join(", ")}
+  Teknoloji: ${p.teknoloji}`)
+    .join("\n");
   const haftaOnce = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
-  const onceki = (await ilhamFikirleri()).slice(0, 80).map((f) => `- ${f.baslik} — ${f.url}`).join("\n") || "(henüz yok)";
+  const onceki = (await ilhamFikirleri()).slice(0, 100).map((f) => `- ${f.baslik} — ${f.url}`).join("\n") || "(henüz yok)";
   const sablon = readFileSync(path.join(process.cwd(), "deploy/ilham/gorev.md"), "utf8");
-  const istem = sablon.replace("{{ODAK}}", odak).replaceAll("{{HAFTA_ONCE}}", haftaOnce).replace("{{ONCEKILER}}", onceki);
+  const istem = sablon
+    .replace("{{PROJELER}}", projeMetni)
+    .replace("{{ONE_CIKAN}}", oneCikan ? `${oneCikan.ad} (${oneCikan.anahtar})` : "Yük Avcısı")
+    .replace("{{ODAK}}", odak).replaceAll("{{HAFTA_ONCE}}", haftaOnce).replace("{{ONCEKILER}}", onceki);
 
   const calisma = path.join(ILHAM_DIR, "calisma");
   mkdirSync(calisma, { recursive: true });

@@ -1,0 +1,16 @@
+{
+  "id": "/peri",
+  "name": "İlham Perisi",
+  "short_name": "İlham Perisi",
+  "description": "Projelerimiz için dünyadan ilham: Claude yenilikleri, GitHub, X",
+  "start_url": "/peri",
+  "scope": "/peri",
+  "display": "standalone",
+  "background_color": "#1e1b4b",
+  "theme_color": "#1e1b4b",
+  "icons": [
+    { "src": "/peri-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/peri-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/peri-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

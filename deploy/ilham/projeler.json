@@ -1,0 +1,83 @@
+[
+  {
+    "anahtar": "yukavci",
+    "ad": "Yük Avcısı + Nakliye Defteri",
+    "ikon": "🚛",
+    "renk": "#4f46e5",
+    "ozet": "Ankara'daki 3 tırlık filomuz için: WhatsApp/Telegram/Facebook gruplarındaki yük ilanlarını yapay zekâyla okuyup uygun yükü bildiren sistem + sefer, gider, tahsilat, kâr defteri.",
+    "ozellikler": [
+      "WhatsApp, Telegram, Facebook gruplarından otomatik ilan okuma",
+      "Claude ile güzergah / fiyat / tonaj / telefon çıkarma, bölge ve araç filtresi",
+      "Telefon bildirimleri, dönüş yükü arama",
+      "Sefer, gider, yakıt, tahsilat, firma alacakları, tır bazlı kâr ve KDV",
+      "Şoför eğlencesi: ayın elemanı, puan tablosu, yarış pisti, sesli tepkiler",
+      "Üyelik: başka tır sahiplerine kendi defteri"
+    ],
+    "dertler": ["doğru yükü hızlı bulmak", "boş dönmemek", "ilan okuma hataları", "yapay zekâ maliyeti", "tahsilat takibi", "evrak / bakım takibi"],
+    "teknoloji": "Next.js, TypeScript, Prisma, Postgres (Supabase), Linux VPS, Baileys (WhatsApp), Claude API, web push"
+  },
+  {
+    "anahtar": "redmedya",
+    "ad": "Red Media (düğün foto / video)",
+    "ikon": "📸",
+    "renk": "#dc2626",
+    "ozet": "Ankara'da düğün fotoğraf ve video işi: tanıtım sitesi (redmediadugun.com) + Instagram DM'lerine cevap veren yapay zekâ paneli.",
+    "ozellikler": [
+      "SEO'lu tanıtım sitesi ve admin paneli",
+      "Instagram DM yapay zekâ asistanı (fiyat teklifi, paket anlatımı)",
+      "Fiyat teklifi mesajları (içerik, ek hizmetler, drone)"
+    ],
+    "dertler": ["daha çok müşteri talebi", "Instagram'dan gelen mesajlara hızlı ve doğru cevap", "Google'da üst sıralar", "teklifi satışa çevirmek"],
+    "teknoloji": "Next.js, Hostinger, Vercel, Instagram API, Claude"
+  },
+  {
+    "anahtar": "mertcanfilo",
+    "ad": "Mertcan Filo (araç kiralama)",
+    "ikon": "🚗",
+    "renk": "#059669",
+    "ozet": "Aylık araç kiralama işi: müşteriye yapay zekâyla satış yapan asistan, teklif / randevu sayfaları, filo, cari, kârlılık ve Facebook'tan satılık araç avı.",
+    "ozellikler": [
+      "Yapay zekâ satış asistanı (WhatsApp / mesaj), fotoğraflı teklif ve randevu",
+      "Filo, doluluk takvimi, teslim tutanağı, kârlılık",
+      "Müşteri cari ve ödemeler, günlük özet",
+      "Facebook Marketplace'ten uygun satılık araç bulma (araç avı)",
+      "Planlanan: sesli telefon asistanı"
+    ],
+    "dertler": ["daha çok kiralama", "boş araç bırakmamak", "müşteriye hızlı ve doğru fiyat", "iyi fiyatlı araç bulmak"],
+    "teknoloji": "PHP, JSON, cPanel, Claude"
+  },
+  {
+    "anahtar": "tft",
+    "ad": "TFT Taktik Koçu",
+    "ikon": "🎮",
+    "renk": "#7c3aed",
+    "ozet": "Teamfight Tactics oyununda ekranı okuyup canlı taktik öneren masaüstü yardımcı (deneme projesi).",
+    "ozellikler": [
+      "Ekran okuma (OCR) ile dükkân / altın / birimleri anlama",
+      "Komp istatistikleriyle öneri motoru",
+      "Maç tekrarından test"
+    ],
+    "dertler": ["ekranı daha doğru okumak", "daha akıllı öneri", "yeni yamaya hızlı uyum"],
+    "teknoloji": "PowerShell, WebView2, JavaScript, Python"
+  },
+  {
+    "anahtar": "nobetci",
+    "ad": "Nöbetçi (bilgisayar sağlık izleyici)",
+    "ikon": "🛡️",
+    "renk": "#0891b2",
+    "ozet": "Masaüstünde köşede duran, bilgisayar hatalarını / sıcaklığı izleyip Türkçe açıklayan küçük izleyici.",
+    "ozellikler": ["Windows olay kayıtlarını anlık izleme", "çökme / donanım hatası teşhisi", "Türkçe açıklama"],
+    "dertler": ["hataları erken yakalamak", "anlaşılır teşhis"],
+    "teknoloji": "PowerShell, C#, WebView2"
+  },
+  {
+    "anahtar": "genel",
+    "ad": "Genel / yeni fikir",
+    "ikon": "✨",
+    "renk": "#f59e0b",
+    "ozet": "Projelerimizin hepsine birden yarayan ya da yeni bir uygulama fikri olabilecek şeyler (yapay zekâ ajanları, otomasyon, Claude Code ile hızlı uygulama yapma).",
+    "ozellikler": [],
+    "dertler": ["daha az elle iş", "daha hızlı geliştirme", "yeni gelir fikri"],
+    "teknoloji": "Claude Code, ajanlar, otomasyon"
+  }
+]

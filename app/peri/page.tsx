@@ -1,0 +1,229 @@
+import type { Metadata, Viewport } from "next";
+import Link from "next/link";
+import KurDugmesi from "@/components/peri/KurDugmesi";
+import { fikirProjeleri, ilhamFikirleri, ilhamProjeleri, ilhamTurlari, type IlhamKategori } from "@/lib/ilham";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "İlham Perisi",
+  description: "Projelerimiz için dünyadan ilham",
+  manifest: "/peri.webmanifest",
+  appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "İlham Perisi" },
+  icons: {
+    icon: [
+      { url: "/peri-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/peri-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/peri-apple.png", sizes: "180x180", type: "image/png" }],
+  },
+};
+
+export const viewport: Viewport = { themeColor: "#1e1b4b" };
+
+const KAT: Record<IlhamKategori, { ad: string; ikon: string }> = {
+  claude: { ad: "Claude / Yapay zekâ", ikon: "🧠" },
+  github: { ad: "GitHub", ikon: "🐙" },
+  x: { ad: "X", ikon: "𝕏" },
+  dunya: { ad: "Dünyadan", ikon: "🌍" },
+};
+
+const tarihYaz = (iso: string) =>
+  new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+
+const cubuk = (n: number, renk: string) => (
+  <span className="inline-flex gap-0.5" aria-hidden>
+    {[1, 2, 3, 4, 5].map((i) => (
+      <span key={i} className="h-1.5 w-3 rounded-full" style={{ background: i <= n ? renk : "rgba(255,255,255,0.15)" }} />
+    ))}
+  </span>
+);
+
+function sonHaftaSayisi(l: { tarih: string }[]) {
+  const sinir = Date.now() - 7 * 864e5;
+  return l.filter((f) => new Date(f.tarih).getTime() >= sinir).length;
+}
+
+type Sp = { g?: string; p?: string; k?: string; s?: string };
+
+export default async function IlhamPerisi({ searchParams }: { searchParams: Promise<Sp> }) {
+  const sp = await searchParams;
+  const [tum, turlar] = await Promise.all([ilhamFikirleri(), ilhamTurlari()]);
+  const projeler = ilhamProjeleri();
+  const projeAd = new Map(projeler.map((p) => [p.anahtar, p]));
+  const projelerSekmesi = sp.g === "projeler";
+  const proje = projeler.find((p) => p.anahtar === sp.p) ?? null;
+  const kat = (Object.keys(KAT) as IlhamKategori[]).find((k) => k === sp.k) ?? null;
+  const enIyi = sp.s === "iyi";
+  const bag = (y: Sp) => {
+    const q = new URLSearchParams(Object.entries({ ...y }).filter(([, v]) => v) as [string, string][]);
+    return `/peri${q.size ? `?${q}` : ""}`;
+  };
+
+  let liste = tum.filter((f) => (!proje || fikirProjeleri(f).includes(proje.anahtar)) && (!kat || f.kategori === kat));
+  if (enIyi) liste = [...liste].sort((a, b) => b.fayda - a.fayda || a.zorluk - b.zorluk);
+  liste = liste.slice(0, 150);
+  const sayac = new Map<string, number>();
+  for (const f of tum) for (const p of fikirProjeleri(f)) sayac.set(p, (sayac.get(p) ?? 0) + 1);
+  const sonTur = turlar[0];
+  const hafta = sonHaftaSayisi(tum);
+
+  return (
+    // Ayrı uygulama: ana menüyü örten tam ekran kabuk
+    <div className="fixed inset-0 z-[150] overflow-y-auto text-white" style={{ background: "radial-gradient(120% 70% at 50% 0%, #312e81 0%, #1e1b4b 45%, #0b0a24 100%)" }}>
+      <div className="mx-auto max-w-3xl px-4 pb-20 pt-[max(1.25rem,env(safe-area-inset-top))]">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/peri-192.png" alt="" className="h-12 w-12 rounded-2xl shadow-lg" />
+            <div>
+              <h1 className="text-[1.6rem] font-black leading-none tracking-[-0.02em]">İlham Perisi</h1>
+              <p className="mt-1 text-[12.5px] text-[#c7d2fe]">Dünyada neler yapılıyor → bizim projelere ne ekleriz</p>
+            </div>
+          </div>
+          <KurDugmesi />
+        </header>
+
+        <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-2xl bg-white/10 px-2 py-2.5 backdrop-blur">
+            <p className="text-[1.4rem] font-black">{tum.length}</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#c7d2fe]">toplam fikir</p>
+          </div>
+          <div className="rounded-2xl bg-white/10 px-2 py-2.5 backdrop-blur">
+            <p className="text-[1.4rem] font-black">{hafta}</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#c7d2fe]">bu hafta</p>
+          </div>
+          <div className="rounded-2xl bg-white/10 px-2 py-2.5 backdrop-blur">
+            <p className="text-[1.4rem] font-black">{projeler.filter((p) => p.anahtar !== "genel").length}</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#c7d2fe]">projemiz</p>
+          </div>
+        </div>
+        {sonTur && (
+          <p className="mt-3 rounded-2xl bg-white/10 px-3 py-2 text-[12.5px] text-[#e0e7ff]">
+            🧚 Son tur {tarihYaz(sonTur.tarih)} · {sonTur.hata ? `⚠️ ${sonTur.hata.slice(0, 80)}` : `${sonTur.adet} yeni fikir`} · her 4 saatte bir tarar
+          </p>
+        )}
+
+        <nav className="mt-4 flex gap-2">
+          <Link href={bag({})} className={`flex-1 rounded-2xl py-2.5 text-center text-[14px] font-extrabold ${!projelerSekmesi ? "bg-white text-[#1e1b4b]" : "bg-white/10 text-white"}`}>
+            💡 Fikirler
+          </Link>
+          <Link href={bag({ g: "projeler" })} className={`flex-1 rounded-2xl py-2.5 text-center text-[14px] font-extrabold ${projelerSekmesi ? "bg-white text-[#1e1b4b]" : "bg-white/10 text-white"}`}>
+            🗂️ Projelerim
+          </Link>
+        </nav>
+
+        {projelerSekmesi ? (
+          <ul className="mt-4 space-y-3">
+            {projeler.map((p) => (
+              <li key={p.anahtar} className="rounded-[1.3rem] border border-white/10 bg-white/[0.07] p-4 backdrop-blur">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-[18px] font-extrabold">
+                      <span className="mr-1.5">{p.ikon}</span>
+                      {p.ad}
+                    </p>
+                    <p className="mt-1 text-[13.5px] text-[#c7d2fe]">{p.ozet}</p>
+                  </div>
+                  <span className="shrink-0 rounded-full px-3 py-1 text-[13px] font-black" style={{ background: p.renk }}>
+                    {sayac.get(p.anahtar) ?? 0}
+                  </span>
+                </div>
+                {p.ozellikler.length > 0 && (
+                  <ul className="mt-2.5 flex flex-wrap gap-1.5">
+                    {p.ozellikler.map((o) => (
+                      <li key={o} className="rounded-full bg-white/10 px-2.5 py-1 text-[11.5px] text-[#e0e7ff]">
+                        {o}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="mt-2 text-[12px] text-[#a5b4fc]">Dertler: {p.dertler.join(" · ")}</p>
+                <Link href={bag({ p: p.anahtar })} className="mt-3 inline-block rounded-full bg-[#fde68a] px-3.5 py-1.5 text-[13px] font-extrabold text-[#1e1b4b]">
+                  Bu projeye gelen fikirler →
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <>
+            <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
+              <Link href={bag({ k: kat ?? undefined, s: sp.s })} className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] font-bold ${!proje ? "bg-[#fde68a] text-[#1e1b4b]" : "bg-white/10"}`}>
+                Tüm projeler
+              </Link>
+              {projeler.map((p) => (
+                <Link
+                  key={p.anahtar}
+                  href={bag({ p: p.anahtar, k: kat ?? undefined, s: sp.s })}
+                  className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] font-bold ${proje?.anahtar === p.anahtar ? "text-white" : "bg-white/10"}`}
+                  style={proje?.anahtar === p.anahtar ? { background: p.renk } : undefined}
+                >
+                  {p.ikon} {p.ad.split(" (")[0]} <span className="opacity-70">{sayac.get(p.anahtar) ?? 0}</span>
+                </Link>
+              ))}
+            </div>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Link href={bag({ p: proje?.anahtar, s: sp.s })} className={`rounded-full px-3 py-1 text-[12.5px] font-bold ${!kat ? "bg-white/25" : "bg-white/10"}`}>
+                Her kaynak
+              </Link>
+              {(Object.keys(KAT) as IlhamKategori[]).map((k) => (
+                <Link key={k} href={bag({ p: proje?.anahtar, k, s: sp.s })} className={`rounded-full px-3 py-1 text-[12.5px] font-bold ${kat === k ? "bg-white/25" : "bg-white/10"}`}>
+                  {KAT[k].ikon} {KAT[k].ad}
+                </Link>
+              ))}
+              <Link href={bag({ p: proje?.anahtar, k: kat ?? undefined, s: enIyi ? undefined : "iyi" })} className={`rounded-full px-3 py-1 text-[12.5px] font-bold ${enIyi ? "bg-[#f59e0b]" : "bg-white/10"}`}>
+                ⭐ En faydalılar önce
+              </Link>
+            </div>
+
+            {liste.length === 0 ? (
+              <p className="mt-6 rounded-2xl bg-white/10 p-5 text-[14px]">Bu seçimde henüz fikir yok. Peri 4 saatte bir yeni şeyler getiriyor 🧚</p>
+            ) : (
+              <ul className="mt-4 space-y-3">
+                {liste.map((f) => (
+                  <li key={f.id} className="rounded-[1.3rem] border border-white/10 bg-white/[0.07] p-4 backdrop-blur">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {fikirProjeleri(f).map((pa) => {
+                        const p = projeAd.get(pa);
+                        return (
+                          <span key={pa} className="rounded-full px-2.5 py-0.5 text-[11px] font-extrabold" style={{ background: p?.renk ?? "#6b7280" }}>
+                            {p?.ikon} {p?.ad.split(" (")[0] ?? pa}
+                          </span>
+                        );
+                      })}
+                      <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-bold">
+                        {KAT[f.kategori].ikon} {KAT[f.kategori].ad}
+                      </span>
+                      <span className="ml-auto text-[11px] text-[#a5b4fc]">{tarihYaz(f.tarih)}</span>
+                    </div>
+                    <h2 className="mt-2 text-[17px] font-extrabold leading-snug">{f.baslik}</h2>
+                    {f.ne_yapmislar && (
+                      <p className="mt-1.5 text-[13.5px] text-[#e0e7ff]">
+                        <b className="text-white">Ne yapmışlar:</b> {f.ne_yapmislar}
+                      </p>
+                    )}
+                    <p className="mt-2 rounded-xl bg-[#fde68a] px-3 py-2 text-[14px] text-[#422006]">
+                      <b>💡 Biz ne yaparız:</b> {f.bize_fikir}
+                    </p>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px] font-semibold text-[#c7d2fe]">
+                      <span className="flex items-center gap-1.5">Fayda {cubuk(f.fayda, "#4ade80")}</span>
+                      <span className="flex items-center gap-1.5">Zorluk {cubuk(f.zorluk, "#f87171")}</span>
+                      {f.etiketler.map((e) => (
+                        <span key={e} className="text-[#a5b4fc]">
+                          #{e}
+                        </span>
+                      ))}
+                    </div>
+                    <a href={f.url} target="_blank" rel="noopener noreferrer" className="mt-2.5 inline-block text-[13px] font-bold text-[#fde68a]">
+                      Kaynağa git ↗
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

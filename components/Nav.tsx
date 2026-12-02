@@ -263,7 +263,7 @@ const DAHA_GRUPLAR: DahaGrup[] = [
     baslik: "Gelişmiş",
     ogeler: [
       {
-        href: "/ilham",
+        href: "/peri",
         ad: "İlham",
         aciklama: "Dünyada neler yapılıyor",
         renk: "#ff9f0a",
@@ -315,7 +315,7 @@ const DAHA_GRUPLAR: DahaGrup[] = [
 ];
 
 /** Yalnız yöneticinin gördüğü bağlantılar (sayfalar middleware ile de kapalı). */
-const YONETICI_YOLLARI = new Set(["/ai", "/ayarlar", "/ayarlar#telefon-tuslari", "/ilham"]);
+const YONETICI_YOLLARI = new Set(["/ai", "/ayarlar", "/ayarlar#telefon-tuslari", "/peri"]);
 
 const YONETIM_OGE: NavOge = {
   href: "/yonetim",

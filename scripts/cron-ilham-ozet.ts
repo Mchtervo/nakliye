@@ -16,7 +16,7 @@ async function main() {
     baslik: `💡 Bugünün ${son.length} ilham fikri`,
     metin: son.map((f) => `• ${f.baslik}`).join("\n"),
     detay: son.map((f) => `• ${f.baslik}\n  → ${f.bize_fikir}`).join("\n\n"),
-    url: "/ilham",
+    url: "/peri",
   });
   console.log("İlham özet gönderildi:", son.length);
 }
