@@ -5,7 +5,7 @@ import { AnimatePresence, m } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { ilanDurumGuncelle, ilanIletisimeGecildi, ilanSikayetEt, ilanSil, ilanYanlisNumara } from "@/app/ai-actions";
+import { ilanBakildi, ilanDurumGuncelle, ilanIletisimeGecildi, ilanSikayetEt, ilanSil, ilanYanlisNumara } from "@/app/ai-actions";
 import BilgiSorButonu from "@/components/BilgiSorButonu";
 import { aracBelirsizMi, aracTipiAdi } from "@/lib/arac";
 import { fiyatGorunumu, gecenSure, ilanMetniTemizle } from "@/lib/ilanGorunum";
@@ -46,6 +46,8 @@ export type IlanKartKar = {
 
 export type IlanKartVeri = {
   id: number;
+  /** Bu hesap ilana daha önce baktı (detay / arama / WhatsApp) */
+  bakildi?: boolean;
   /** Üye görünümü: kara liste yok, ilan yöneticiye bildirilir */
   uye?: boolean;
   /** Seçili konuma yükleme noktasının uzaklığı (yalnız görüntü) */
@@ -263,7 +265,18 @@ function SorunBildir({ ilanId, bitti }: { ilanId: number; bitti: () => void }) {
 export default function YukKart({ ilan, gorunum = "liste" }: { ilan: IlanKartVeri; gorunum?: "liste" | "takip" | "donus" }) {
   const router = useRouter();
   const [bekliyor, baslat] = useTransition();
-  const [detay, setDetay] = useState(Boolean(ilan.odakli));
+  const [detay, setDetayHam] = useState(Boolean(ilan.odakli));
+  const [bakildi, setBakildi] = useState(Boolean(ilan.bakildi));
+  const isaretle = () => {
+    if (!bakildi) {
+      setBakildi(true);
+      void ilanBakildi(ilan.id);
+    }
+  };
+  const setDetay = (a: boolean) => {
+    if (a) isaretle();
+    setDetayHam(a);
+  };
   const [durum, setDurum] = useState(ilan.durum);
   const [oncekiDurum, setOncekiDurum] = useState(ilan.durum);
   if (oncekiDurum !== ilan.durum) {
@@ -275,6 +288,8 @@ export default function YukKart({ ilan, gorunum = "liste" }: { ilan: IlanKartVer
   const taze = tarihi(ilan.createdAt)!;
   const sonGorulme = tarihi(ilan.sonGorulme);
   const tekrar = sonGorulme && sonGorulme.getTime() - taze.getTime() > 30 * 60 * 1000 ? sonGorulme : null;
+  // Kartta tek zaman: en son paylaşıldığı an (tekrar paylaşıldıysa o) — iki zaman kafa karıştırıyordu
+  const sonZaman = tekrar ?? taze;
   const fiyat = fiyatParcalari(ilan);
   const cikis = ilan.nereden || ilan.cikisIl || "?";
   const varis = ilan.nereye || ilan.varisIl || null;
@@ -323,8 +338,9 @@ export default function YukKart({ ilan, gorunum = "liste" }: { ilan: IlanKartVer
                 <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px] font-bold ${rozet.sinif}`}>{rozet.yazi}</span>
               ) : (
                 <span className="shrink-0 pt-0.5 text-right text-[11.5px] leading-tight text-[var(--a-ikincil)]">
-                  {gecenSure(taze)}
-                  {tekrar && <span className="block text-[10.5px]">tekrar {gecenSure(tekrar)}</span>}
+                  {gecenSure(sonZaman)}
+                  {tekrar && <span className="block text-[10.5px] font-semibold text-[#4f46e5]">🔁 yeniden paylaşıldı</span>}
+                  {bakildi && <span className="block text-[10.5px] font-bold text-[#16a34a]">✓ Bakıldı</span>}
                 </span>
               )}
             </span>
@@ -349,7 +365,7 @@ export default function YukKart({ ilan, gorunum = "liste" }: { ilan: IlanKartVer
               <span className="mt-1 block truncate text-[13px] font-medium text-[#3b4262]">{ilan.firmaAdi}</span>
             )}
             {gorunum !== "liste" && (
-              <span className="mt-0.5 block text-[11.5px] text-[var(--a-ikincil)]">◷ {gecenSure(taze)}{tekrar ? ` · tekrar görüldü ${gecenSure(tekrar)}` : ""}</span>
+              <span className="mt-0.5 block text-[11.5px] text-[var(--a-ikincil)]">◷ {gecenSure(sonZaman)}{tekrar ? " · 🔁 yeniden paylaşıldı" : ""}{bakildi ? " · ✓ Bakıldı" : ""}</span>
             )}
           </span>
         </button>

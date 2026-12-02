@@ -317,7 +317,7 @@ export default async function AiYuklerSayfasi({
   };
   // Araç konumu: varsayılan TÜM bölge (yakın çevre en üstte). Yalnız çevreyi görmek için "çevreye süz" (?yakin=1).
   // 23.11: varsayılan çevre süzgeciyken 99 uygun ilanın yalnız 3'ü görünüyordu ("panelde yük yok").
-  const [konum, yonler] = await Promise.all([aracKonumu(), aracYonleri()]);
+  const [konum, yonler, bakilanlar] = await Promise.all([aracKonumu(), aracYonleri(), import("@/lib/bakilanIlan").then((m) => m.bakilanIlanlar())]);
   const yonCevreleri = Object.fromEntries(yonler.map((il) => [il, yakinIller(il).slice(1)]));
   // Varsayılan: TÜM koridor ilanları görünür (yakın olanlar en üstte sıralanır).
   // Yalnız kullanıcı bilerek «çevreye süz» (?yakin=1) dediğinde daraltılır; kimse farkında olmadan ilan kaçırmaz.
@@ -702,6 +702,7 @@ export default async function AiYuklerSayfasi({
           paylasYolu: ilanPaylasYolu(ilan.id),
           ucretYazi: ilan.ucret !== null ? kurustanGiris(ilan.ucret) : null,
           odakli: odak === ilan.id,
+          bakildi: bakilanlar.has(ilan.id),
           soluk: solukMu(ilan.sonGorulme),
           vurgulu: iyiIsMi(ilan),
           kar: karIcin(ilan),

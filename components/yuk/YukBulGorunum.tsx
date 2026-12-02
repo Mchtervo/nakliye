@@ -277,9 +277,9 @@ export default function YukBulGorunum({ v }: { v: YukBulVeri }) {
               {v.ilanlar.length > 0 && (
                 <AksiyonButonu
                   calistir={eskiIlanlariTemizle}
-                  etiket="6 saati geçenleri sil"
+                  etiket="4 saati geçenleri sil"
                   bekleyenEtiket="…"
-                  onay="6 saattir yenilenmeyen ilanlar silinsin mi?"
+                  onay="4 saattir yenilenmeyen ilanlar silinsin mi?"
                   sinif="text-[12.5px] font-semibold text-[var(--a-ikincil)]"
                 />
               )}

@@ -1,13 +1,13 @@
 /**
  * İlan tazelik.
- * 30 dk üstü → soluk; 6 saat üstü → listeden silinir.
+ * 30 dk üstü → soluk; 4 saat üstü (son paylaşımdan) → listeden silinir.
  */
 
 import { prisma } from "@/lib/prisma";
 
 export const SOLUK_DK = 30;
-/** Panelde kalma süresi. 6 saati geçen ilan silinir. */
-export const ARSIV_DK = 6 * 60;
+/** Panelde kalma süresi: son paylaşımdan 4 saat geçen ilan silinir (patron isteği, 2026-12-02). */
+export const ARSIV_DK = 4 * 60;
 export const PANEL_TAZELIK_MS = ARSIV_DK * 60 * 1000;
 /**
  * "Yeni" ilan sayılma sınırı: 4 saat (WhatsApp kanalları ve sabah yoğunluğunda

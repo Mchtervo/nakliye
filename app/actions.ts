@@ -184,10 +184,13 @@ export async function yukEkle(
   const talepId = await donusTalebiOlustur(yeniYuk.id, nereden, nereye).catch(() => null);
   // Bugün/dün tarihli sefer = şu anki yolculuk: araç boşaltma yerinde,
   // bildirimler oradan (+60 km) gelsin; eski aramalar kapansın.
-  if (talepId && Date.now() - tarih.getTime() < 2 * 24 * 60 * 60 * 1000) {
+  // Şehir içi seferde dönüş araması açılmaz ama araç yine boşaltma ilinde: konum her durumda güncellenir
+  // ("tüm bölge" seçili kalmışsa da) — bildirimler yalnız bulunulan il + 60 km'den gelsin.
+  if (Date.now() - tarih.getTime() < 2 * 24 * 60 * 60 * 1000) {
     const { aracKonumuYaz } = await import("@/lib/konum");
-    await digerYolculuklariKapat(talepId).catch(() => null);
-    await aracKonumuYaz(nereye).catch(() => null);
+    const { ilBul } = await import("@/lib/iller");
+    if (talepId) await digerYolculuklariKapat(talepId).catch(() => null);
+    if (ilBul(nereye)) await aracKonumuYaz(nereye).catch(() => null);
     revalidatePath("/ai/yukler");
   }
 

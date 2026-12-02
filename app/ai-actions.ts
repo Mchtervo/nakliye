@@ -329,8 +329,18 @@ export async function ilanTelegramDmGonder(
 }
 
 /** WhatsApp açıldı / kopyalandı → ILETISIME_GECILDI */
+/** İlana bakıldı (detay / mesaj açıldı ya da arandı): kartta "Bakıldı" görünsün. */
+export async function ilanBakildi(id: number): Promise<void> {
+  if (!Number.isInteger(id) || id <= 0) return;
+  const { aktifBaglam } = await import("@/lib/baglam");
+  if ((await aktifBaglam()).rol === "anonim") return;
+  const { ilanBakildiYaz } = await import("@/lib/bakilanIlan");
+  await ilanBakildiYaz(id).catch(() => null);
+}
+
 export async function ilanIletisimeGecildi(id: number): Promise<void> {
   if (!Number.isInteger(id) || id <= 0) return;
+  await ilanBakildi(id);
   const { aktifBaglam } = await import("@/lib/baglam");
   if ((await aktifBaglam()).rol === "anonim") return;
   if (await uyeMi()) {
