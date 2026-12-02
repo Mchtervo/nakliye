@@ -46,6 +46,14 @@ const cubuk = (n: number, renk: string) => (
   </span>
 );
 
+/** Pazar raporundan yalnız "Önce bunu yapalım" kısmı (yoksa ilk 5 satır) — sayfayı itmesin. */
+function raporOzeti(m: string): string {
+  const d = m.replace(/\*\*/g, "").replace(/^#+\s*/gm, "");
+  const i = d.search(/önce bunu yapal/i);
+  const parca = i >= 0 ? d.slice(i) : d;
+  return parca.split("\n").filter((x) => x.trim()).slice(0, 5).join("\n");
+}
+
 function taze(r?: { tarih: string; metin: string }) {
   return r && Date.now() - new Date(r.tarih).getTime() < 8 * 864e5 ? r : null;
 }
@@ -139,7 +147,14 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
         {sonRapor && (
           <section className="mt-4 rounded-[1.3rem] p-4 text-[#1e1b4b] shadow-lg" style={{ background: "linear-gradient(135deg, #fde68a, #fbbf24)" }}>
             <p className="text-[12px] font-black uppercase tracking-[0.16em]">🏆 Haftanın efsaneleri · {tarihYaz(sonRapor.tarih)}</p>
-            <div className="mt-2 whitespace-pre-wrap text-[13.5px] leading-relaxed">{sonRapor.metin.replace(/\*\*/g, "").replace(/^#+\s*/gm, "")}</div>
+            <div className="mt-2 whitespace-pre-wrap text-[13.5px] leading-relaxed">
+              {sp.g === "rapor"
+                ? sonRapor.metin.replace(/\*\*/g, "").replace(/^#+\s*/gm, "")
+                : raporOzeti(sonRapor.metin)}
+            </div>
+            <Link href={sp.g === "rapor" ? bag({}) : bag({ g: "rapor" })} className="mt-2 inline-block rounded-full bg-[#1e1b4b] px-3.5 py-1.5 text-[12.5px] font-extrabold text-[#fde68a]">
+              {sp.g === "rapor" ? "‹ Kısalt" : "Raporun tamamı →"}
+            </Link>
           </section>
         )}
         <form action="/peri" className="mt-4 flex gap-2">
