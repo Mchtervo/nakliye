@@ -12,6 +12,8 @@ import { vapidAnahtar } from "@/components/PushIzinButonu";
 export default function OtoBildirim({ acikAnahtar }: { acikAnahtar: string | null }) {
   useEffect(() => {
     if (!acikAnahtar) return;
+    // İlham Perisi kendi adresinde ayrı uygulama: Nakliye bildirimine ASLA abone olmasın
+    if (window.location.hostname.startsWith("peri.")) return;
     if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return;
     const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     const standalone =

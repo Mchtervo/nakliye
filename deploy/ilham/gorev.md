@@ -21,6 +21,17 @@ projeleri getir. Hiçbir fikirde "şunu indirip çalıştır" deme; resmi kaynak
 
 **B) Bizim projelere doğrudan yarayanlar:** "Biz bundan ne yaparız" diye somut fikre çevrilmiş şeyler.
 
+**PARA VE VERİM ÖLÇÜSÜ (en önemli süzgeç):** Her fikri şu soruyla tart: "Bu bize PARA kazandırır mı, işimizi
+ULTRA hızlandırır mı, rakipte olmayan bir şey mi?" Yanıt hayırsa getirme. Özellikle şunları avla:
+- **Viral video araçları:** konuşmacı videosuna cümleye göre hareketli yazı / kinetik altyazı, motion grafik,
+  animasyon, otomatik görsel; Remotion, fframes, ffmpeg, HTML/SVG animasyon; Claude'un kodla video yaptığı
+  skill'ler; uzun videodan viral klip; kanca ve izlenme süresi hileleri. (Threads / X'te "remotion vs fframes"
+  gibi karşılaştırma ve demo paylaşımları tam aradığımız şey.)
+- **Dünyada ilk / yeni çıkan entegrasyonlar** ve insanların bu aralar çok yaptığı uygulamalar.
+- **Panel / arayüz tasarım ilhamı:** göz alıcı dashboard, grafik, kart, animasyon örnekleri (ör. "hasta takip
+  paneli" gibi şık arayüz paylaşımları) — kendi panellerimizi bu seviyeye çıkarmak için.
+- Gizli kalmış, "mühendislik harikası" araçlar, eklentiler, iş akışları.
+
 ## Biz kimiz (bağlam)
 
 Ankara'da birkaç işi olan küçük bir işletme sahibiyiz ve kendi yazılımlarımızı (Claude Code ile)
@@ -149,7 +160,7 @@ Cevabının SONUNDA, başka hiçbir şey yazmadan, tek bir ```json kod bloğu ve
 ```
 
 `fayda` ve `zorluk` 1-5 arası tam sayı (5 = çok faydalı / çok zor).
-`projeler`: yukarıdaki proje anahtarlarından (yukavci, redmedya, mertcanfilo, tft, nobetci, genel) bir veya birkaçı.
+`projeler`: yukarıdaki proje anahtarlarından (yukavci, redmedya, mertcanfilo, tft, nobetci, viral, genel) bir veya birkaçı.
 `bize_fikir` içinde hangi projeye NE ekleneceğini açıkça yaz ("Mertcan Filo'ya şunu ekleriz: ...").
 `nasil`: bizim projede uygulamak için 3-5 kısa, somut adım (hangi ekran / hangi özellik değişir).
 `sure`: Claude Code ile yapılırsa yaklaşık ne kadar sürer.

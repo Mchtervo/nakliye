@@ -13,7 +13,14 @@
       "Şoför eğlencesi: ayın elemanı, puan tablosu, yarış pisti, sesli tepkiler",
       "Üyelik: başka tır sahiplerine kendi defteri"
     ],
-    "dertler": ["doğru yükü hızlı bulmak", "boş dönmemek", "ilan okuma hataları", "yapay zekâ maliyeti", "tahsilat takibi", "evrak / bakım takibi"],
+    "dertler": [
+      "doğru yükü hızlı bulmak",
+      "boş dönmemek",
+      "ilan okuma hataları",
+      "yapay zekâ maliyeti",
+      "tahsilat takibi",
+      "evrak / bakım takibi"
+    ],
     "teknoloji": "Next.js, TypeScript, Prisma, Postgres (Supabase), Linux VPS, Baileys (WhatsApp), Claude API, web push"
   },
   {
@@ -27,7 +34,12 @@
       "Instagram DM yapay zekâ asistanı (fiyat teklifi, paket anlatımı)",
       "Fiyat teklifi mesajları (içerik, ek hizmetler, drone)"
     ],
-    "dertler": ["daha çok müşteri talebi", "Instagram'dan gelen mesajlara hızlı ve doğru cevap", "Google'da üst sıralar", "teklifi satışa çevirmek"],
+    "dertler": [
+      "daha çok müşteri talebi",
+      "Instagram'dan gelen mesajlara hızlı ve doğru cevap",
+      "Google'da üst sıralar",
+      "teklifi satışa çevirmek"
+    ],
     "teknoloji": "Next.js, Hostinger, Vercel, Instagram API, Claude"
   },
   {
@@ -43,7 +55,12 @@
       "Facebook Marketplace'ten uygun satılık araç bulma (araç avı)",
       "Planlanan: sesli telefon asistanı"
     ],
-    "dertler": ["daha çok kiralama", "boş araç bırakmamak", "müşteriye hızlı ve doğru fiyat", "iyi fiyatlı araç bulmak"],
+    "dertler": [
+      "daha çok kiralama",
+      "boş araç bırakmamak",
+      "müşteriye hızlı ve doğru fiyat",
+      "iyi fiyatlı araç bulmak"
+    ],
     "teknoloji": "PHP, JSON, cPanel, Claude"
   },
   {
@@ -57,7 +74,11 @@
       "Komp istatistikleriyle öneri motoru",
       "Maç tekrarından test"
     ],
-    "dertler": ["ekranı daha doğru okumak", "daha akıllı öneri", "yeni yamaya hızlı uyum"],
+    "dertler": [
+      "ekranı daha doğru okumak",
+      "daha akıllı öneri",
+      "yeni yamaya hızlı uyum"
+    ],
     "teknoloji": "PowerShell, WebView2, JavaScript, Python"
   },
   {
@@ -66,9 +87,38 @@
     "ikon": "🛡️",
     "renk": "#0891b2",
     "ozet": "Masaüstünde köşede duran, bilgisayar hatalarını / sıcaklığı izleyip Türkçe açıklayan küçük izleyici.",
-    "ozellikler": ["Windows olay kayıtlarını anlık izleme", "çökme / donanım hatası teşhisi", "Türkçe açıklama"],
-    "dertler": ["hataları erken yakalamak", "anlaşılır teşhis"],
+    "ozellikler": [
+      "Windows olay kayıtlarını anlık izleme",
+      "çökme / donanım hatası teşhisi",
+      "Türkçe açıklama"
+    ],
+    "dertler": [
+      "hataları erken yakalamak",
+      "anlaşılır teşhis"
+    ],
     "teknoloji": "PowerShell, C#, WebView2"
+  },
+  {
+    "anahtar": "viral",
+    "ad": "Viral video / Reels-Shorts üretimi",
+    "ikon": "🎬",
+    "renk": "#e11d48",
+    "ozet": "Instagram Reels, YouTube Shorts ve TikTok için viral kısa videolar üretiyoruz: konuşmacı videosunu alıp söylenen cümlelere göre hareketli yazı (kinetik altyazı), animasyon, görsel ve efektleri Claude ile kodla yaptırıyoruz (ör. Siyerhanem dini kanal içerikleri, siluet tarzı anlatım videoları).",
+    "ozellikler": [
+      "Konuşmadan otomatik kelime kelime altyazı ve kinetik yazı",
+      "Cümleye uygun motion grafik, animasyon ve görsel üretimi (Claude kodla)",
+      "Remotion / ffmpeg ile kurgu, dikey 9:16 çıktı",
+      "Uzun videodan viral kısa klip çıkarma",
+      "Kanca (ilk 3 saniye) ve izlenme süresi optimizasyonu"
+    ],
+    "dertler": [
+      "daha hızlı ve ucuz video üretimi",
+      "daha çok izlenme ve takipçi",
+      "her videoda göz alıcı, farklı efekt",
+      "üretimi otomatikleştirip ölçeklemek",
+      "videodan para kazanmak"
+    ],
+    "teknoloji": "Claude Code, Remotion, ffmpeg, HTML/CSS/SVG animasyon, ses-yazı dönüşümü, görsel üretim yapay zekâları"
   },
   {
     "anahtar": "genel",
@@ -77,7 +127,11 @@
     "renk": "#f59e0b",
     "ozet": "Projelerimizin hepsine birden yarayan ya da yeni bir uygulama fikri olabilecek şeyler (yapay zekâ ajanları, otomasyon, Claude Code ile hızlı uygulama yapma).",
     "ozellikler": [],
-    "dertler": ["daha az elle iş", "daha hızlı geliştirme", "yeni gelir fikri"],
+    "dertler": [
+      "daha az elle iş",
+      "daha hızlı geliştirme",
+      "yeni gelir fikri"
+    ],
     "teknoloji": "Claude Code, ajanlar, otomasyon"
   }
 ]

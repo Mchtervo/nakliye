@@ -19,6 +19,10 @@ type AbonelikGovdesi = {
 };
 
 export async function POST(request: Request) {
+  // İlham Perisi (peri.<alan>) Nakliye bildirimlerine abone olamaz — ayrı uygulama
+  if ((request.headers.get("host") ?? "").startsWith("peri.")) {
+    return Response.json({ hata: "İlham Perisi'nin bildirimi ayrıdır." }, { status: 400 });
+  }
   let govde: AbonelikGovdesi;
   try {
     govde = (await request.json()) as AbonelikGovdesi;
