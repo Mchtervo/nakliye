@@ -8,6 +8,7 @@ import FikirIslemleri from "@/components/peri/FikirIslemleri";
 import PeriyeSor from "@/components/peri/PeriyeSor";
 import PeriBildirim from "@/components/peri/PeriBildirim";
 import ProjeDosyasiIste from "@/components/peri/ProjeDosyasiIste";
+import WikiMetin from "@/components/peri/WikiMetin";
 import { pushAcikAnahtar } from "@/lib/bildirim/push";
 import {
   fikirProjeleri,
@@ -25,6 +26,7 @@ import {
 import { TEMALAR, kelimeVar, norm, temaBilgi } from "@/lib/ilhamTema";
 import { nobetOku } from "@/lib/ilhamNobet";
 import { sosyalHafizaOku } from "@/lib/ilhamSosyal";
+import { WIKI_TURLER, wikiBaglantilari, wikiCoz, wikiSayfaOku, wikiSayfalari } from "@/lib/ilhamWiki";
 
 export const dynamic = "force-dynamic";
 
@@ -98,7 +100,7 @@ function tazeRapor(r?: { tarih: string; metin: string }) {
 const bombaMi = (f: IlhamFikir) => Boolean(f.firsat) || (f.etiketler ?? []).some((e) => /bomba/i.test(e));
 const cevherMi = (f: IlhamFikir) => (f.etiketler ?? []).some((e) => /gizli/i.test(e));
 
-type Sp = { c?: string; s?: string; p?: string; k?: string; f?: string; o?: string; q?: string; ara?: string; sayfa?: string; d?: string; t?: string; g?: string; m?: string };
+type Sp = { c?: string; s?: string; p?: string; k?: string; f?: string; o?: string; q?: string; ara?: string; sayfa?: string; d?: string; t?: string; g?: string; m?: string; w?: string };
 
 /* ---------- Küçük parçalar (panel-tasarim: tek vurgu, nötr yüzey, çizgi ikon) ---------- */
 
@@ -183,6 +185,11 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
 
   const acik = sp.f ? tum.find((x) => x.id === sp.f) : null;
   const dosyaMetni = sp.d ? projeDosyasiOku(sp.d) : null;
+  // Peri'nin ansiklopedisi (wiki): Konular sekmesinde liste, ?w=tur/slug ile sayfa
+  const wikiMd = sp.w && !acik && !dosyaMetni ? wikiSayfaOku(sp.w) : null;
+  const wSayfalar = sekme === "konu" || wikiMd ? wikiSayfalari() : [];
+  const wAcik = wikiMd ? wSayfalar.find((x) => x.yol === sp.w) ?? null : null;
+  const geriBag = wAcik ? wSayfalar.filter((x) => x.yol !== wAcik.yol && wikiBaglantilari(wikiSayfaOku(x.yol) ?? "").some((h) => wikiCoz(h, wSayfalar)?.yol === wAcik.yol)) : [];
 
   const proje = projeler.find((p) => p.anahtar === sp.p) ?? null;
   const kat = (Object.keys(KAT) as IlhamKategori[]).find((k) => k === sp.k) ?? null;
@@ -467,6 +474,32 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
               </div>
               <div className="mt-3 whitespace-pre-wrap text-[14.5px] leading-relaxed">{temizMd(dosyaMetni)}</div>
             </article>
+          ) : wikiMd && wAcik ? (
+            <article className="peri-kart peri-giris p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Link href={bag({ s: "konu" })} className="inline-flex min-h-11 items-center gap-1 text-[13.5px] font-bold text-[var(--p-vurgu)]">
+                  <Ikon ad="geri" boyut={18} /> Ansiklopedi
+                </Link>
+                <span className="text-[12px] font-semibold text-[var(--p-soluk)]">
+                  {WIKI_TURLER.find((t) => t.kod === wAcik.tur)?.ad} · güncellendi {wAcik.guncel}
+                </span>
+              </div>
+              <div className="mt-2">
+                <WikiMetin md={wikiMd} sayfalar={wSayfalar} />
+              </div>
+              {geriBag.length > 0 && (
+                <section className="mt-6 border-t border-[var(--p-cizgi)] pt-4">
+                  <p className="peri-etiket">Bu sayfaya bağlananlar</p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {geriBag.map((x) => (
+                      <Link key={x.yol} href={bag({ s: "konu", w: x.yol })} className="rounded-full border border-[var(--p-cizgi)] px-3 py-1.5 text-[13px] font-semibold">
+                        {x.baslik}
+                      </Link>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </article>
           ) : sekme === "akis" ? (
             <>
               <h1 className="text-[22px] font-extrabold tracking-[-0.01em]">{tema ? tema.ad : "Akış"}</h1>
@@ -511,8 +544,37 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
             </>
           ) : sekme === "konu" ? (
             <>
-              <h1 className="text-[22px] font-extrabold tracking-[-0.01em]">Konular</h1>
-              <p className="mt-1 text-[13.5px] text-[var(--p-soluk)]">Peri&apos;nin bulduğu her şey konu konu. Hiçbir fikir silinmez; hepsi burada ve GitHub hafızasında durur.</p>
+              <h1 className="text-[22px] font-extrabold tracking-[-0.01em]">Ansiklopedi</h1>
+              <p className="mt-1 text-[13.5px] text-[var(--p-soluk)]">
+                Peri her gece bulduklarını sindirip buraya yazar: hangi araç ne işe yarar, bir iş adım adım nasıl yapılır, hangi projemize ne lazım. Sayfalar birbirine bağlı.
+              </p>
+              {wSayfalar.length === 0 ? (
+                <p className="peri-kart mt-4 p-4 text-[13.5px] text-[var(--p-soluk)]">İlk sayfalar bu gece yazılacak.</p>
+              ) : (
+                WIKI_TURLER.map((t) => {
+                  const l = wSayfalar.filter((x) => x.tur === t.kod);
+                  if (!l.length) return null;
+                  return (
+                    <section key={t.kod} className="mt-4">
+                      <p className="peri-etiket">
+                        {t.ad} · {l.length}
+                      </p>
+                      <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+                        {l.map((x) => (
+                          <li key={x.yol}>
+                            <Link href={bag({ s: "konu", w: x.yol })} className="peri-kart block h-full p-3.5">
+                              <span className="block truncate text-[15px] font-bold">{x.baslik}</span>
+                              {x.ozet && <span className="mt-0.5 line-clamp-2 block text-[13px] text-[var(--p-soluk)]">{x.ozet}</span>}
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  );
+                })
+              )}
+              <h2 className="mt-8 text-[18px] font-extrabold tracking-[-0.01em]">Konular</h2>
+              <p className="mt-1 text-[13.5px] text-[var(--p-soluk)]">Peri&apos;nin bulduğu her fikir konu konu. Hiçbir fikir silinmez; hepsi burada ve GitHub hafızasında durur.</p>
               <ul className="mt-4 grid gap-2.5 sm:grid-cols-2">
                 {TEMALAR.filter((t) => temaSayac.has(t.kod))
                   .sort((a, c) => (temaSayac.get(c.kod)?.length ?? 0) - (temaSayac.get(a.kod)?.length ?? 0))

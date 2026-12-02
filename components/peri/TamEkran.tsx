@@ -30,7 +30,7 @@ export default function TamEkran({ children, arkaPlan, metinRenk = "#ffffff" }: 
     const el = kap.current;
     if (!el) return;
     const k = `peri-kaydir:${anahtar}`;
-    const ayrinti = sp.has("f") || sp.has("d");
+    const ayrinti = sp.has("f") || sp.has("d") || sp.has("w");
     let hedef = 0;
     if (!ayrinti) {
       try {

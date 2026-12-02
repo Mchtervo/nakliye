@@ -75,6 +75,8 @@ GUVENLI=/home/yukavci/muhasebbe/deploy/cron/_guvenli.sh
 50 * * * * /bin/bash $GUVENLI ilham-github.sh
 # Gece yetenek yazarı: SKILL.md'leri araştırıp geliştirir (viral-motion vb.)
 30 3 * * * /bin/bash $GUVENLI ilham-beceri.sh
+# Peri'nin ansiklopedisi (Karpathy LLM Wiki): gece yeni fikirleri wiki sayfalarına işler, pazar bakım
+15 2 * * * /bin/bash $GUVENLI ilham-wiki.sh
 # Peri nöbetçisi — gündüz 10 dakikada bir X + Threads (kota harcamaz); patlayan paylaşımda hızlı turu hemen başlatır
 3-53/10 8-23 * * * /bin/bash $GUVENLI ilham-nobet.sh
 # İlham Perisi hızlı sosyal tur — her saat (X + Threads son saatler); derin turun olduğu saatlerde atlanır
