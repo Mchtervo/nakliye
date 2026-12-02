@@ -125,10 +125,12 @@ export async function yukEkle(
   const km = kmOku(formData.get("km"));
   const aciklama = metinOku(formData.get("aciklama")) || null;
   let yeniYuk: { id: number };
+  // Üye şemasında ($extends) dizi $transaction ayrı bağlantılara dağılır, bütünlük sağlamaz:
+  // sırayla yaz, biri hata verirse o ana kadar yazılanları geri sil (ya hep ya hiç).
+  const olusan: { id: number }[] = [];
   try {
-    const olusan = await prisma.$transaction(
-      parcalar.map(({ aracId, netTutar, kdvTutar, toplamTutar }) =>
-        prisma.yuk.create({
+    for (const { aracId, netTutar, kdvTutar, toplamTutar } of parcalar) {
+      const y = await prisma.yuk.create({
     data: {
       tarih,
       firmaId: firmaSonuc.id,
@@ -148,12 +150,17 @@ export async function yukEkle(
         : undefined,
     },
     select: { id: true },
-        })
-      )
-    );
+      });
+      olusan.push(y);
+    }
     yeniYuk = olusan[0];
   } catch (e) {
     console.error("[yukEkle]", e);
+    if (olusan.length) {
+      const ids = olusan.map((y) => y.id);
+      await prisma.odeme.deleteMany({ where: { yukId: { in: ids } } }).catch(() => null);
+      await prisma.yuk.deleteMany({ where: { id: { in: ids } } }).catch(() => null);
+    }
     return { hata: "Sefer kaydedilemedi, bağlantı yavaş olabilir. Birkaç saniye sonra tekrar dene." };
   }
 

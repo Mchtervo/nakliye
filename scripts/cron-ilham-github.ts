@@ -111,7 +111,13 @@ async function main() {
   git("add", "-A");
   if (!git("status", "--porcelain").trim()) return console.log("Hafıza: değişiklik yok");
   git("commit", "-q", "-m", `Hafıza güncellendi: ${tum.length} fikir, ${beceriler.length} yetenek`);
-  git("push", "-q", "origin", "HEAD:main");
+  try {
+    git("push", "-q", "origin", "HEAD:main");
+  } catch (e) {
+    // GitHub geçici sorunu Nakliye uyarı kanalına her saat "Cron HATA" düşürmesin; sonraki saat yeniden dener
+    console.log("Hafıza push olmadı, sonraki saat denenecek:", e instanceof Error ? e.message.slice(0, 200) : e);
+    return;
+  }
   console.log("Hafıza GitHub'a yüklendi:", tum.length, "fikir");
 }
 

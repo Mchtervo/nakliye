@@ -28,6 +28,11 @@ export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   // İlham Perisi kendi adresinde (peri.<alan>): kök adres doğrudan uygulamayı açar
+  // Ana adresten /peri açılırsa Peri'nin kendi adresine gönder (ayrı uygulama, ayrı bildirim)
+  const host = req.headers.get("host") ?? "";
+  if (!host.startsWith("peri.") && (pathname === "/peri" || pathname.startsWith("/peri/"))) {
+    return NextResponse.redirect(`https://peri.${host.split(":")[0]}${pathname}${req.nextUrl.search}`);
+  }
   if ((req.headers.get("host") ?? "").startsWith("peri.") && pathname === "/") {
     const u = req.nextUrl.clone();
     u.pathname = "/peri";

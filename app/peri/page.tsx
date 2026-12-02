@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { aktifBaglam } from "@/lib/baglam";
 import KurDugmesi from "@/components/peri/KurDugmesi";
 import TamEkran from "@/components/peri/TamEkran";
 import FikirIslemleri from "@/components/peri/FikirIslemleri";
@@ -56,6 +58,9 @@ function sonHaftaSayisi(l: { tarih: string }[]) {
 type Sp = { g?: string; p?: string; k?: string; s?: string; o?: string; q?: string; ara?: string; c?: string };
 
 export default async function IlhamPerisi({ searchParams }: { searchParams: Promise<Sp> }) {
+  // Ara katman (middleware) dışında da: yalnız yönetici
+  const b = await aktifBaglam().catch(() => null);
+  if (b?.rol !== "admin") redirect("/");
   const sp = await searchParams;
   const [tum, turlar, istekler, haftalik] = await Promise.all([ilhamFikirleri(), ilhamTurlari(), ilhamIstekleri(), ilhamHaftalik()]);
   const sonRapor = taze(haftalik[0]);
