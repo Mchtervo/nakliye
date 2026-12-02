@@ -55,7 +55,9 @@ function sonHaftaSayisi(l: { tarih: string }[]) {
   return l.filter((f) => new Date(f.tarih).getTime() >= sinir).length;
 }
 
-type Sp = { g?: string; p?: string; k?: string; s?: string; o?: string; q?: string; ara?: string; c?: string };
+type Sp = { g?: string; p?: string; k?: string; s?: string; o?: string; q?: string; ara?: string; c?: string; sayfa?: string };
+
+const SAYFA_BOYU = 10;
 
 export default async function IlhamPerisi({ searchParams }: { searchParams: Promise<Sp> }) {
   // Ara katman (middleware) dışında da: yalnız yönetici
@@ -86,7 +88,10 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
     (f) => (!proje || fikirProjeleri(f).includes(proje.anahtar)) && (!kat || f.kategori === kat) && (yapilacak ? f.oy === "yap" : f.oy !== "begenme") && (!konuSecili || f.konu === konuSecili) && araUyar(f) && (!cevher || cevherMi(f))
   );
   if (enIyi) liste = [...liste].sort((a, b) => b.fayda - a.fayda || a.zorluk - b.zorluk);
-  liste = liste.slice(0, 150);
+  const toplamSayfa = Math.max(1, Math.ceil(liste.length / SAYFA_BOYU));
+  const sayfa = Math.min(toplamSayfa, Math.max(1, Number(sp.sayfa) || 1));
+  const toplamListe = liste.length;
+  liste = liste.slice((sayfa - 1) * SAYFA_BOYU, sayfa * SAYFA_BOYU);
   const sayac = new Map<string, number>();
   for (const f of tum) for (const p of fikirProjeleri(f)) sayac.set(p, (sayac.get(p) ?? 0) + 1);
   const sonTur = turlar[0];
@@ -260,6 +265,12 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
                       </span>
                       <span className="ml-auto text-[11px] text-[#a5b4fc]">{tarihYaz(f.tarih)}</span>
                     </div>
+                    {f.gorsel && (
+                      <a href={f.url} target="_blank" rel="noopener noreferrer" className="mt-2.5 block overflow-hidden rounded-xl bg-black/30">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={f.gorsel} alt="" loading="lazy" referrerPolicy="no-referrer" className="max-h-64 w-full object-cover" />
+                      </a>
+                    )}
                     <h2 className="mt-2 text-[17px] font-extrabold leading-snug">{f.baslik}</h2>
                     {f.firsat && <p className="mt-1 mr-1.5 inline-block rounded-full bg-[#16a34a]/30 px-2.5 py-0.5 text-[12px] font-extrabold text-[#bbf7d0]">🇹🇷 {f.firsat} — fırsat</p>}
                     {f.etki && <p className="mt-1 inline-block rounded-full bg-[#f43f5e]/25 px-2.5 py-0.5 text-[12px] font-extrabold text-[#fecdd3]">🔥 {f.etki}</p>}
@@ -316,6 +327,36 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
                   </li>
                 ))}
               </ul>
+            )}
+            {toplamSayfa > 1 && (
+              <nav className="mt-5 flex flex-wrap items-center justify-center gap-1.5" aria-label="Sayfalar">
+                {sayfa > 1 && (
+                  <Link href={bag({ ...sp, sayfa: String(sayfa - 1) })} className="rounded-xl bg-white/10 px-3 py-2 text-[13.5px] font-extrabold">
+                    ‹ Önceki
+                  </Link>
+                )}
+                {Array.from({ length: toplamSayfa }, (_, i) => i + 1)
+                  .filter((n) => n === 1 || n === toplamSayfa || Math.abs(n - sayfa) <= 2)
+                  .map((n, i, d) => (
+                    <span key={n} className="flex items-center gap-1.5">
+                      {i > 0 && n - d[i - 1] > 1 && <span className="px-1 text-[#a5b4fc]">…</span>}
+                      <Link
+                        href={bag({ ...sp, sayfa: String(n) })}
+                        className={`min-w-9 rounded-xl px-3 py-2 text-center text-[13.5px] font-extrabold ${n === sayfa ? "bg-[#fde68a] text-[#1e1b4b]" : "bg-white/10"}`}
+                      >
+                        {n}
+                      </Link>
+                    </span>
+                  ))}
+                {sayfa < toplamSayfa && (
+                  <Link href={bag({ ...sp, sayfa: String(sayfa + 1) })} className="rounded-xl bg-white/10 px-3 py-2 text-[13.5px] font-extrabold">
+                    Sonraki ›
+                  </Link>
+                )}
+                <span className="w-full pt-1 text-center text-[12px] text-[#a5b4fc]">
+                  {toplamListe} fikir · sayfa {sayfa}/{toplamSayfa}
+                </span>
+              </nav>
             )}
           </>
         )}

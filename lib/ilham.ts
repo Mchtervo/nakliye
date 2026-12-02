@@ -49,6 +49,8 @@ export type IlhamFikir = {
   sektor?: string;
   /** Bomba fırsat: Türkiye'de durumu ("TR'de yok" / "TR'de az var") */
   firsat?: string;
+  /** Örnek görsel (kaynağın og:image'ı ya da ekibin verdiği doğrudan görsel) */
+  gorsel?: string;
   /** Patronun oyu — ekip bir sonraki turda buna göre ayar çeker */
   oy?: IlhamOy;
   /** "Peri'ye sor" ile gelen özel araştırmanın konusu */
@@ -115,6 +117,7 @@ export async function ilhamEkle(ham: unknown[], tur: Omit<IlhamTur, "adet">): Pr
       nasil_yapilmis: metin(o.nasil_yapilmis, 900) || undefined,
       sektor: metin(o.sektor, 60) || undefined,
       firsat: metin(o.firsat, 40) || undefined,
+      gorsel: /^https:\/\/\S+$/i.test(metin(o.gorsel, 500)) ? metin(o.gorsel, 500) : undefined,
       konu: tur.konu || undefined,
       projeler: (() => {
         const l = Array.isArray(o.projeler) ? o.projeler.map((e) => metin(e, 20).toLowerCase()).filter((e) => projeAnahtar.has(e)) : [];
@@ -198,3 +201,39 @@ export async function periBildir(icerik: { baslik: string; metin: string; url?: 
 
 /** Pazar raporları ("Haftanın efsaneleri"), en yeni önce. */
 export const ilhamHaftalik = () => jsonOku<{ tarih: string; metin: string }[]>(path.join(ILHAM_DIR, "haftalik.json"), []);
+
+/**
+ * Görseli olmayan son fikirlere kaynağın tanıtım görselini (og:image / twitter:image) bul.
+ * GitHub depolarında opengraph görseli her zaman vardır. Tur sonunda çağrılır.
+ */
+export async function ilhamGorselleriTamamla(azami = 30): Promise<number> {
+  const l = await ilhamFikirleri();
+  let n = 0;
+  for (const f of l.slice(0, azami)) {
+    if (f.gorsel) continue;
+    try {
+      const gh = f.url.match(/^https:\/\/github\.com\/([^/]+\/[^/#?]+)/);
+      if (gh) {
+        f.gorsel = `https://opengraph.githubassets.com/1/${gh[1]}`;
+        n += 1;
+        continue;
+      }
+      const r = await fetch(f.url, { headers: { "User-Agent": "Mozilla/5.0 (ilham-perisi)" }, signal: AbortSignal.timeout(8000), redirect: "follow" });
+      if (!r.ok) continue;
+      const h = (await r.text()).slice(0, 200_000);
+      const m =
+        h.match(/<meta[^>]+property=["']og:image(?::secure_url)?["'][^>]+content=["']([^"']+)["']/i) ??
+        h.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i) ??
+        h.match(/<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i);
+      const adres = m?.[1] ? new URL(m[1].replace(/&amp;/g, "&"), f.url).href : null;
+      if (adres && adres.startsWith("https://")) {
+        f.gorsel = adres;
+        n += 1;
+      }
+    } catch {
+      /* geç */
+    }
+  }
+  if (n) await jsonYaz(DOSYA(), l);
+  return n;
+}

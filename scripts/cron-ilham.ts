@@ -197,6 +197,8 @@ olanlar. Rakip takibi, GitHub listeleri, haber siteleri bu turda YOK. SADECE OKU
   const adet = await ilhamEkle(veri.fikirler, { tarih, odak, ozet: String(veri.ozet ?? "").slice(0, 600), sureSn, konu: KONU || undefined });
   console.log(`İlham turu bitti: ${adet} yeni fikir, ${sureSn} sn`);
   await oturumKontrol((veri as { oturum?: Record<string, string> }).oturum).catch(() => null);
+  // Örnek görseller (kaynağın tanıtım görseli)
+  await import("@/lib/ilham").then((m) => m.ilhamGorselleriTamamla(adet + 5)).catch(() => 0);
   // Sosyal hafıza: iyi paylaşım yapan hesapları ve etiketleri öğren
   await import("@/lib/ilhamSosyal")
     .then((m) => m.sosyalOgren((veri as { sosyal?: { hesaplar?: unknown; etiketler?: unknown } }).sosyal ?? {}))
