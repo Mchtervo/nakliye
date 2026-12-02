@@ -113,7 +113,7 @@ type Depo = { full_name: string; html_url: string; description: string | null; s
 async function gizliCevherler(dizin: string): Promise<string> {
   const tarih = new Date(Date.now() - 21 * 864e5).toISOString().slice(0, 10);
   const konular = [
-    "claude", "claude-code", "mcp", "ai-agent", "agents", "llm automation", "whatsapp ai", "telegram bot ai",
+    "claude", "claude-code", "mcp", "ai-agent", "openai", "gemini", "llm app", "deepseek", "qwen", "agents", "llm automation", "whatsapp ai", "telegram bot ai",
     "browser agent", "voice agent", "ai crm", "logistics ai", "instagram automation", "video editing ai", "ocr llm",
     "ai receptionist", "ai employee", "sales agent", "phone call agent", "whatsapp agent",
     "comfyui", "text-to-video", "lip sync", "ai avatar", "ai video generation", "image generation workflow",

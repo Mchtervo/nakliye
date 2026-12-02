@@ -110,13 +110,19 @@ async function main() {
   const konuMetni = HIZLI
     ? `## Hızlı tur (bu turda SADECE bunu yap, ~10 dakika)
 Tarayıcınla (oturum açık) yalnız X ve Threads'e bak; SON 1-3 SAATTE paylaşılan ve beğeni / tekrar paylaşım almaya
-başlamış "efsane" paylaşımları yakala: yeni çıkmış araçlar, demolar, Claude / Claude Code / ajan / MCP / viral video /
+başlamış "efsane" paylaşımları yakala: yeni çıkmış araçlar, demolar, HER yapay zekâ ile (Claude, GPT, Gemini, Grok,
+DeepSeek, Qwen, açık kaynak, video / görsel modelleri) yapılmış işler, ajan / MCP / viral video /
 motion / otomasyon işleri, para kazandıran küçük ürünler.
 - X: https://x.com/search?q=%22claude%20code%22%20min_faves%3A100&f=live , https://x.com/search?q=%22built%20with%20claude%22%20min_faves%3A50&f=live ,
   https://x.com/search?q=(mcp%20OR%20%22ai%20agent%22)%20min_faves%3A200&f=live , https://x.com/search?q=(remotion%20OR%20%22motion%20graphics%22%20OR%20%22after%20effects%22)%20ai%20min_faves%3A100&f=live ,
-  https://x.com/search?q=%22claude%22%20(launched%20OR%20shipped%20OR%20open%20source)%20min_faves%3A300&f=live
+  https://x.com/search?q=%22claude%22%20(launched%20OR%20shipped%20OR%20open%20source)%20min_faves%3A300&f=live ,
+  https://x.com/search?q=(gpt%20OR%20chatgpt%20OR%20openai)%20(built%20OR%20launched%20OR%20%22open%20source%22)%20min_faves%3A300&f=live ,
+  https://x.com/search?q=(gemini%20OR%20%22nano%20banana%22%20OR%20veo)%20(built%20OR%20workflow%20OR%20demo)%20min_faves%3A200&f=live ,
+  https://x.com/search?q=(deepseek%20OR%20qwen%20OR%20grok%20OR%20kimi%20OR%20%22open%20source%20model%22)%20min_faves%3A300&f=live ,
+  https://x.com/search?q=(%22ai%20agent%22%20OR%20%22built%20with%20ai%22%20OR%20%22vibe%20coded%22)%20min_faves%3A500&f=live
 - Threads: https://www.threads.com/search?q=claude%20code&serp_type=recent , https://www.threads.com/search?q=ai%20agent&serp_type=recent ,
-  https://www.threads.com/search?q=remotion&serp_type=recent
+  https://www.threads.com/search?q=remotion&serp_type=recent , https://www.threads.com/search?q=chatgpt&serp_type=recent ,
+  https://www.threads.com/search?q=gemini%20ai&serp_type=recent , https://www.threads.com/search?q=ai%20tools&serp_type=recent
 ÖNCE aşağıdaki "Sosyal hafıza" bölümündeki takip listesindeki hesapların profillerine bak, sonra öğrenilmiş etiketlerle ara.
 THREADS ZORUNLU: bu turda en az 2 fikri Threads'ten getir (iyi paylaşım varsa); X'ten de bak.
 Her fikirde gördüğün paylaşımın linkini "paylasim" alanına yaz (asıl kaynak "url" alanında kalsın).
