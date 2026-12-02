@@ -1,0 +1,182 @@
+/**
+ * Peri'nin NÖBETÇİSİ: gündüz ~10 dakikada bir X ve Threads'e bakar, yapay zekâ ile yapılmış işlerden
+ * etkileşim almaya başlamış YENİ paylaşımları toplar (nobet.json → kuyruk).
+ * Claude KULLANMAZ (kota harcamaz): düz tarayıcı, yalnız OKUR — tıklama / beğeni / yazma yok.
+ * Kuyruğu saatlik hızlı tur (Claude) inceler; çok patlayan paylaşım görülürse hızlı turu hemen tetikler.
+ *   npm run -s ts -- scripts/cron-ilham-nobet.ts
+ */
+import { existsSync, readFileSync, renameSync, writeFileSync } from "fs";
+import path from "path";
+import { ILHAM_DIR } from "@/lib/ilham";
+import { NOBET_DOSYA, NOBET_TETIK, type Nobet, type NobetPaylasim } from "@/lib/ilhamNobet";
+
+const FB_DIZIN = process.env.FB_DIZIN || "/home/yukavci/fbtest";
+const BOMBA = 2000; // bu kadar beğeni → hızlı turu hemen başlat
+const TETIK_ARA_DK = 45; // iki tetik arası en az
+
+const X_ARAMALAR = [
+  '("claude code" OR "built with claude" OR "claude skills" OR "mcp server" OR "claude plugin") min_faves:150',
+  '("ai agent" OR "agent team" OR "ai agents" OR "ai employee" OR "vibe coded" OR "built with ai") min_faves:300',
+  '(gpt OR chatgpt OR codex OR gemini OR "nano banana" OR veo OR kling OR seedance OR sora) (built OR made OR workflow OR demo OR "open source") min_faves:300',
+  '(n8n OR "voice agent" OR elevenlabs OR "ai automation" OR "whatsapp ai") min_faves:200',
+  '("open source" OR github) (agent OR llm OR "ai tool") (launched OR released OR built) min_faves:400',
+];
+const THREADS_ARAMALAR = ["claude code", "ai agent", "chatgpt", "gemini ai", "ai automation", "vibe coding", "yapay zeka"];
+const KONU = /\b(ai|claude|gpt|chatgpt|openai|gemini|grok|deepseek|qwen|llm|agents?|ajan|mcp|cursor|codex|n8n|automation|otomasyon|yapay zek|veo|kling|sora|runway|midjourney|flux|elevenlabs|remotion|vibe)/i;
+
+function oku(): Nobet {
+  try {
+    return JSON.parse(readFileSync(NOBET_DOSYA(), "utf8")) as Nobet;
+  } catch {
+    return { gorulen: [], kuyruk: [], tur: 0 };
+  }
+}
+
+/** "1.234", "12,5 B", "3.4K", "1,2 Mn" → sayı */
+function sayiCoz(s: string): number {
+  const m = s.replace(/ /g, " ").match(/(\d[\d.,]*)\s*(k|b|bin|m|mn)?\b/i);
+  if (!m) return 0;
+  const kat = /^(k|b|bin)$/i.test(m[2] ?? "") ? 1e3 : /^(m|mn)$/i.test(m[2] ?? "") ? 1e6 : 1;
+  const ham = kat > 1 ? Number(m[1].replace(",", ".")) : Number(m[1].replace(/[.,]/g, ""));
+  return Math.round((Number.isFinite(ham) ? ham : 0) * kat);
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function playwright(): Promise<any> {
+  if (!process.env.PLAYWRIGHT_BROWSERS_PATH && existsSync(`${FB_DIZIN}/tarayici`)) process.env.PLAYWRIGHT_BROWSERS_PATH = `${FB_DIZIN}/tarayici`;
+  return import(/* webpackIgnore: true */ `${FB_DIZIN}/node_modules/playwright/index.mjs`);
+}
+
+async function main() {
+  const saat = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Istanbul", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
+  if (saat < 8 && !process.argv.includes("--zorla")) return console.log("Nöbetçi: gece — bakılmadı");
+  const oturum = path.join(ILHAM_DIR, "oturum.json");
+  if (!existsSync(oturum)) return console.log("Nöbetçi: oturum dosyası yok");
+
+  const n = oku();
+  n.tur = (n.tur ?? 0) + 1;
+  const gorulen = new Set(n.gorulen);
+  const yeni: NobetPaylasim[] = [];
+  const simdi = new Date().toISOString();
+  const durum: string[] = [];
+
+  // Sosyal hafızadaki en iyi hesaplardan sıradaki (X)
+  const hesaplar = await import("@/lib/ilhamSosyal")
+    .then((m) => m.sosyalHafizaOku())
+    .then((h) => h.hesaplar.filter((x) => x.platform === "x").slice(0, 20).map((x) => x.ad))
+    .catch(() => [] as string[]);
+
+  const xSayfalar = [
+    `https://x.com/search?q=${encodeURIComponent(X_ARAMALAR[(n.tur * 2) % X_ARAMALAR.length])}&f=live`,
+    `https://x.com/search?q=${encodeURIComponent(X_ARAMALAR[(n.tur * 2 + 1) % X_ARAMALAR.length])}&f=live`,
+    ...(hesaplar.length ? [`https://x.com/${hesaplar[n.tur % hesaplar.length]}`] : []),
+  ];
+  const threadsSayfa = `https://www.threads.com/search?q=${encodeURIComponent(THREADS_ARAMALAR[n.tur % THREADS_ARAMALAR.length])}&serp_type=recent`;
+
+  const { chromium } = await playwright();
+  const tarayici = await chromium.launch({ headless: true });
+  try {
+    const bag = await tarayici.newContext({ storageState: oturum, locale: "en-US", viewport: { width: 1280, height: 1600 } });
+    // Kendi sunucumuza ve dosya indirmeye kapalı; sadece okuma
+    await bag.route(/^(https?:\/\/(127\.0\.0\.1|localhost|195\.85\.207\.64)|file:)/, (r: { abort: () => Promise<void> }) => r.abort());
+    const sayfa = await bag.newPage();
+
+    for (const adres of xSayfalar) {
+      try {
+        await sayfa.goto(adres, { waitUntil: "domcontentloaded", timeout: 30000 });
+        await sayfa.waitForSelector('article[data-testid="tweet"]', { timeout: 15000 }).catch(() => null);
+        if (/\/login|\/i\/flow/.test(sayfa.url())) {
+          durum.push("x:dustu");
+          break;
+        }
+        await sayfa.mouse.wheel(0, 2500);
+        await sayfa.waitForTimeout(1500);
+        const l = (await sayfa.$$eval('article[data-testid="tweet"]', (arts: Element[]) =>
+          arts.map((a) => {
+            const link = [...a.querySelectorAll('a[href*="/status/"]')].map((x) => x.getAttribute("href") ?? "").find((h) => /^\/[^/]+\/status\/\d+$/.test(h));
+            return {
+              link,
+              metin: (a.querySelector('[data-testid="tweetText"]') as HTMLElement | null)?.innerText ?? "",
+              begeni: a.querySelector('[data-testid="like"],[data-testid="unlike"]')?.getAttribute("aria-label") ?? "",
+            };
+          })
+        )) as { link?: string; metin: string; begeni: string }[];
+        for (const t of l) {
+          if (!t.link) continue;
+          const url = `https://x.com${t.link}`;
+          if (gorulen.has(url) || !KONU.test(t.metin) || t.metin.length < 40) continue;
+          gorulen.add(url);
+          yeni.push({ url, platform: "x", yazar: t.link.split("/")[1], metin: t.metin.slice(0, 500), begeni: sayiCoz(t.begeni), goruldu: simdi });
+        }
+        durum.push(`x:${l.length}`);
+      } catch (e) {
+        durum.push(`x:hata ${e instanceof Error ? e.message.slice(0, 60) : ""}`);
+      }
+      await sayfa.waitForTimeout(2000 + Math.random() * 3000);
+    }
+
+    try {
+      await sayfa.goto(threadsSayfa, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await sayfa.waitForSelector('a[href*="/post/"]', { timeout: 15000 }).catch(() => null);
+      await sayfa.mouse.wheel(0, 2500);
+      await sayfa.waitForTimeout(1500);
+      const l = (await sayfa.$$eval('a[href*="/post/"]', (as: Element[]) => {
+        const gor = new Set<string>();
+        const c: { link: string; metin: string }[] = [];
+        for (const a of as) {
+          const h = (a.getAttribute("href") ?? "").split("?")[0];
+          if (!/^\/@[^/]+\/post\/[^/]+$/.test(h) || gor.has(h)) continue;
+          gor.add(h);
+          let k: Element | null = a;
+          for (let i = 0; i < 7 && k?.parentElement; i++) {
+            k = k.parentElement;
+            if ((k as HTMLElement).innerText.length > 120) break;
+          }
+          c.push({ link: h, metin: ((k as HTMLElement | null)?.innerText ?? "").slice(0, 700) });
+        }
+        return c;
+      })) as { link: string; metin: string }[];
+      if (!l.length && /login/.test(sayfa.url())) durum.push("threads:dustu");
+      for (const t of l.slice(0, 25)) {
+        const url = `https://www.threads.com${t.link}`;
+        if (gorulen.has(url) || !KONU.test(t.metin) || t.metin.length < 80) continue;
+        gorulen.add(url);
+        // Threads beğeni sayısı metnin sonundaki sayılardan (kesin değil); en büyüğünü al
+        const sayilar = [...t.metin.matchAll(/(?:^|\n)(\d[\d.,]*\s*(?:K|B|bin|M)?)(?:\n|$)/gi)].map((m) => sayiCoz(m[1]));
+        yeni.push({ url, platform: "threads", yazar: t.link.split("/")[1].replace("@", ""), metin: t.metin.slice(0, 500), begeni: sayilar.length ? Math.max(...sayilar) : 0, goruldu: simdi });
+      }
+      durum.push(`threads:${l.length}`);
+    } catch (e) {
+      durum.push(`threads:hata ${e instanceof Error ? e.message.slice(0, 60) : ""}`);
+    }
+    await bag.close();
+  } finally {
+    await tarayici.close();
+  }
+
+  // Kuyruk: en çok beğenilen önce, en fazla 80; görülenler 4000
+  n.kuyruk = [...yeni, ...n.kuyruk].sort((a, b) => b.begeni - a.begeni).slice(0, 80);
+  n.gorulen = [...gorulen].slice(-4000);
+  n.son = simdi;
+  n.sonDurum = durum.join(" ");
+  const bomba = yeni.filter((p) => p.begeni >= BOMBA);
+  const tetikSerbest = !n.tetik || Date.now() - new Date(n.tetik).getTime() > TETIK_ARA_DK * 60e3;
+  if (bomba.length && tetikSerbest && saat >= 8) {
+    n.tetik = simdi;
+    writeFileSync(NOBET_TETIK(), bomba.map((p) => p.url).join("\n"));
+  }
+  // Bu arada hızlı tur kuyruktan bir şey düştüyse onu geri getirmeyelim: diskteki güncel kuyruğa ekle
+  const guncel = oku();
+  if (guncel.son) n.kuyruk = [...yeni, ...guncel.kuyruk.filter((p) => !yeni.some((y) => y.url === p.url))].sort((a, b) => b.begeni - a.begeni).slice(0, 80);
+  writeFileSync(`${NOBET_DOSYA()}.tmp`, JSON.stringify(n));
+  renameSync(`${NOBET_DOSYA()}.tmp`, NOBET_DOSYA());
+  console.log(`Nöbetçi: ${yeni.length} yeni paylaşım (kuyrukta ${n.kuyruk.length}) — ${n.sonDurum}${bomba.length ? ` — PATLAYAN ${bomba.length}, hızlı tur tetiklendi` : ""}`);
+}
+
+main().then(
+  () => process.exit(),
+  (e) => {
+    console.error(e instanceof Error ? e.message : e);
+    process.exit(1);
+  }
+);

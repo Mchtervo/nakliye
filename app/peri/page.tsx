@@ -23,6 +23,7 @@ import {
   type IlhamProje,
 } from "@/lib/ilham";
 import { TEMALAR, kelimeVar, norm, temaBilgi } from "@/lib/ilhamTema";
+import { nobetOku } from "@/lib/ilhamNobet";
 
 export const dynamic = "force-dynamic";
 
@@ -86,6 +87,8 @@ function sonHaftaSayisi(l: { tarih: string }[]) {
   const sinir = Date.now() - 7 * 864e5;
   return l.filter((f) => new Date(f.tarih).getTime() >= sinir).length;
 }
+
+const yarimSaatIcinde = (iso: string) => Date.now() - new Date(iso).getTime() < 30 * 60e3;
 
 function tazeRapor(r?: { tarih: string; metin: string }) {
   return r && Date.now() - new Date(r.tarih).getTime() < 8 * 864e5 ? r : null;
@@ -166,7 +169,7 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const sekme: Sekme = (sp.g === "projeler" || sp.g === "dosya" ? "proje" : sp.g === "rapor" ? "sor" : (SEKMELER.find((x) => x.kod === sp.s)?.kod ?? "akis")) as Sekme;
 
-  const [tum, turlar, istekler, haftalik] = await Promise.all([ilhamFikirleri(), ilhamTurlari(), ilhamIstekleri(), ilhamHaftalik()]);
+  const [tum, turlar, istekler, haftalik, nobet] = await Promise.all([ilhamFikirleri(), ilhamTurlari(), ilhamIstekleri(), ilhamHaftalik(), nobetOku()]);
   const projeler = ilhamProjeleri();
   const projeAd = new Map(projeler.map((p) => [p.anahtar, p]));
   const dosyalar = projeDosyalari();
@@ -466,6 +469,12 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
           ) : sekme === "akis" ? (
             <>
               <h1 className="text-[22px] font-extrabold tracking-[-0.01em]">{tema ? tema.ad : "Akış"}</h1>
+              {!tema && nobet?.son && (
+                <p className="mt-1 flex items-center gap-1.5 text-[12.5px] text-[var(--p-soluk)]">
+                  <span className={`h-2 w-2 rounded-full ${yarimSaatIcinde(nobet.son) ? "bg-[#16a34a]" : "bg-[#9aa0b8]"}`} />
+                  Canlı takip (X + Threads): son bakış {new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit" }).format(new Date(nobet.son))} · incelenmeyi bekleyen {nobet.kuyruk.length} paylaşım
+                </p>
+              )}
               {tema && (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <span className="text-[13px] text-[var(--p-soluk)]">{temaSayac.get(tema.kod)?.length ?? 0} fikir bu konuda</span>
