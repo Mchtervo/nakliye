@@ -33,6 +33,15 @@ hangi projemizde bize ne kazandırır, güvenilir mi (açık kaynak mı, tanına
 var mı). Tema: `claude-code`, etiketlere "claude eklentisi" ekle. ChatGPT / Codex / Gemini CLI / Cursor için çıkan
 benzer viral eklentileri de getir (aynı mantık).
 
+**🌟 PATRONUN SEVDİĞİ PAYLAŞIM TÜRÜ (örnekler — bunlara benzerleri bul):**
+- "Codex + Blender ile yaptığım sinematik sahne" (@KanaWorks_AI, 1K beğeni): yapay zekâyı bir yaratıcı programla
+  (Blender, After Effects, Unreal, Figma) BİRLEŞTİRİP göz alıcı bir sonuç çıkarmak.
+- "Claude Code + Obsidian = ayda $100k; 10 dakikada kendi kendine çalışan ajan kurulumu, adım adım" (@jdmarten,
+  13K beğeni, 2.5M izlenme): iki aracı birleştirip para / zaman kazandıran bir sistem kurup NASIL kurduğunu anlatan
+  viral anlatımlar.
+Bu tür paylaşımlarda: hangi araçlar birleşmiş, adım adım nasıl kurulmuş (video / yazıdan çıkar), ne kazandırıyor,
+biz kendi işlerimizde AYNISINI nasıl kurarız. "Ayda $100k" gibi iddiaları süsleme: "iddia ediyor" diye yaz.
+
 **💸 PARALI HAZIR ÜRÜN KURALI (SERT):** Birinin yapıp parayla sattığı hazır uygulamayı / aboneliği "bunu kullanın"
 diye GETİRME. Getirebileceğin tek durum: aynısını (ya da daha iyisini) kendimiz yapabiliyorsak. O zaman
 `parali: true` yaz ve `kendimiz_yapariz` alanına somut tarif ver: hangi açık kaynak proje(ler), hangi API'ler

@@ -15,6 +15,8 @@ const DOSYA = () => path.join(ILHAM_DIR, "sosyal-hafiza.json");
 /** Başlangıç: patronun gösterdiği örnekler + temel hesaplar. */
 const TOHUM: SosyalHafiza = {
   hesaplar: [
+    { platform: "x", ad: "KanaWorks_AI", puan: 6, neden: "yapay zekâ + Blender / Codex ile sinematik sahneler — patron örneği" },
+    { platform: "x", ad: "jdmarten", puan: 6, neden: "'Claude Code + Obsidian' gibi viral ajan kurulum anlatımları — patron örneği" },
     { platform: "threads", ad: "faizintifada", puan: 5, neden: "remotion vs fframes (AI Threads) — patron örneği" },
     { platform: "threads", ad: "_code_and_chill_", puan: 5, neden: "şık dashboard / UI animasyon paylaşımları — patron örneği" },
     { platform: "threads", ad: "boris_cherny", puan: 4, neden: "Claude Code'un yapımcısı" },

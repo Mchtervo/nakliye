@@ -20,6 +20,11 @@ const X_ARAMALAR = [
   '(gpt OR chatgpt OR codex OR gemini OR "nano banana" OR veo OR kling OR seedance OR sora) (built OR made OR workflow OR demo OR "open source") min_faves:300',
   '(n8n OR "voice agent" OR elevenlabs OR "ai automation" OR "whatsapp ai") min_faves:200',
   '("open source" OR github) (agent OR llm OR "ai tool") (launched OR released OR built) min_faves:400',
+  // Patron örnekleri: "X + Y = sonuç" birleştirmeleri ve "adım adım nasıl kurdum" anlatımları
+  '("claude code" OR codex OR cursor OR gemini) (obsidian OR blender OR notion OR figma OR unreal OR "after effects" OR n8n OR excel) min_faves:300',
+  '("step by step" OR "how to build" OR "here\'s how" OR "full guide" OR tutorial) ("ai agent" OR "ai agents" OR claude OR autonomous OR codex) min_faves:500',
+  '(blender OR "3d" OR unreal OR "after effects" OR cinematic) (codex OR claude OR gpt OR "ai video" OR kling OR veo) min_faves:500',
+  '("a month" OR "/month" OR mrr OR "per month") ("claude code" OR "ai agent" OR "built with ai" OR "vibe coded") min_faves:500',
 ];
 const THREADS_ARAMALAR = ["claude code", "ai agent", "chatgpt", "gemini ai", "ai automation", "vibe coding", "yapay zeka"];
 // Kısa kelimeler TAM kelime ("ai" → "said" değil), uzunlar kök
