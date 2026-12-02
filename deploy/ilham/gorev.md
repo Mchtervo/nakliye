@@ -24,7 +24,8 @@ projeleri getir. Hiçbir fikirde "şunu indirip çalıştır" deme; resmi kaynak
 **PARA VE VERİM ÖLÇÜSÜ (en önemli süzgeç):** Her fikri şu soruyla tart: "Bu bize PARA kazandırır mı, işimizi
 ULTRA hızlandırır mı, rakipte olmayan bir şey mi?" Yanıt hayırsa getirme. Özellikle şunları avla:
 - **Viral video araçları:** konuşmacı videosuna cümleye göre hareketli yazı / kinetik altyazı, motion grafik,
-  animasyon, otomatik görsel; Remotion, fframes, ffmpeg, HTML/SVG animasyon; Claude'un kodla video yaptığı
+  animasyon, otomatik görsel; Remotion, fframes, ffmpeg, HTML/SVG animasyon, **After Effects** (ifadeler /
+  expressions, MOGRT şablonları, ExtendScript otomasyonu, eklentiler, AE'yi yapay zekâyla süren MCP'ler); Claude'un kodla video yaptığı
   skill'ler; uzun videodan viral klip; kanca ve izlenme süresi hileleri. (Threads / X'te "remotion vs fframes"
   gibi karşılaştırma ve demo paylaşımları tam aradığımız şey.)
 - **Dünyada ilk / yeni çıkan entegrasyonlar** ve insanların bu aralar çok yaptığı uygulamalar.

@@ -71,3 +71,7 @@ GUVENLI=/home/yukavci/muhasebbe/deploy/cron/_guvenli.sh
 */2 * * * * /bin/bash $GUVENLI ilham-istek.sh
 # Pazar 20:00 — "Haftanın efsaneleri" raporu (İlham Perisi)
 0 20 * * 0 /bin/bash $GUVENLI ilham-hafta.sh
+# İlham Perisi → GitHub hafızası (gizli depo) — saatte bir
+50 * * * * /bin/bash $GUVENLI ilham-github.sh
+# Gece yetenek yazarı: SKILL.md'leri araştırıp geliştirir (viral-motion vb.)
+30 3 * * * /bin/bash $GUVENLI ilham-beceri.sh

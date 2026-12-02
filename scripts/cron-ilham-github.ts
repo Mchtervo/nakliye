@@ -1,0 +1,123 @@
+/**
+ * İlham Perisi → GitHub hafızası (Mchtervo/ilham-perisi-hafiza, gizli depo). Saatte bir:
+ * fikirler (aylık sayfalar + json), "Peri'ye sor" konuları, haftalık raporlar, projeler, README dizini.
+ * skills/ klasörüne dokunmaz (onu cron-ilham-beceri yazar). Değişiklik varsa commit + push.
+ */
+import { execFileSync } from "child_process";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "fs";
+import path from "path";
+import { ILHAM_DIR, fikirProjeleri, ilhamFikirleri, ilhamHaftalik, ilhamProjeleri, type IlhamFikir } from "@/lib/ilham";
+
+const DEPO = path.join(ILHAM_DIR, "hafiza");
+
+const yaz = (yol: string, icerik: string) => {
+  mkdirSync(path.dirname(path.join(DEPO, yol)), { recursive: true });
+  writeFileSync(path.join(DEPO, yol), icerik.endsWith("\n") ? icerik : `${icerik}\n`, "utf8");
+};
+const slug = (s: string) =>
+  s
+    .toLocaleLowerCase("tr")
+    .replace(/ı/g, "i").replace(/ğ/g, "g").replace(/ü/g, "u").replace(/ş/g, "s").replace(/ö/g, "o").replace(/ç/g, "c")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 60);
+
+function fikirMd(f: IlhamFikir, projeAd: Map<string, string>): string {
+  return [
+    `### ${f.baslik}`,
+    ``,
+    `- **Kaynak:** ${f.url}`,
+    `- **Tür:** ${f.kategori} · **Projeler:** ${fikirProjeleri(f).map((p) => projeAd.get(p) ?? p).join(", ")} · **Fayda** ${f.fayda}/5 · **Zorluk** ${f.zorluk}/5${f.sure ? ` · ⏱️ ${f.sure}` : ""}${f.oy ? ` · **Patron:** ${f.oy === "yap" ? "🚀 Yapalım" : f.oy === "begen" ? "👍" : "👎"}` : ""}`,
+    `- **Tarih:** ${f.tarih.slice(0, 10)}${f.etiketler?.length ? ` · ${f.etiketler.map((e) => `#${e.replace(/\s+/g, "-")}`).join(" ")}` : ""}${f.konu ? ` · **Konu:** ${f.konu}` : ""}`,
+    ``,
+    `**Ne yapmışlar:** ${f.ne_yapmislar}`,
+    ``,
+    `**Biz ne yaparız:** ${f.bize_fikir}`,
+    ...(f.nasil?.length ? [``, `**Adımlar:**`, ...f.nasil.map((a, i) => `${i + 1}. ${a}`)] : []),
+    ``,
+  ].join("\n");
+}
+
+async function main() {
+  if (!existsSync(path.join(DEPO, ".git"))) return console.log("Hafıza deposu yok:", DEPO);
+  const tum = await ilhamFikirleri();
+  const projeler = ilhamProjeleri();
+  const projeAd = new Map(projeler.map((p) => [p.anahtar, `${p.ikon} ${p.ad}`]));
+
+  // Fikirler: aylık sayfalar + ham veri
+  const aylar = new Map<string, IlhamFikir[]>();
+  for (const f of tum) aylar.set(f.tarih.slice(0, 7), [...(aylar.get(f.tarih.slice(0, 7)) ?? []), f]);
+  for (const [ay, l] of aylar) yaz(`fikirler/${ay}.md`, [`# İlham fikirleri — ${ay}`, ``, `${l.length} fikir, en yeni önce.`, ``, ...l.map((f) => fikirMd(f, projeAd))].join("\n"));
+  yaz("veri/fikirler.json", JSON.stringify(tum, null, 1));
+
+  // Yapılacaklar
+  const yap = tum.filter((f) => f.oy === "yap");
+  yaz("YAPILACAKLAR.md", [`# 🚀 Yapalım dediklerimiz`, ``, yap.length ? yap.map((f) => fikirMd(f, projeAd)).join("\n") : "_Henüz yok — Peri'de 🚀 Yapalım'a bas._"].join("\n"));
+
+  // Konu araştırmaları
+  const konular = new Map<string, IlhamFikir[]>();
+  for (const f of tum) if (f.konu) konular.set(f.konu, [...(konular.get(f.konu) ?? []), f]);
+  for (const [k, l] of konular) yaz(`konular/${slug(k)}.md`, [`# 🔎 ${k}`, ``, `${l.length} bulgu.`, ``, ...l.map((f) => fikirMd(f, projeAd))].join("\n"));
+
+  // Projeler (her projeye gelen fikirler)
+  for (const p of projeler) {
+    const l = tum.filter((f) => fikirProjeleri(f).includes(p.anahtar));
+    yaz(
+      `projeler/${p.anahtar}.md`,
+      [`# ${p.ikon} ${p.ad}`, ``, p.ozet, ``, `**Özellikler:** ${p.ozellikler.join("; ") || "-"}`, ``, `**Dertler:** ${p.dertler.join(", ")}`, ``, `**Teknoloji:** ${p.teknoloji}`, ``, `## Gelen fikirler (${l.length})`, ``, ...l.map((f) => fikirMd(f, projeAd))].join("\n")
+    );
+  }
+
+  // Haftalık raporlar
+  for (const r of await ilhamHaftalik()) yaz(`haftalik/${r.tarih.slice(0, 10)}.md`, r.metin);
+
+  // Yetenekler dizini
+  const becDir = path.join(DEPO, "skills");
+  const beceriler = existsSync(becDir) ? readdirSync(becDir).filter((d) => existsSync(path.join(becDir, d, "SKILL.md"))) : [];
+
+  yaz(
+    "README.md",
+    [
+      `# 🧚 İlham Perisi — Hafıza`,
+      ``,
+      `Sunucudaki İlham Perisi'nin dünyadan (Claude yenilikleri, GitHub, X, Threads, Reddit, haberler) bulduğu her şey burada birikir. Saatte bir kendiliğinden güncellenir.`,
+      ``,
+      `- **Toplam fikir:** ${tum.length} · **Yapılacak:** ${yap.length} · **Konu araştırması:** ${konular.size} · **Yetenek:** ${beceriler.length}`,
+      `- Son güncelleme: ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`,
+      ``,
+      `## 🧠 Yetenekler (skills)`,
+      beceriler.length ? beceriler.map((b) => `- [${b}](skills/${b}/SKILL.md)`).join("\n") : "_Henüz yok._",
+      ``,
+      `Claude'a: "ilham-perisi-hafiza deposundaki **<yetenek>** yeteneğini kullanarak …" de.`,
+      ``,
+      `## 🗂️ Projeler`,
+      ...projeler.map((p) => `- [${p.ikon} ${p.ad}](projeler/${p.anahtar}.md) — ${tum.filter((f) => fikirProjeleri(f).includes(p.anahtar)).length} fikir`),
+      ``,
+      `## 🔎 Konu araştırmaları`,
+      konular.size ? [...konular.keys()].map((k) => `- [${k}](konular/${slug(k)}.md)`).join("\n") : "_Henüz yok._",
+      ``,
+      `## 📅 Aylık fikirler`,
+      ...[...aylar.keys()].sort().reverse().map((a) => `- [${a}](fikirler/${a}.md) — ${aylar.get(a)?.length} fikir`),
+      ``,
+      `## 🏆 Haftalık raporlar`,
+      ...(await ilhamHaftalik()).map((r) => `- [${r.tarih.slice(0, 10)}](haftalik/${r.tarih.slice(0, 10)}.md)`),
+      ``,
+      `- [🚀 Yapılacaklar](YAPILACAKLAR.md)`,
+    ].join("\n")
+  );
+
+  const git = (...a: string[]) => execFileSync("git", ["-C", DEPO, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  git("add", "-A");
+  if (!git("status", "--porcelain").trim()) return console.log("Hafıza: değişiklik yok");
+  git("commit", "-q", "-m", `Hafıza güncellendi: ${tum.length} fikir, ${beceriler.length} yetenek`);
+  git("push", "-q", "origin", "HEAD:main");
+  console.log("Hafıza GitHub'a yüklendi:", tum.length, "fikir");
+}
+
+main().then(
+  () => process.exit(),
+  (e) => {
+    console.error(e instanceof Error ? e.message : e);
+    process.exit(1);
+  }
+);
