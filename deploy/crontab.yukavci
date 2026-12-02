@@ -75,3 +75,5 @@ GUVENLI=/home/yukavci/muhasebbe/deploy/cron/_guvenli.sh
 50 * * * * /bin/bash $GUVENLI ilham-github.sh
 # Gece yetenek yazarı: SKILL.md'leri araştırıp geliştirir (viral-motion vb.)
 30 3 * * * /bin/bash $GUVENLI ilham-beceri.sh
+# İlham Perisi hızlı sosyal tur — her saat (X + Threads son saatler); derin turun olduğu saatlerde atlanır
+40 1-3,5-7,9-11,13-15,17-19,21-23 * * * /bin/bash $GUVENLI ilham-hizli.sh

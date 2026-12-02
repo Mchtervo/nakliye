@@ -10,7 +10,10 @@ import { ILHAM_DIR, ilhamEkle, ilhamFikirleri, ilhamProjeleri, ilhamTurHatasi, p
 import { kaynakPaketi } from "@/lib/ilhamKaynak";
 
 /** "Peri'ye sor" turu: komut satırındaki konu (yoksa normal 4 saatlik tur). */
-const KONU = process.argv.slice(2).join(" ").trim().slice(0, 200);
+/** Saatlik "hızlı sosyal tur": yalnız X + Threads'in son saatleri (derin tur 4 saatte bir ayrı). */
+const HIZLI = process.argv[2] === "--hizli";
+const KONU = HIZLI ? "" : process.argv.slice(2).join(" ").trim().slice(0, 200);
+const DURAKLAT = () => path.join(ILHAM_DIR, "duraklat.json");
 
 const ENV_DOSYA = process.env.ILHAM_ENV || "/home/yukavci/.ilham.env";
 const SURE_MS = 35 * 60 * 1000;
@@ -54,13 +57,27 @@ function sonJsonBlogu(metin: string): { ozet?: string; fikirler?: unknown[] } | 
 
 async function main() {
   const anahtar = anahtarOku();
+  // Üyelik kullanım hakkına takıldıysak bir süre dinlen (patronun kendi Claude kullanımını engellemesin)
+  try {
+    const d = JSON.parse(readFileSync(DURAKLAT(), "utf8")) as { kadar: number };
+    if (Date.now() < d.kadar) {
+      console.log("İlham: kullanım sınırı nedeniyle beklemede, tur atlandı");
+      return;
+    }
+  } catch {
+    /* duraklatma yok */
+  }
   if (!anahtar) {
     console.log("İlham: Claude anahtarı yok (~/.ilham.env) — tur atlandı");
     return;
   }
   const saat = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Istanbul", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
   const tur = Math.floor(saat / 4);
-  const odak = KONU ? `Peri'ye sor: ${KONU}` : ODAKLAR[tur % ODAKLAR.length];
+  const odak = HIZLI
+    ? "HIZLI SOSYAL TUR (yalnız X + Threads, son 1-3 saat): aşağıdaki 'Hızlı tur' talimatına göre çalış."
+    : KONU
+      ? `Peri'ye sor: ${KONU}`
+      : ODAKLAR[tur % ODAKLAR.length];
   const projeler = ilhamProjeleri();
   // Öne çıkan proje: gün + tur ile döner, her proje gün içinde sıra alır ("genel" hariç)
   const asil = projeler.filter((p) => p.anahtar !== "genel");
@@ -87,8 +104,22 @@ async function main() {
       .join("\n\n") || "(Henüz oy yok — çeşitli ve somut fikirler getir.)";
   const calisma = path.join(ILHAM_DIR, "calisma");
   mkdirSync(calisma, { recursive: true });
-  const paket = (await kaynakPaketi(ILHAM_DIR)) || "(Bu tur kaynak paketi toplanamadı — kendin ara.)";
-  const konuMetni = KONU
+  const paket = HIZLI
+    ? "(Hızlı tur — kaynak paketi yok; yalnız X ve Threads.)"
+    : (await kaynakPaketi(ILHAM_DIR)) || "(Bu tur kaynak paketi toplanamadı — kendin ara.)";
+  const konuMetni = HIZLI
+    ? `## Hızlı tur (bu turda SADECE bunu yap, ~10 dakika)
+Tarayıcınla (oturum açık) yalnız X ve Threads'e bak; SON 1-3 SAATTE paylaşılan ve beğeni / tekrar paylaşım almaya
+başlamış "efsane" paylaşımları yakala: yeni çıkmış araçlar, demolar, Claude / Claude Code / ajan / MCP / viral video /
+motion / otomasyon işleri, para kazandıran küçük ürünler.
+- X: https://x.com/search?q=%22claude%20code%22%20min_faves%3A100&f=live , https://x.com/search?q=%22built%20with%20claude%22%20min_faves%3A50&f=live ,
+  https://x.com/search?q=(mcp%20OR%20%22ai%20agent%22)%20min_faves%3A200&f=live , https://x.com/search?q=(remotion%20OR%20%22motion%20graphics%22%20OR%20%22after%20effects%22)%20ai%20min_faves%3A100&f=live ,
+  https://x.com/search?q=%22claude%22%20(launched%20OR%20shipped%20OR%20open%20source)%20min_faves%3A300&f=live
+- Threads: https://www.threads.com/search?q=claude%20code&serp_type=recent , https://www.threads.com/search?q=ai%20agent&serp_type=recent ,
+  https://www.threads.com/search?q=remotion&serp_type=recent
+Paylaşımın bahsettiği asıl kaynağa (GitHub / demo / blog) git ve doğrula. 3-8 fikir yeter; yalnız gerçekten etkileyici
+olanlar. Rakip takibi, GitHub listeleri, haber siteleri bu turda YOK. SADECE OKU — beğenme, takip, paylaşım yok.`
+    : KONU
     ? `## ÖZEL ARAŞTIRMA (patron sordu): "${KONU}"\nBu turda SADECE bu konuya odaklan: dünyada bu konuda yapılmış en iyi / en çok ses getiren uygulamalar, GitHub projeleri (yıldız sayısıyla), X'te konuşulan örnekler, bunlar NASIL yapılmış (araç, model, mimari) ve biz bunu NASIL yaparız. 8-12 fikir getir; her birinin etiketlerine "${KONU.slice(0, 30)}" ekle. Yukarıdaki genel odak ve öne çıkan proje kuralını bu tur için yok say.`
     : "";
   const nabiz = await import("@/lib/ilhamNabiz").then((m) => m.yukAvcisiNabzi()).catch(() => "");
@@ -108,7 +139,7 @@ async function main() {
   const args = [
     "-p",
     "--output-format", "json",
-    "--max-turns", "80",
+    "--max-turns", HIZLI ? "45" : "80",
     "--mcp-config", tarayiciAyari(calisma),
     "--allowedTools", "WebSearch", "WebFetch", "Agent", "Task", "mcp__tarayici",
     "--disallowedTools", "Bash", "Edit", "Write", "Read", "Glob", "Grep", "NotebookEdit", "MultiEdit",
@@ -139,7 +170,13 @@ async function main() {
   try {
     const j = JSON.parse(cikti.out) as { result?: string; is_error?: boolean; subtype?: string };
     sonuc = j.result ?? "";
-    if (j.is_error) throw new Error(`claude hata: ${j.subtype ?? ""} ${sonuc.slice(0, 200)}`);
+    if (j.is_error) {
+      // Kullanım hakkı dolduysa 1 saat dinlen
+      if (/usage limit|rate limit|limit reached|too many requests|429|overloaded/i.test(`${sonuc} ${cikti.err}`)) {
+        writeFileSync(DURAKLAT(), JSON.stringify({ kadar: Date.now() + 3600e3 }));
+      }
+      throw new Error(`claude hata: ${j.subtype ?? ""} ${sonuc.slice(0, 200)}`);
+    }
   } catch (e) {
     const hata = (e instanceof Error ? e.message : String(e)) + " | " + cikti.err.slice(0, 300);
     await ilhamTurHatasi({ tarih, odak, ozet: "", sureSn, hata: hata.slice(0, 500) });
@@ -185,6 +222,14 @@ async function oturumKontrol(o?: Record<string, string>) {
 // Bildirim YALNIZ İlham Perisi uygulamasına (peri.<alan> aboneleri) — Nakliye Defteri'ne gitmez.
 async function turBildirimi(adet: number) {
   const yeni = (await ilhamFikirleri()).slice(0, adet).sort((a, b) => b.fayda - a.fayda);
+  if (HIZLI) {
+    // Saatlik turda bildirim yağmuru olmasın: yalnız gündüz ve gerçekten güçlü (fayda 4+) bir şey varsa
+    const saat = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Istanbul", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
+    const guclu = yeni.filter((f) => f.fayda >= 4);
+    if (saat < 8 || guclu.length === 0) return console.log("Hızlı tur: bildirim yok (gece ya da güçlü fikir yok)");
+    const n = await periBildir({ baslik: `⚡ Sosyal medyada yeni: ${guclu[0].baslik.slice(0, 60)}`, metin: guclu.slice(0, 3).map((f) => `• ${f.baslik}`).join("\n"), url: "/peri" });
+    return console.log(`İlham bildirimi (hızlı): ${n} cihaz`);
+  }
   const n = await periBildir({
     baslik: KONU ? `🔎 "${KONU.slice(0, 40)}" araştırması bitti: ${adet} fikir` : `💡 Yeni ilham: ${adet} fikir`,
     metin: yeni.slice(0, 3).map((f) => `• ${f.baslik}`).join("\n"),
