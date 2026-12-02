@@ -21,6 +21,31 @@
     "kapsam": "Konuşmacı videosunu viral kısa videoya çevirmenin A'dan Z'ye tüm teknikleri: konuşmadan kelime-kelime zamanlı altyazı (Whisper vb. kelime zaman damgaları), kinetik tipografi (kelime vurgulama, pop/bounce/scale, renk vurgusu, emoji patlaması), cümleye uygun motion grafik ve ikon/görsel yerleştirme, zoom punch-in / ken burns / sarsıntı, geçişler (whip, glitch, flash), B-roll ve yapay zekâ görsel üretimi, ses efektleri (whoosh, pop) ve müzik ritmine kesme, kanca (ilk 1-3 sn) ve izlenme süresi taktikleri, 9:16 güvenli alanlar. Araçlar ve kod: Remotion (React), HTML/CSS/GSAP/SVG ile kodla animasyon, fframes, Lottie, ffmpeg (drawtext, ASS altyazı, zoompan, xfade), After Effects (ifadeler/expressions, MOGRT şablonları, ExtendScript ile otomasyon, Essential Graphics), Premiere / CapCut iş akışları. Her teknik için: ne zaman kullanılır, nasıl yapılır (kısa kod / adım), hangi araçla, örnek kaynak linki."
   },
   {
+    "ad": "is-asistani",
+    "baslik": "Yapay zekâ iş asistanı / dijital çalışan kurmak (arayan, yazan, iş yapan)",
+    "etiketler": [
+      "asistan",
+      "voice",
+      "sesli",
+      "telefon",
+      "arama",
+      "receptionist",
+      "sdr",
+      "agent",
+      "ajan",
+      "whatsapp",
+      "otomasyon",
+      "crm"
+    ],
+    "projeler": [
+      "yukavci",
+      "mertcanfilo",
+      "redmedya",
+      "genel"
+    ],
+    "kapsam": "Küçük bir işletmenin işini fiilen yapan yapay zekâ asistanını sıfırdan kurmanın A-Z'si: telefonla arayan ve gelen aramayı karşılayan sesli asistan (Twilio / Netgsm gibi hat, konuşma-yazı, ElevenLabs gibi ses, Vapi / Retell / LiveKit gibi sesli ajan altyapıları, gecikme ve araya girme yönetimi, Türkçe ses kalitesi), WhatsApp / Instagram / e-posta ile yazışan satış ve takip asistanı, randevu / teklif / fatura / tahsilat işleri, CRM'e yazma, araç (tool) çağırma ile gerçek iş yapma, insan devri ve onay noktaları, kayıt ve KVKK / izin kuralları, maliyet hesabı, ölçüm. Nakliye (yük sahibini arayıp fiyat konuşan), araç kiralama ve düğün fotoğrafçılığı için örnek akışlar. Resmi dokümanlara dayan; arama yapan asistanlarda yasal izin ve 'yapay zekâ ile görüşüyorsunuz' bildirimi kurallarını yaz."
+  },
+  {
     "ad": "claude-code-ustaligi",
     "baslik": "Claude Code ustalığı (ajan ekipleri, skills, hooks, MCP, en iyi iş akışları)",
     "etiketler": [

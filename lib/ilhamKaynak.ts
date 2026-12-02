@@ -115,6 +115,7 @@ async function gizliCevherler(dizin: string): Promise<string> {
   const konular = [
     "claude", "claude-code", "mcp", "ai-agent", "agents", "llm automation", "whatsapp ai", "telegram bot ai",
     "browser agent", "voice agent", "ai crm", "logistics ai", "instagram automation", "video editing ai", "ocr llm",
+    "ai receptionist", "ai employee", "sales agent", "phone call agent", "whatsapp agent",
   ];
   const sonuc = new Map<string, Depo>();
   for (const [i, k] of konular.entries()) {

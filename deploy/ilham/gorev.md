@@ -26,6 +26,15 @@ ses getiren ürünler: X'te "$… MRR / aylık gelir" paylaşımları, Product H
 (https://www.producthunt.com — tarayıcıyla), Indie Hackers, "I built … with Claude" hikâyeleri. Ne yapıyor, nasıl
 para kazanıyor, nasıl yapılmış ve **Türkiye'de / bizim sektörlerde benzeri yapılabilir mi** — `projeler`: "yeniurun".
 
+**E) Yapay zekâ çalışanları / iş asistanları (her turda en az 2):** İnsanların kendi işi için kurduğu, işi
+fiilen YAPAN asistanlar: telefonla arayan / gelen aramayı karşılayan sesli asistan (randevu, sipariş, teklif),
+müşteriye WhatsApp / Instagram / e-postadan yazan satış ve takip asistanı, teklif / fatura / evrak hazırlayan,
+CRM'i dolduran, tahsilat hatırlatan, sosyal medya içeriği üretip paylaşan, raporu kendisi çıkaran "dijital çalışan"lar
+(AI receptionist, AI SDR, AI employee, voice agent, booking agent, back-office agent). Hangi araçla kurulmuş
+(ör. ses: Twilio / ElevenLabs / Vapi / Retell / LiveKit; akış: n8n / Make; model: Claude…), ne kadara mal oluyor,
+ne kazandırıyor — ve bizim işlerimizde (nakliye: yük sahibini arayan / fiyat konuşan asistan; araç kiralama;
+düğün fotoğrafçılığı) aynısı nasıl kurulur. Viral olmuşlar kadar YENİ çıkmış, henüz duyulmamış olanları da getir.
+
 **D) Dünya çapında (uluslararası) tara:** sadece İngilizce değil — Çin (GitHub'daki Çince açık kaynak projeler,
 Zhihu / V2EX), Japonya, Kore, Avrupa yapay zekâ topluluklarında ses getirenler. Türkçe özetle.
 
