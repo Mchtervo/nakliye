@@ -3,7 +3,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import { ILHAM_DIR } from "@/lib/ilham";
 
-export type NobetPaylasim = { url: string; platform: "x" | "threads"; yazar: string; metin: string; begeni: number; goruldu: string };
+export type NobetPaylasim = { url: string; platform: "x" | "threads"; yazar: string; metin: string; begeni: number; goruldu: string; zaman?: string };
 export type Nobet = { gorulen: string[]; kuyruk: NobetPaylasim[]; tur: number; tetik?: string; son?: string; sonDurum?: string };
 
 export const NOBET_DOSYA = () => path.join(ILHAM_DIR, "nobet.json");

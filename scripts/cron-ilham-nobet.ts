@@ -22,7 +22,13 @@ const X_ARAMALAR = [
   '("open source" OR github) (agent OR llm OR "ai tool") (launched OR released OR built) min_faves:400',
 ];
 const THREADS_ARAMALAR = ["claude code", "ai agent", "chatgpt", "gemini ai", "ai automation", "vibe coding", "yapay zeka"];
-const KONU = /\b(ai|claude|gpt|chatgpt|openai|gemini|grok|deepseek|qwen|llm|agents?|ajan|mcp|cursor|codex|n8n|automation|otomasyon|yapay zek|veo|kling|sora|runway|midjourney|flux|elevenlabs|remotion|vibe)/i;
+// Kısa kelimeler TAM kelime ("ai" → "said" değil), uzunlar kök
+const KONU = /\b(ai|a\.i|llm|llms|mcp|gpt|gpts|n8n|veo|sora|flux|grok|qwen|kimi|codex|cursor|claude|chatgpt|openai|gemini|deepseek|kling|runway|midjourney|elevenlabs|remotion|seedance|agents?|agentic|ajan|vibe[- ]?cod\w*|yapay zek\w*|otomasyon|automation|automate[ds]?)\b/i;
+const YAS_SAAT = 48; // bundan eski paylaşım alınmaz (profil sabitleri, eski Threads sonuçları)
+const BOMBA_SAAT = 12; // patlayan sayılması için en fazla bu kadar yeni olmalı
+
+/** Paylaşım tarihi biliniyorsa en fazla `saat` saatlik mi (tarih yoksa alma). */
+const tazeMi = (iso: string, saat = YAS_SAAT) => Boolean(iso) && Date.now() - new Date(iso).getTime() < saat * 3600e3;
 
 function oku(): Nobet {
   try {
@@ -98,15 +104,16 @@ async function main() {
               link,
               metin: (a.querySelector('[data-testid="tweetText"]') as HTMLElement | null)?.innerText ?? "",
               begeni: a.querySelector('[data-testid="like"],[data-testid="unlike"]')?.getAttribute("aria-label") ?? "",
+              zaman: a.querySelector("time")?.getAttribute("datetime") ?? "",
             };
           })
-        )) as { link?: string; metin: string; begeni: string }[];
+        )) as { link?: string; metin: string; begeni: string; zaman: string }[];
         for (const t of l) {
           if (!t.link) continue;
           const url = `https://x.com${t.link}`;
-          if (gorulen.has(url) || !KONU.test(t.metin) || t.metin.length < 40) continue;
+          if (gorulen.has(url) || !KONU.test(t.metin) || t.metin.length < 40 || !tazeMi(t.zaman)) continue;
           gorulen.add(url);
-          yeni.push({ url, platform: "x", yazar: t.link.split("/")[1], metin: t.metin.slice(0, 500), begeni: sayiCoz(t.begeni), goruldu: simdi });
+          yeni.push({ url, platform: "x", yazar: t.link.split("/")[1], metin: t.metin.slice(0, 500), begeni: sayiCoz(t.begeni), goruldu: simdi, zaman: t.zaman });
         }
         durum.push(`x:${l.length}`);
       } catch (e) {
@@ -122,7 +129,7 @@ async function main() {
       await sayfa.waitForTimeout(1500);
       const l = (await sayfa.$$eval('a[href*="/post/"]', (as: Element[]) => {
         const gor = new Set<string>();
-        const c: { link: string; metin: string }[] = [];
+        const c: { link: string; metin: string; zaman: string }[] = [];
         for (const a of as) {
           const h = (a.getAttribute("href") ?? "").split("?")[0];
           if (!/^\/@[^/]+\/post\/[^/]+$/.test(h) || gor.has(h)) continue;
@@ -132,18 +139,18 @@ async function main() {
             k = k.parentElement;
             if ((k as HTMLElement).innerText.length > 120) break;
           }
-          c.push({ link: h, metin: ((k as HTMLElement | null)?.innerText ?? "").slice(0, 700) });
+          c.push({ link: h, metin: ((k as HTMLElement | null)?.innerText ?? "").slice(0, 700), zaman: k?.querySelector("time")?.getAttribute("datetime") ?? "" });
         }
         return c;
-      })) as { link: string; metin: string }[];
+      })) as { link: string; metin: string; zaman: string }[];
       if (!l.length && /login/.test(sayfa.url())) durum.push("threads:dustu");
       for (const t of l.slice(0, 25)) {
         const url = `https://www.threads.com${t.link}`;
-        if (gorulen.has(url) || !KONU.test(t.metin) || t.metin.length < 80) continue;
+        if (gorulen.has(url) || !KONU.test(t.metin) || t.metin.length < 80 || !tazeMi(t.zaman)) continue;
         gorulen.add(url);
         // Threads beğeni sayısı metnin sonundaki sayılardan (kesin değil); en büyüğünü al
         const sayilar = [...t.metin.matchAll(/(?:^|\n)(\d[\d.,]*\s*(?:K|B|bin|M)?)(?:\n|$)/gi)].map((m) => sayiCoz(m[1]));
-        yeni.push({ url, platform: "threads", yazar: t.link.split("/")[1].replace("@", ""), metin: t.metin.slice(0, 500), begeni: sayilar.length ? Math.max(...sayilar) : 0, goruldu: simdi });
+        yeni.push({ url, platform: "threads", yazar: t.link.split("/")[1].replace("@", ""), metin: t.metin.slice(0, 500), begeni: sayilar.length ? Math.max(...sayilar) : 0, goruldu: simdi, zaman: t.zaman });
       }
       durum.push(`threads:${l.length}`);
     } catch (e) {
@@ -159,7 +166,7 @@ async function main() {
   n.gorulen = [...gorulen].slice(-4000);
   n.son = simdi;
   n.sonDurum = durum.join(" ");
-  const bomba = yeni.filter((p) => p.begeni >= BOMBA);
+  const bomba = yeni.filter((p) => p.begeni >= BOMBA && tazeMi(p.zaman ?? "", BOMBA_SAAT));
   const tetikSerbest = !n.tetik || Date.now() - new Date(n.tetik).getTime() > TETIK_ARA_DK * 60e3;
   if (bomba.length && tetikSerbest && saat >= 8) {
     n.tetik = simdi;
