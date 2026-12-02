@@ -1,5 +1,6 @@
 import { aktifBaglam } from "@/lib/baglam";
 import { periAboneEkle, periAboneSil } from "@/lib/ilham";
+import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,8 @@ export async function POST(req: Request) {
   const g = (await req.json().catch(() => null)) as { endpoint?: string; keys?: { p256dh?: string; auth?: string }; cihaz?: string } | null;
   if (!g?.endpoint || !g.keys?.p256dh || !g.keys.auth) return Response.json({ hata: "Abonelik eksik." }, { status: 400 });
   await periAboneEkle({ endpoint: g.endpoint, keys: { p256dh: g.keys.p256dh, auth: g.keys.auth }, cihaz: g.cihaz?.slice(0, 120) });
+  // Aynı cihaz Nakliye listesindeyse çıkar: Peri'ye yük bildirimi düşmesin
+  await prisma.pushAbone.deleteMany({ where: { endpoint: g.endpoint } }).catch(() => null);
   return Response.json({ ok: true });
 }
 

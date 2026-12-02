@@ -41,6 +41,8 @@ export type IlhamFikir = {
   nasil?: string[];
   /** Tahmini süre: "1 saat", "1 gün", "1 hafta" */
   sure?: string;
+  /** Ne kadar ses getirdi: "12k★", "X'te 3k beğeni", "aylık $18k" */
+  etki?: string;
   /** Patronun oyu — ekip bir sonraki turda buna göre ayar çeker */
   oy?: IlhamOy;
   /** "Peri'ye sor" ile gelen özel araştırmanın konusu */
@@ -103,6 +105,7 @@ export async function ilhamEkle(ham: unknown[], tur: Omit<IlhamTur, "adet">): Pr
       etiketler: Array.isArray(o.etiketler) ? o.etiketler.map((e) => metin(e, 30)).filter(Boolean).slice(0, 6) : [],
       nasil: Array.isArray(o.nasil) ? o.nasil.map((e) => metin(e, 240)).filter(Boolean).slice(0, 6) : [],
       sure: metin(o.sure, 30) || undefined,
+      etki: metin(o.etki, 80) || undefined,
       konu: tur.konu || undefined,
       projeler: (() => {
         const l = Array.isArray(o.projeler) ? o.projeler.map((e) => metin(e, 20).toLowerCase()).filter((e) => projeAnahtar.has(e)) : [];

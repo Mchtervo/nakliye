@@ -121,6 +121,20 @@
     "teknoloji": "Claude Code, Remotion, ffmpeg, HTML/CSS/SVG animasyon, ses-yazı dönüşümü, görsel üretim yapay zekâları"
   },
   {
+    "anahtar": "yeniurun",
+    "ad": "Yeni ürün / gelir fikri",
+    "ikon": "💡",
+    "renk": "#0ea5e9",
+    "ozet": "İleride yapabileceğimiz yeni uygulama ve gelir fikirleri: dünyada tek kişinin ya da küçük ekiplerin Claude ve yapay zekâyla yapıp para kazandığı, ses getiren ürünler (abonelik, SaaS, mobil uygulama, otomasyon hizmeti). Türkiye'ye uyarlanabilirliği önemli.",
+    "ozellikler": [],
+    "dertler": [
+      "yeni gelir kapısı",
+      "Türkiye'de boşluk olan alan",
+      "az emekle çok kazanç"
+    ],
+    "teknoloji": "Claude Code ile hızlı ürün çıkarma"
+  },
+  {
     "anahtar": "genel",
     "ad": "Genel / yeni fikir",
     "ikon": "✨",

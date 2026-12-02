@@ -31,6 +31,13 @@ export async function POST(request: Request) {
   }
 
   const { endpoint, keys } = govde;
+  // İlham Perisi'ne kayıtlı cihaz Nakliye bildirimine eklenemez (ayrı uygulama)
+  if (endpoint) {
+    const { periAboneleri } = await import("@/lib/ilham");
+    if ((await periAboneleri()).some((x) => x.endpoint === endpoint)) {
+      return Response.json({ hata: "Bu cihaz İlham Perisi'ne kayıtlı." }, { status: 400 });
+    }
+  }
   if (!endpoint || !keys?.p256dh || !keys.auth) {
     return Response.json({ hata: "Abonelik bilgisi eksik." }, { status: 400 });
   }

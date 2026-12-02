@@ -21,6 +21,17 @@ projeleri getir. Hiçbir fikirde "şunu indirip çalıştır" deme; resmi kaynak
 
 **B) Bizim projelere doğrudan yarayanlar:** "Biz bundan ne yaparız" diye somut fikre çevrilmiş şeyler.
 
+**C) Yeni ürün avı (her turda en az 1-2):** Dünyada tek kişinin / küçük ekibin yapay zekâ ile yapıp PARA kazandığı,
+ses getiren ürünler: X'te "$… MRR / aylık gelir" paylaşımları, Product Hunt günün en iyileri
+(https://www.producthunt.com — tarayıcıyla), Indie Hackers, "I built … with Claude" hikâyeleri. Ne yapıyor, nasıl
+para kazanıyor, nasıl yapılmış ve **Türkiye'de / bizim sektörlerde benzeri yapılabilir mi** — `projeler`: "yeniurun".
+
+**D) Dünya çapında (uluslararası) tara:** sadece İngilizce değil — Çin (GitHub'daki Çince açık kaynak projeler,
+Zhihu / V2EX), Japonya, Kore, Avrupa yapay zekâ topluluklarında ses getirenler. Türkçe özetle.
+
+**SES GETİRME ÖLÇÜSÜ:** Her fikirde `etki` alanına somut sayı yaz: "12.4k★ (1 haftada)", "X'te 3.2k beğeni",
+"YouTube 450k izlenme", "Product Hunt günün 1.si", "aylık $18k gelir" gibi. Sayı yoksa boş bırak, uydurma.
+
 **PARA VE VERİM ÖLÇÜSÜ (en önemli süzgeç):** Her fikri şu soruyla tart: "Bu bize PARA kazandırır mı, işimizi
 ULTRA hızlandırır mı, rakipte olmayan bir şey mi?" Yanıt hayırsa getirme. Özellikle şunları avla:
 - **Viral video araçları:** konuşmacı videosuna cümleye göre hareketli yazı / kinetik altyazı, motion grafik,
@@ -160,6 +171,7 @@ Cevabının SONUNDA, başka hiçbir şey yazmadan, tek bir ```json kod bloğu ve
       "zorluk": 1,
       "projeler": ["yukavci"],
       "nasil": ["1. adım (somut)", "2. adım", "3. adım"],
+      "etki": "12.4k★ 1 haftada / X'te 3.2k beğeni / aylık $18k gelir (bilinen somut sayı)",
       "sure": "1 saat | yarım gün | 1 gün | 2-3 gün | 1 hafta",
       "etiketler": ["maliyet", "otomasyon", "müşteri", "satış"]
     }
@@ -168,7 +180,7 @@ Cevabının SONUNDA, başka hiçbir şey yazmadan, tek bir ```json kod bloğu ve
 ```
 
 `fayda` ve `zorluk` 1-5 arası tam sayı (5 = çok faydalı / çok zor).
-`projeler`: yukarıdaki proje anahtarlarından (yukavci, redmedya, mertcanfilo, tft, nobetci, viral, genel) bir veya birkaçı.
+`projeler`: yukarıdaki proje anahtarlarından (yukavci, redmedya, mertcanfilo, tft, nobetci, viral, yeniurun, genel) bir veya birkaçı.
 `bize_fikir` içinde hangi projeye NE ekleneceğini açıkça yaz ("Mertcan Filo'ya şunu ekleriz: ...").
 `nasil`: bizim projede uygulamak için 3-5 kısa, somut adım (hangi ekran / hangi özellik değişir).
 `sure`: Claude Code ile yapılırsa yaklaşık ne kadar sürer.
