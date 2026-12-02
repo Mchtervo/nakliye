@@ -18,10 +18,11 @@ export default function PeriyeSor() {
           if (r.ok) setKonu("");
         });
       }}
-      className="mt-3 rounded-[1.3rem] bg-white p-3.5 shadow-sm"
+      className="peri-kart mt-3 p-4"
     >
-      <label htmlFor="peri-konu" className="block text-[13.5px] font-extrabold text-[#3730a3]">
-        🔎 Peri&apos;ye sor — dünyada bu konuda neler yapılmış?
+      <label htmlFor="peri-konu" className="block text-[15px] font-bold">
+        Peri&apos;ye sor
+        <span className="mt-0.5 block text-[13px] font-normal text-[var(--p-soluk)]">Bir konu yaz; Peri dünyada bu konuda neler yapıldığını araştırsın (~5 dk).</span>
       </label>
       <div className="mt-2 flex gap-2">
         <input
@@ -30,13 +31,13 @@ export default function PeriyeSor() {
           onChange={(e) => setKonu(e.target.value)}
           maxLength={200}
           placeholder="Örn: WhatsApp'tan sesli sipariş alan yapay zekâ, düğün videosu otomatik kurgu…"
-          className="min-w-0 flex-1 rounded-xl bg-[#f3f5fc] px-3 py-2.5 text-[14px] text-[#0e1534] outline-none"
+          className="peri-girdi min-w-0 flex-1"
         />
-        <button type="submit" disabled={bekliyor || konu.trim().length < 3} className="shrink-0 rounded-xl bg-[#4f46e5] px-4 text-[14px] font-extrabold text-white disabled:opacity-50">
+        <button type="submit" disabled={bekliyor || konu.trim().length < 3} className="peri-dugme peri-dugme-ana shrink-0 disabled:opacity-50">
           {bekliyor ? "…" : "Sor"}
         </button>
       </div>
-      {mesaj && <p className="mt-2 text-[12.5px] text-[#3b4262]">{mesaj}</p>}
+      {mesaj && <p className="mt-2 text-[13px] text-[var(--p-soluk)]">{mesaj}</p>}
     </form>
   );
 }

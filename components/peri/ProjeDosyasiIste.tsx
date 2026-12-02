@@ -18,12 +18,12 @@ export default function ProjeDosyasiIste() {
           if (r.ok) setMetin("");
         });
       }}
-      className="mt-1 rounded-[1.3rem] bg-white p-3.5 shadow-sm"
+      className="peri-kart mt-3 p-4"
     >
-      <label htmlFor="proje-istek" className="block text-[14px] font-extrabold text-[#0f766e]">
-        🏗️ Yeni proje dosyası — &quot;şunun için uygulama yapmak istiyorum&quot;
+      <label htmlFor="proje-istek" className="block text-[15px] font-bold">
+        Yeni proje dosyası
       </label>
-      <p className="mt-1 text-[12px] text-[#6b7290]">Peri piyasayı, rakipleri, dünyadaki en iyi örnekleri, teknolojiyi araştırır; özellikler, ekranlar, mimari, yol haritası ve Claude için başlangıç talimatıyla tam dosya hazırlar.</p>
+      <p className="mt-0.5 text-[13px] text-[var(--p-soluk)]">&quot;Şunun için uygulama yapmak istiyorum&quot; de. Peri piyasayı, rakipleri, dünyadaki en iyi örnekleri, teknolojiyi araştırır; özellikler, ekranlar, mimari, yol haritası ve Claude için başlangıç talimatıyla tam dosya hazırlar.</p>
       <textarea
         id="proje-istek"
         value={metin}
@@ -31,12 +31,12 @@ export default function ProjeDosyasiIste() {
         maxLength={300}
         rows={3}
         placeholder="Örn: Mobilya fabrikası (kuruyemiş dükkânı ve ev mobilyası yapıyor) için müşteriye 3D tasarım + teklif + sipariş takibi sunan satış uygulaması"
-        className="mt-2 w-full rounded-xl bg-[#f3f5fc] px-3 py-2.5 text-[14px] text-[#0e1534] outline-none"
+        className="peri-girdi mt-3 !py-2.5"
       />
-      <button type="submit" disabled={bekliyor || metin.trim().length < 10} className="mt-2 rounded-xl bg-[#14b8a6] px-4 py-2 text-[14px] font-extrabold text-white disabled:opacity-50">
+      <button type="submit" disabled={bekliyor || metin.trim().length < 10} className="peri-dugme peri-dugme-ana mt-2 disabled:opacity-50">
         {bekliyor ? "…" : "Proje dosyası hazırla"}
       </button>
-      {mesaj && <p className="mt-2 text-[12.5px] text-[#3b4262]">{mesaj}</p>}
+      {mesaj && <p className="mt-2 text-[13px] text-[var(--p-soluk)]">{mesaj}</p>}
     </form>
   );
 }

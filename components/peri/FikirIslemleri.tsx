@@ -22,18 +22,18 @@ export default function FikirIslemleri({ id, oy, isEmri }: { id: string; oy: Ilh
       type="button"
       disabled={bekliyor}
       onClick={() => oyla(o)}
-      className="rounded-full px-3 py-1.5 text-[12.5px] font-extrabold transition disabled:opacity-60"
-      style={secili === o ? { background: renk, color: "#fff" } : { background: "#eef1fd", color: "#3b4262" }}
+      className="peri-dugme peri-dugme-ikincil !text-[13.5px] disabled:opacity-60"
+      style={secili === o ? { background: renk, borderColor: renk, color: "#fff" } : undefined}
     >
       {yazi}
     </button>
   );
 
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#eef1fd] pt-3">
-      {dugme("begen", "👍 Güzel", "#16a34a")}
-      {dugme("begenme", "👎 Bana göre değil", "#6b7280")}
-      {dugme("yap", "🚀 Yapalım", "#f59e0b")}
+    <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[var(--p-cizgi)] pt-4">
+      {dugme("begen", "Güzel", "#16a34a")}
+      {dugme("begenme", "Bana göre değil", "#6b7280")}
+      {dugme("yap", "Yapalım", "#f59e0b")}
       <button
         type="button"
         onClick={async () => {
@@ -45,9 +45,9 @@ export default function FikirIslemleri({ id, oy, isEmri }: { id: string; oy: Ilh
             /* izin yok */
           }
         }}
-        className="ml-auto rounded-full bg-[#4f46e5] px-3.5 py-1.5 text-[12.5px] font-extrabold text-white"
+        className="peri-dugme peri-dugme-ana sm:ml-auto"
       >
-        {kopyalandi ? "✅ Kopyalandı — Claude'a yapıştır" : "📋 Claude'a ver"}
+        {kopyalandi ? "Kopyalandı — Claude'a yapıştır" : "Claude'a iş olarak ver"}
       </button>
     </div>
   );
