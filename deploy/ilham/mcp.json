@@ -2,7 +2,19 @@
   "mcpServers": {
     "tarayici": {
       "command": "playwright-mcp",
-      "args": ["--headless", "--isolated", "--browser", "chromium", "--viewport-size", "1280,1600", "--block-service-workers"]
+      "args": [
+        "--headless",
+        "--isolated",
+        "--browser",
+        "chromium",
+        "--viewport-size",
+        "1280,1600",
+        "--block-service-workers",
+        "--blocked-origins",
+        "http://127.0.0.1;http://localhost;http://195.85.207.64;https://195.85.207.64.nip.io;https://peri.195.85.207.64.nip.io",
+        "--timeout-navigation",
+        "30000"
+      ]
     }
   }
 }
