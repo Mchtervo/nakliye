@@ -13,8 +13,7 @@ export default function KurDugmesi() {
 
   useEffect(() => {
     const t = setTimeout(() => {
-      const w = window as Window & { __ndKur?: KurOlay | null };
-      if (w.__ndKur) setOlay(w.__ndKur);
+      // window.__ndKur KULLANILMAZ: sayfa içi geçişte Nakliye uygulamasının eski kurulum isteği kalıyordu
       setKurulu(window.matchMedia("(display-mode: standalone)").matches);
       setIos(/iPhone|iPad|iPod/i.test(navigator.userAgent));
     }, 0);
@@ -52,7 +51,7 @@ export default function KurDugmesi() {
         <p className="mt-2 max-w-md rounded-xl bg-white/15 px-3 py-2 text-[12.5px] leading-relaxed text-[#e0e7ff]">
           {ios
             ? "iPhone/iPad: Safari'de alttaki Paylaş düğmesi → \"Ana Ekrana Ekle\"."
-            : "Bilgisayar (Chrome/Edge): adres çubuğunun sağındaki ⊕ \"Yükle\" simgesine bas, ya da ⋮ menü → \"İlham Perisi'ni yükle\". Android: ⋮ menü → \"Ana ekrana ekle\"."}
+            : "Bilgisayar (Chrome): sağ üstteki ⋮ menü → \"Yayınla, kaydet ve paylaş\" → \"Sayfayı uygulama olarak yükle…\" → adı \"İlham Perisi\" bırakıp Yükle. (Edge: ⋯ → Uygulamalar → \"Bu siteyi uygulama olarak yükle\".) Android: ⋮ menü → \"Ana ekrana ekle\"."}
         </p>
       )}
     </div>
