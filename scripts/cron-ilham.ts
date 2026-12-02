@@ -55,10 +55,22 @@ async function main() {
     .join("\n");
   const haftaOnce = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
   const onceki = (await ilhamFikirleri()).slice(0, 100).map((f) => `- ${f.baslik} — ${f.url}`).join("\n") || "(henüz yok)";
+  const tumFikir = await ilhamFikirleri();
+  const oyla = (o: string) => tumFikir.filter((f) => f.oy === o).slice(0, 15).map((f) => `- ${f.baslik}`).join("\n");
+  const [yap, begen, begenme] = [oyla("yap"), oyla("begen"), oyla("begenme")];
+  const tercihler =
+    [
+      yap && `"Yapalım" dediği fikirler (EN ÇOK bunlara benzer, bunları ileri götüren şeyler bul):\n${yap}`,
+      begen && `Beğendikleri:\n${begen}`,
+      begenme && `"Bana göre değil" dedikleri (bunlara benzer şey GETİRME):\n${begenme}`,
+    ]
+      .filter(Boolean)
+      .join("\n\n") || "(Henüz oy yok — çeşitli ve somut fikirler getir.)";
   const sablon = readFileSync(path.join(process.cwd(), "deploy/ilham/gorev.md"), "utf8");
   const istem = sablon
     .replace("{{PROJELER}}", projeMetni)
     .replace("{{ONE_CIKAN}}", oneCikan ? `${oneCikan.ad} (${oneCikan.anahtar})` : "Yük Avcısı")
+    .replace("{{TERCIHLER}}", tercihler)
     .replace("{{ODAK}}", odak).replaceAll("{{HAFTA_ONCE}}", haftaOnce).replace("{{ONCEKILER}}", onceki);
 
   const calisma = path.join(ILHAM_DIR, "calisma");

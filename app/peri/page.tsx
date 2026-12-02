@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import KurDugmesi from "@/components/peri/KurDugmesi";
 import TamEkran from "@/components/peri/TamEkran";
+import FikirIslemleri from "@/components/peri/FikirIslemleri";
 import { fikirProjeleri, ilhamFikirleri, ilhamProjeleri, ilhamTurlari, type IlhamKategori } from "@/lib/ilham";
 
 export const dynamic = "force-dynamic";
@@ -45,7 +46,7 @@ function sonHaftaSayisi(l: { tarih: string }[]) {
   return l.filter((f) => new Date(f.tarih).getTime() >= sinir).length;
 }
 
-type Sp = { g?: string; p?: string; k?: string; s?: string };
+type Sp = { g?: string; p?: string; k?: string; s?: string; o?: string };
 
 export default async function IlhamPerisi({ searchParams }: { searchParams: Promise<Sp> }) {
   const sp = await searchParams;
@@ -61,7 +62,10 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
     return `/peri${q.size ? `?${q}` : ""}`;
   };
 
-  let liste = tum.filter((f) => (!proje || fikirProjeleri(f).includes(proje.anahtar)) && (!kat || f.kategori === kat));
+  const yapilacak = sp.o === "yap";
+  let liste = tum.filter(
+    (f) => (!proje || fikirProjeleri(f).includes(proje.anahtar)) && (!kat || f.kategori === kat) && (yapilacak ? f.oy === "yap" : f.oy !== "begenme")
+  );
   if (enIyi) liste = [...liste].sort((a, b) => b.fayda - a.fayda || a.zorluk - b.zorluk);
   liste = liste.slice(0, 150);
   const sayac = new Map<string, number>();
@@ -172,6 +176,9 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
                   {KAT[k].ikon} {KAT[k].ad}
                 </Link>
               ))}
+              <Link href={bag({ p: proje?.anahtar, k: kat ?? undefined, s: sp.s, o: yapilacak ? undefined : "yap" })} className={`rounded-full px-3 py-1 text-[12.5px] font-bold ${yapilacak ? "bg-[#f59e0b]" : "bg-white/10"}`}>
+                🚀 Yapılacaklar ({tum.filter((f) => f.oy === "yap").length})
+              </Link>
               <Link href={bag({ p: proje?.anahtar, k: kat ?? undefined, s: enIyi ? undefined : "iyi" })} className={`rounded-full px-3 py-1 text-[12.5px] font-bold ${enIyi ? "bg-[#f59e0b]" : "bg-white/10"}`}>
                 ⭐ En faydalılar önce
               </Link>
@@ -215,9 +222,34 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
                         </span>
                       ))}
                     </div>
+                    {f.nasil && f.nasil.length > 0 && (
+                      <details className="mt-2 rounded-xl bg-white/[0.06] px-3 py-2 text-[13px] text-[#e0e7ff]">
+                        <summary className="cursor-pointer font-extrabold text-white">🛠️ Nasıl yaparız{f.sure ? ` · ⏱️ ${f.sure}` : ""}</summary>
+                        <ol className="mt-1.5 list-decimal space-y-1 pl-5">
+                          {f.nasil.map((a) => (
+                            <li key={a}>{a}</li>
+                          ))}
+                        </ol>
+                      </details>
+                    )}
                     <a href={f.url} target="_blank" rel="noopener noreferrer" className="mt-2.5 inline-block text-[13px] font-bold text-[#fde68a]">
                       Kaynağa git ↗
                     </a>
+                    <FikirIslemleri
+                      id={f.id}
+                      oy={f.oy ?? null}
+                      isEmri={[
+                        `İlham Perisi'nden bir fikir: "${f.baslik}"`,
+                        `Kaynak: ${f.url}`,
+                        `Ne yapmışlar: ${f.ne_yapmislar}`,
+                        `Bizim için fikir: ${f.bize_fikir}`,
+                        f.nasil?.length ? `Önerilen adımlar:\n${f.nasil.map((a, i) => `${i + 1}. ${a}`).join("\n")}` : "",
+                        `Hangi proje: ${fikirProjeleri(f).map((pa) => projeAd.get(pa)?.ad ?? pa).join(", ")}`,
+                        "Önce kaynağı incele, bizim projeye nasıl uyarlanacağını kısaca planla, sonra uygula ve gerçek akışla test et.",
+                      ]
+                        .filter(Boolean)
+                        .join("\n")}
+                    />
                   </li>
                 ))}
               </ul>

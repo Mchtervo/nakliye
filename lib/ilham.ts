@@ -37,7 +37,15 @@ export type IlhamFikir = {
   etiketler: string[];
   /** Hangi projelerimize yarar (eski kayıtlarda yok → yukavci) */
   projeler?: string[];
+  /** 3-5 adımlık uygulama planı */
+  nasil?: string[];
+  /** Tahmini süre: "1 saat", "1 gün", "1 hafta" */
+  sure?: string;
+  /** Patronun oyu — ekip bir sonraki turda buna göre ayar çeker */
+  oy?: IlhamOy;
 };
+
+export type IlhamOy = "begen" | "begenme" | "yap";
 
 export type IlhamTur = { tarih: string; odak: string; ozet: string; adet: number; sureSn: number; hata?: string };
 
@@ -91,6 +99,8 @@ export async function ilhamEkle(ham: unknown[], tur: Omit<IlhamTur, "adet">): Pr
       fayda: sinirla(o.fayda),
       zorluk: sinirla(o.zorluk),
       etiketler: Array.isArray(o.etiketler) ? o.etiketler.map((e) => metin(e, 30)).filter(Boolean).slice(0, 6) : [],
+      nasil: Array.isArray(o.nasil) ? o.nasil.map((e) => metin(e, 240)).filter(Boolean).slice(0, 6) : [],
+      sure: metin(o.sure, 30) || undefined,
       projeler: (() => {
         const l = Array.isArray(o.projeler) ? o.projeler.map((e) => metin(e, 20).toLowerCase()).filter((e) => projeAnahtar.has(e)) : [];
         return l.length ? [...new Set(l)].slice(0, 4) : ["genel"];
@@ -110,3 +120,13 @@ export async function ilhamTurHatasi(tur: Omit<IlhamTur, "adet">) {
 
 /** Fikrin projeleri (eski kayıtlar yalnız nakliye içindi). */
 export const fikirProjeleri = (f: IlhamFikir) => (f.projeler?.length ? f.projeler : ["yukavci"]);
+
+/** Fikre oy ver (aynı oya tekrar basmak oyu kaldırır). */
+export async function ilhamOyla(id: string, oy: IlhamOy): Promise<IlhamOy | null> {
+  const l = await ilhamFikirleri();
+  const f = l.find((x) => x.id === id);
+  if (!f) return null;
+  f.oy = f.oy === oy ? undefined : oy;
+  await jsonYaz(DOSYA(), l);
+  return f.oy ?? null;
+}

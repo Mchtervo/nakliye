@@ -33,11 +33,25 @@ yarayacak en az 2 fikir bul; diğer projeleri de unutma.
    "Claude Code" ile yapılmış uygulamalar, AI agent demoları; projelerimizin alanlarında (lojistik /
    nakliye, araç kiralama, düğün fotoğrafçılığı ve Instagram satış, oyun yardımcıları, küçük işletme
    otomasyonu) yapay zekâ ile yapılan etkileyici işler.
-4. **Topluluklar:** https://hn.algolia.com/api/v1/search?tags=front_page ,
-   https://www.reddit.com/r/ClaudeAI/top.json?t=day&limit=15 (açılmazsa geç).
+4. **Topluluklar ve sıcak listeler:**
+   - https://github.com/trending?since=daily ve https://github.com/trending?since=weekly
+   - https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md (Claude Code yenilikleri)
+   - https://www.anthropic.com/news ve https://docs.claude.com/en/release-notes/overview
+   - https://hn.algolia.com/api/v1/search?tags=front_page
+   - https://www.reddit.com/r/ClaudeAI/top.json?t=week&limit=20 , https://www.reddit.com/r/LocalLLaMA/top.json?t=day&limit=15
+   (Açılmayanı geç.)
 
-Gerekirse en fazla 3 yardımcı ajan çalıştırıp işi bölebilirsin (biri GitHub, biri X/haber, biri
-Claude yenilikleri). Toplam süre ~20 dakikayı geçmesin.
+**Ekip çalışması:** İşi 3 yardımcı ajana böl ve PARALEL çalıştır: (1) GitHub avcısı, (2) X / dünya /
+topluluk avcısı, (3) Claude & yapay zekâ yenilikleri avcısı. Her biri 8-12 aday getirsin (link + 2
+cümle). Sen lider olarak adayları birleştir, bizim projelere en çok yarayanları seç. Toplam süre ~20 dk.
+
+**Kalite kontrolü (çıktıdan önce ZORUNLU):** Seçtiğin her fikrin linkini WebFetch ile aç, gerçekten
+var ve anlattığın şey olduğunu doğrula; doğrulanamayanı at. "Bunu zaten herkes biliyor" dediğin,
+bizim projelere somut faydası olmayan, fayda puanı 3'ün altındaki fikirleri at.
+
+## Patronun zevki (ÖNEMLİ — buna göre ayar çek)
+
+{{TERCIHLER}}
 
 ## Kurallar
 
@@ -71,6 +85,8 @@ Cevabının SONUNDA, başka hiçbir şey yazmadan, tek bir ```json kod bloğu ve
       "fayda": 1,
       "zorluk": 1,
       "projeler": ["yukavci"],
+      "nasil": ["1. adım (somut)", "2. adım", "3. adım"],
+      "sure": "1 saat | yarım gün | 1 gün | 2-3 gün | 1 hafta",
       "etiketler": ["maliyet", "otomasyon", "müşteri", "satış"]
     }
   ]
@@ -80,3 +96,5 @@ Cevabının SONUNDA, başka hiçbir şey yazmadan, tek bir ```json kod bloğu ve
 `fayda` ve `zorluk` 1-5 arası tam sayı (5 = çok faydalı / çok zor).
 `projeler`: yukarıdaki proje anahtarlarından (yukavci, redmedya, mertcanfilo, tft, nobetci, genel) bir veya birkaçı.
 `bize_fikir` içinde hangi projeye NE ekleneceğini açıkça yaz ("Mertcan Filo'ya şunu ekleriz: ...").
+`nasil`: bizim projede uygulamak için 3-5 kısa, somut adım (hangi ekran / hangi özellik değişir).
+`sure`: Claude Code ile yapılırsa yaklaşık ne kadar sürer.
