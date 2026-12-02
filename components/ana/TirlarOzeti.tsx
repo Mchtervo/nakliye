@@ -16,6 +16,8 @@ export default async function TirlarOzeti() {
     eglenceVerisi().catch(() => null),
   ]);
   if (tirlar.length === 0) return null;
+  // Ayın bugüne kadar geçen günü (bugün dahil, Türkiye saati) → günlük kâr
+  const gun = Math.max(1, Number(new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Istanbul", day: "numeric" }).format(simdi)) || 1);
   const yaris = tirlar.filter((t) => t.sefer > 0).map((t) => ({ id: t.id, ad: t.sofor || t.etiket, foto: t.soforFoto ?? null, kar: tirHesabi(t).kar }));
   return (
     <>
@@ -23,6 +25,7 @@ export default async function TirlarOzeti() {
       {eglence && <YarisPisti tirlar={yaris} />}
       <TirKartlari
         tirlar={tirlar}
+        gun={gun}
         toplam={tirlar.length > 1 ? tirToplami(tirlar) : null}
         elemanId={eleman?.rozet ? eleman.aracId : null}
         prensesId={eleman?.rozet ? (eleman.prenses?.aracId ?? null) : null}

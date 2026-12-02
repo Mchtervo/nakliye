@@ -33,12 +33,13 @@ function Cubuk({ oran, renk, gecikme }: { oran: number; renk: string; gecikme: n
 }
 
 /** KDV ve kâr dökümü (açılır). */
-function Dokum({ s }: { s: TirSatiri }) {
+function Dokum({ s, gun }: { s: TirSatiri; gun: number }) {
   const { kar, kdvOdenecek } = tirHesabi(s);
   const satirlar: [string, number, string?][] = [
     ["Gelir (KDV hariç)", s.gelir, "text-[#16a34a]"],
     ["Gider (KDV hariç)", -s.gider, "text-[#ef4444]"],
     ["Kâr", kar, kar < 0 ? "text-[#dc2626]" : "text-[#15803d]"],
+    [`Günlük kâr (${gun} gün)`, Math.round(kar / gun), kar < 0 ? "text-[#dc2626]" : "text-[#15803d]"],
     ["Seferlerin KDV'si (tahsil edilen)", s.gelirKdv],
     ["Giderlerin KDV'si (düşülen)", -s.giderKdv],
     [kdvOdenecek >= 0 ? "Ödenecek KDV" : "Devreden KDV (sonraki aya)", Math.abs(kdvOdenecek), kdvOdenecek > 0 ? "text-[#c2410c]" : "text-[#4f46e5]"],
@@ -53,7 +54,7 @@ function Dokum({ s }: { s: TirSatiri }) {
     >
       <div className="mt-2 space-y-1 rounded-2xl bg-[#f6f7fc] px-3 py-2.5">
         {satirlar.map(([ad, tutar, renk], i) => (
-          <div key={ad} className={`flex items-baseline justify-between gap-3 text-[13px] ${i === 2 || i === 5 ? "border-t border-[var(--a-cizgi)] pt-1.5 font-extrabold" : ""}`}>
+          <div key={ad} className={`flex items-baseline justify-between gap-3 text-[13px] ${i === 2 || i === 6 ? "border-t border-[var(--a-cizgi)] pt-1.5 font-extrabold" : ""}`}>
             <dt className="text-[var(--a-ikincil)]">{ad}</dt>
             <dd className={`font-bold tabular-nums ${renk ?? ""}`}>{tl(tutar)}</dd>
           </div>
@@ -112,7 +113,7 @@ function UnvanCerceve({ unvan, children }: { unvan: Unvan; children: ReactNode }
   );
 }
 
-function TirKarti({ s, olcek, sira, eleman = false, prenses = false, ikinci = false, eg, maske = null }: { s: TirSatiri; olcek: number; sira: number; eleman?: boolean; prenses?: boolean; ikinci?: boolean; eg?: TirEglence; maske?: Maske }) {
+function TirKarti({ s, gun, olcek, sira, eleman = false, prenses = false, ikinci = false, eg, maske = null }: { s: TirSatiri; gun: number; olcek: number; sira: number; eleman?: boolean; prenses?: boolean; ikinci?: boolean; eg?: TirEglence; maske?: Maske }) {
   const unvan: Unvan = eleman ? "birinci" : ikinci ? "ikinci" : prenses ? "prenses" : null;
   const [acik, setAcik] = useState(false);
   const { kar, kdvOdenecek } = tirHesabi(s);
@@ -184,6 +185,7 @@ function TirKarti({ s, olcek, sira, eleman = false, prenses = false, ikinci = fa
           <span className="text-right">
             <Sayan deger={kar} className={`block text-[16px] font-extrabold ${kar < 0 ? "text-[#dc2626]" : "text-[#15803d]"}`} />
             <span className="block text-[11px] text-[var(--a-ikincil)]">kâr</span>
+            <span className={`block text-[11.5px] font-bold tabular-nums ${kar < 0 ? "text-[#dc2626]" : "text-[#15803d]"}`}>günlük {tl(kar / gun)}</span>
           </span>
           <m.span animate={{ rotate: acik ? 90 : 0 }} transition={{ duration: 0.2 }} className="text-[18px] leading-none text-[var(--a-ikincil)]" aria-hidden>
             ›
@@ -203,13 +205,13 @@ function TirKarti({ s, olcek, sira, eleman = false, prenses = false, ikinci = fa
           </p>
         )}
       </button>
-      <AnimatePresence initial={false}>{acik && <Dokum key="d" s={s} />}</AnimatePresence>
+      <AnimatePresence initial={false}>{acik && <Dokum key="d" s={s} gun={gun} />}</AnimatePresence>
     </m.li>
   );
 }
 
 /** Tüm tırların toplamı: lacivert kart, büyük kâr, KDV özeti. */
-function ToplamKart({ s }: { s: TirSatiri }) {
+function ToplamKart({ s, gun }: { s: TirSatiri; gun: number }) {
   const { kar, kdvOdenecek } = tirHesabi(s);
   const [acik, setAcik] = useState(false);
   return (
@@ -223,6 +225,9 @@ function ToplamKart({ s }: { s: TirSatiri }) {
         <p className="text-[12.5px] font-semibold text-[#c7cffd]">Tüm tırlar · {s.sefer} sefer</p>
         <Sayan deger={kar} className="mt-0.5 block text-[1.9rem] font-extrabold leading-tight tracking-[-0.02em]" />
         <p className="text-[12px] text-[#c7cffd]">bu ayki kâr (KDV hariç)</p>
+        <p className="mt-1 inline-block rounded-full bg-white/15 px-2.5 py-0.5 text-[13px] font-extrabold tabular-nums">
+          Günlük {tl(kar / gun)} <span className="font-semibold text-[#c7cffd]">· {gun} gün</span>
+        </p>
         <div className="mt-3 grid grid-cols-3 gap-2 text-[12px]">
           {(
             [
@@ -270,7 +275,7 @@ function ToplamKart({ s }: { s: TirSatiri }) {
   );
 }
 
-export default function TirKartlari({ tirlar, toplam, elemanId = null, prensesId = null, ikinciId = null, eglence = null, maske = null }: { tirlar: TirSatiri[]; toplam: TirSatiri | null; elemanId?: number | null; prensesId?: number | null; ikinciId?: number | null; eglence?: Record<number, TirEglence> | null; maske?: Maske }) {
+export default function TirKartlari({ tirlar, gun, toplam, elemanId = null, prensesId = null, ikinciId = null, eglence = null, maske = null }: { tirlar: TirSatiri[]; gun: number; toplam: TirSatiri | null; elemanId?: number | null; prensesId?: number | null; ikinciId?: number | null; eglence?: Record<number, TirEglence> | null; maske?: Maske }) {
   const olcek = Math.max(1, ...tirlar.flatMap((s) => [s.gelir, s.gider]));
   return (
     <section className="ana-bolum ana-gir" style={{ animationDelay: "320ms" }} aria-labelledby="tirlar-bu-ay">
@@ -288,15 +293,15 @@ export default function TirKartlari({ tirlar, toplam, elemanId = null, prensesId
         </span>
       </div>
       <div className="mt-3 space-y-2.5">
-        {toplam && <ToplamKart s={toplam} />}
+        {toplam && <ToplamKart s={toplam} gun={gun} />}
         <ul className="space-y-2.5">
           {tirlar.map((s, i) => (
-            <TirKarti key={s.id} s={s} olcek={olcek} sira={i} eleman={elemanId === s.id} prenses={prensesId === s.id} ikinci={ikinciId === s.id} eg={eglence?.[s.id]} maske={maske} />
+            <TirKarti key={s.id} s={s} gun={gun} olcek={olcek} sira={i} eleman={elemanId === s.id} prenses={prensesId === s.id} ikinci={ikinciId === s.id} eg={eglence?.[s.id]} maske={maske} />
           ))}
         </ul>
       </div>
       <p className="mt-2 px-1 text-[11.5px] text-[var(--a-ikincil)]">
-        Kâr KDV hariçtir. KDV: seferlerden tahsil edilen − giderlerde ödenen = devlete ödenecek. Tır seçilmeden girilen eski kayıtlar ilk tıra yazılır.
+        Kâr KDV hariçtir. Günlük = bu ayki kâr ÷ ayın bugüne kadar geçen günü. KDV: seferlerden tahsil edilen − giderlerde ödenen = devlete ödenecek. Tır seçilmeden girilen eski kayıtlar ilk tıra yazılır.
       </p>
     </section>
   );
