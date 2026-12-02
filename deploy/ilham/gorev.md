@@ -160,6 +160,7 @@ Cevabının SONUNDA, başka hiçbir şey yazmadan, tek bir ```json kod bloğu ve
 ```json
 {
   "ozet": "Bu turun 1-2 cümlelik özeti",
+  "oturum": { "x": "acik | dustu | bakilmadi", "threads": "acik | dustu | bakilmadi" },
   "fikirler": [
     {
       "baslik": "Kısa, çarpıcı başlık",
@@ -179,6 +180,8 @@ Cevabının SONUNDA, başka hiçbir şey yazmadan, tek bir ```json kod bloğu ve
 }
 ```
 
+`oturum`: X / Threads sayfasını tarayıcıyla açtığında giriş sayfası ya da "giriş yap" duvarı çıktıysa "dustu",
+sorunsuz okuduysan "acik", hiç açmadıysan "bakilmadi".
 `fayda` ve `zorluk` 1-5 arası tam sayı (5 = çok faydalı / çok zor).
 `projeler`: yukarıdaki proje anahtarlarından (yukavci, redmedya, mertcanfilo, tft, nobetci, viral, yeniurun, genel) bir veya birkaçı.
 `bize_fikir` içinde hangi projeye NE ekleneceğini açıkça yaz ("Mertcan Filo'ya şunu ekleriz: ...").

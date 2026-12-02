@@ -156,10 +156,32 @@ async function main() {
   }
   const adet = await ilhamEkle(veri.fikirler, { tarih, odak, ozet: String(veri.ozet ?? "").slice(0, 600), sureSn, konu: KONU || undefined });
   console.log(`İlham turu bitti: ${adet} yeni fikir, ${sureSn} sn`);
+  await oturumKontrol((veri as { oturum?: Record<string, string> }).oturum).catch(() => null);
   if (adet > 0) await turBildirimi(adet).catch((e) => console.log("İlham bildirim hatası:", e instanceof Error ? e.message : e));
 }
 
 /** Her turdan sonra yöneticinin telefonuna: "💡 Yeni ilham: şunun, bunun hakkında". */
+/** X / Threads girişi düştüyse patrona günde en fazla bir kez Peri'den haber ver. */
+async function oturumKontrol(o?: Record<string, string>) {
+  if (!o) return;
+  const dusen = (["x", "threads"] as const).filter((k) => o[k] === "dustu");
+  if (!dusen.length) return;
+  const dosya = path.join(ILHAM_DIR, "oturum-uyari.json");
+  let son: Record<string, number> = {};
+  try {
+    son = JSON.parse(readFileSync(dosya, "utf8"));
+  } catch {
+    /* ilk */
+  }
+  const yeni = dusen.filter((k) => Date.now() - (son[k] ?? 0) > 24 * 3600e3);
+  if (!yeni.length) return;
+  for (const k of yeni) son[k] = Date.now();
+  writeFileSync(dosya, JSON.stringify(son));
+  const ad = yeni.map((k) => (k === "x" ? "X" : "Threads")).join(" ve ");
+  await periBildir({ baslik: `🔐 ${ad} girişi düştü`, metin: `Peri ${ad}'i okuyamıyor. Chrome'da ${ad}'e girip eklentiden Export yap, Claude'a "indirdim" de.`, url: "/peri" });
+  console.log("Oturum uyarısı:", ad);
+}
+
 // Bildirim YALNIZ İlham Perisi uygulamasına (peri.<alan> aboneleri) — Nakliye Defteri'ne gitmez.
 async function turBildirimi(adet: number) {
   const yeni = (await ilhamFikirleri()).slice(0, adet).sort((a, b) => b.fayda - a.fayda);
