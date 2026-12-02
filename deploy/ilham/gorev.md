@@ -227,6 +227,7 @@ Cevabının SONUNDA, başka hiçbir şey yazmadan, tek bir ```json kod bloğu ve
       "fayda": 1,
       "zorluk": 1,
       "projeler": ["yukavci"],
+      "paylasim": "bu fikri bir X / Threads paylaşımında gördüysen O PAYLAŞIMIN linki (https://www.threads.com/@hesap/post/… ya da https://x.com/hesap/status/…); yoksa boş",
       "gorsel": "varsa örnek görselin DOĞRUDAN adresi (https://…png/jpg/webp — demo ekran görüntüsü, ürün görseli); yoksa boş",
       "firsat": "bomba fırsatsa: 'TR'de yok' / 'TR'de az var' / boş",
       "sektor": "ilgiliyse hedef sektör (ör. emlak, mimarlık / müteahhit, restoran, klinik) — yoksa boş",

@@ -118,6 +118,8 @@ motion / otomasyon işleri, para kazandıran küçük ürünler.
 - Threads: https://www.threads.com/search?q=claude%20code&serp_type=recent , https://www.threads.com/search?q=ai%20agent&serp_type=recent ,
   https://www.threads.com/search?q=remotion&serp_type=recent
 ÖNCE aşağıdaki "Sosyal hafıza" bölümündeki takip listesindeki hesapların profillerine bak, sonra öğrenilmiş etiketlerle ara.
+THREADS ZORUNLU: bu turda en az 2 fikri Threads'ten getir (iyi paylaşım varsa); X'ten de bak.
+Her fikirde gördüğün paylaşımın linkini "paylasim" alanına yaz (asıl kaynak "url" alanında kalsın).
 Paylaşımın bahsettiği asıl kaynağa (GitHub / demo / blog) git ve doğrula. 3-8 fikir yeter; yalnız gerçekten etkileyici
 olanlar. Rakip takibi, GitHub listeleri, haber siteleri bu turda YOK. SADECE OKU — beğenme, takip, paylaşım yok.`
     : KONU

@@ -324,6 +324,11 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
                     <a href={f.url} target="_blank" rel="noopener noreferrer" className="mt-2.5 inline-block text-[13px] font-bold text-[#fde68a]">
                       Kaynağa git ↗
                     </a>
+                    {f.paylasim && (
+                      <a href={f.paylasim} target="_blank" rel="noopener noreferrer" className="ml-4 mt-2.5 inline-block text-[13px] font-bold text-[#a5b4fc]">
+                        {/threads\./.test(f.paylasim) ? "🧵 Threads'te görüldü ↗" : "𝕏 X'te görüldü ↗"}
+                      </a>
+                    )}
                     <FikirIslemleri
                       id={f.id}
                       oy={f.oy ?? null}

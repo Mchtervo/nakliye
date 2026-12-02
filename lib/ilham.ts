@@ -51,6 +51,8 @@ export type IlhamFikir = {
   firsat?: string;
   /** Örnek görsel (kaynağın og:image'ı ya da ekibin verdiği doğrudan görsel) */
   gorsel?: string;
+  /** Fikrin görüldüğü sosyal medya paylaşımı (X / Threads) */
+  paylasim?: string;
   /** Patronun oyu — ekip bir sonraki turda buna göre ayar çeker */
   oy?: IlhamOy;
   /** "Peri'ye sor" ile gelen özel araştırmanın konusu */
@@ -117,6 +119,7 @@ export async function ilhamEkle(ham: unknown[], tur: Omit<IlhamTur, "adet">): Pr
       nasil_yapilmis: metin(o.nasil_yapilmis, 900) || undefined,
       sektor: metin(o.sektor, 60) || undefined,
       firsat: metin(o.firsat, 40) || undefined,
+      paylasim: /^https:\/\/(www\.)?(threads\.(com|net)|x\.com|twitter\.com)\//i.test(metin(o.paylasim, 300)) ? metin(o.paylasim, 300) : undefined,
       gorsel: /^https:\/\/\S+$/i.test(metin(o.gorsel, 500)) ? metin(o.gorsel, 500) : undefined,
       konu: tur.konu || undefined,
       projeler: (() => {

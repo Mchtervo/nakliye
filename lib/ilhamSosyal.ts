@@ -98,11 +98,21 @@ export async function sosyalOgren(gelen: { hesaplar?: unknown; etiketler?: unkno
       else h.etiketler.push({ metin, puan: 1 });
     }
   }
+  // Fikirlerin "paylasim" linklerinden yazarları otomatik takibe al (model sosyal alanı unutsa da)
+  for (const f of (await ilhamFikirleri()).slice(0, 40)) {
+    const m = (f.paylasim ?? f.url).match(/^https:\/\/(?:www\.)?(threads\.(?:com|net)\/@|x\.com\/|twitter\.com\/)([A-Za-z0-9_.]{2,40})(?:\/|$)/i);
+    if (!m) continue;
+    const platform = m[1].startsWith("threads") ? "threads" : "x";
+    const ad = m[2];
+    if (["search", "home", "explore", "i", "hashtag"].includes(ad.toLowerCase())) continue;
+    if (!h.hesaplar.some((y) => y.platform === platform && y.ad.toLowerCase() === ad.toLowerCase()))
+      h.hesaplar.push({ platform, ad, puan: 2, neden: f.baslik.slice(0, 100), son: f.tarih });
+  }
   // Patron oyları: kaynağı bu hesap olan fikre 👍/🚀 → +2, 👎 → -3 (fikrin url'inden)
   const fikirler = await ilhamFikirleri();
   for (const hs of h.hesaplar) {
     const kalip = hs.platform === "x" ? `x.com/${hs.ad.toLowerCase()}/` : `threads.com/@${hs.ad.toLowerCase()}/`;
-    const ilgili = fikirler.filter((f) => f.url.toLowerCase().includes(kalip) && f.oy);
+    const ilgili = fikirler.filter((f) => `${f.url} ${f.paylasim ?? ""}`.toLowerCase().includes(kalip) && f.oy);
     const oyPuan = ilgili.reduce((t, f) => t + (f.oy === "begenme" ? -3 : 2), 0);
     if (oyPuan) hs.puan = Math.max(-5, Math.min(hs.puan + oyPuan, 25));
   }
