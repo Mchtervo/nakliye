@@ -40,6 +40,13 @@ Gemini, Grok, Cursor, n8n, ElevenLabs, Runway / Kling / Veo gibi video yapay zek
 çıkardığı yeni özellikler (resmi changelog / blog / release notes). Her biri için "bu güncelleme ile artık şunu
 yapabiliriz" de; projelerimize bağla.
 
+**G) Sektörlere satılabilir çözümler (her turda en az 2) — `projeler`: "ajans":** İnsanların belli bir
+sektöre yapıp SATTIĞI ve o sektörün satışını artıran çözümler: mimar / müteahhit / emlakçı için 3D sanal tur,
+daire seçici, satış sitesi; restoran, klinik, diş hekimi, güzellik salonu, oto galeri, otel, spor salonu, eğitim
+kurumu, düğün sektörü için randevu-sipariş-satış uygulamaları, yapay zekâ asistanları, otomatik içerik ve reklam
+sistemleri. Her birinde: hangi sektör, müşteriye ne kazandırıyor, nasıl yapılmış (araçlar), kaç paraya satılıyor
+(biliniyorsa), Türkiye'de nasıl satarız. `sektor` alanına sektörü yaz (ör. "mimarlık / müteahhit", "emlak", "restoran").
+
 **D) Dünya çapında (uluslararası) tara:** sadece İngilizce değil — Çin (GitHub'daki Çince açık kaynak projeler,
 Zhihu / V2EX), Japonya, Kore, Avrupa yapay zekâ topluluklarında ses getirenler. Türkçe özetle.
 
@@ -198,6 +205,7 @@ Cevabının SONUNDA, başka hiçbir şey yazmadan, tek bir ```json kod bloğu ve
       "fayda": 1,
       "zorluk": 1,
       "projeler": ["yukavci"],
+      "sektor": "ilgiliyse hedef sektör (ör. emlak, mimarlık / müteahhit, restoran, klinik) — yoksa boş",
       "nasil": ["1. adım (somut)", "2. adım", "3. adım"],
       "etki": "12.4k★ 1 haftada / X'te 3.2k beğeni / aylık $18k gelir (bilinen somut sayı)",
       "sure": "1 saat | yarım gün | 1 gün | 2-3 gün | 1 hafta",
@@ -210,7 +218,7 @@ Cevabının SONUNDA, başka hiçbir şey yazmadan, tek bir ```json kod bloğu ve
 `oturum`: X / Threads sayfasını tarayıcıyla açtığında giriş sayfası ya da "giriş yap" duvarı çıktıysa "dustu",
 sorunsuz okuduysan "acik", hiç açmadıysan "bakilmadi".
 `fayda` ve `zorluk` 1-5 arası tam sayı (5 = çok faydalı / çok zor).
-`projeler`: yukarıdaki proje anahtarlarından (yukavci, redmedya, mertcanfilo, tft, nobetci, viral, yeniurun, genel) bir veya birkaçı.
+`projeler`: yukarıdaki proje anahtarlarından (yukavci, redmedya, mertcanfilo, tft, nobetci, viral, yeniurun, ajans, genel) bir veya birkaçı.
 `bize_fikir` içinde hangi projeye NE ekleneceğini açıkça yaz ("Mertcan Filo'ya şunu ekleriz: ...").
 `nasil`: bizim projede uygulamak için 3-5 kısa, somut adım (hangi ekran / hangi özellik değişir).
 `sure`: Claude Code ile yapılırsa yaklaşık ne kadar sürer.

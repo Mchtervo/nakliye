@@ -28,6 +28,7 @@ function fikirMd(f: IlhamFikir, projeAd: Map<string, string>): string {
     ``,
     `- **Kaynak:** ${f.url}`,
     `- **Tür:** ${f.kategori} · **Projeler:** ${fikirProjeleri(f).map((p) => projeAd.get(p) ?? p).join(", ")} · **Fayda** ${f.fayda}/5 · **Zorluk** ${f.zorluk}/5${f.sure ? ` · ⏱️ ${f.sure}` : ""}${f.oy ? ` · **Patron:** ${f.oy === "yap" ? "🚀 Yapalım" : f.oy === "begen" ? "👍" : "👎"}` : ""}`,
+    ...(f.sektor ? [`- **Sektör:** ${f.sektor}`] : []),
     `- **Tarih:** ${f.tarih.slice(0, 10)}${f.etiketler?.length ? ` · ${f.etiketler.map((e) => `#${e.replace(/\s+/g, "-")}`).join(" ")}` : ""}${f.konu ? ` · **Konu:** ${f.konu}` : ""}`,
     ...(f.etki ? [`- **Ses getirme:** 🔥 ${f.etki}`] : []),
     ``,
@@ -60,6 +61,11 @@ async function main() {
   const konular = new Map<string, IlhamFikir[]>();
   for (const f of tum) if (f.konu) konular.set(f.konu, [...(konular.get(f.konu) ?? []), f]);
   for (const [k, l] of konular) yaz(`konular/${slug(k)}.md`, [`# 🔎 ${k}`, ``, `${l.length} bulgu.`, ``, ...l.map((f) => fikirMd(f, projeAd))].join("\n"));
+
+  // Sektörler: satılabilir çözümler sektör sektör (mimarlık, emlak, restoran…)
+  const sektorler = new Map<string, IlhamFikir[]>();
+  for (const f of tum) if (f.sektor) sektorler.set(f.sektor.toLocaleLowerCase("tr"), [...(sektorler.get(f.sektor.toLocaleLowerCase("tr")) ?? []), f]);
+  for (const [sk, l] of sektorler) yaz(`sektorler/${slug(sk)}.md`, [`# 🏗️ ${sk} — satılabilir çözüm fikirleri`, ``, `${l.length} fikir.`, ``, ...l.map((f) => fikirMd(f, projeAd))].join("\n"));
 
   // Projeler (her projeye gelen fikirler)
   for (const p of projeler) {
@@ -113,6 +119,9 @@ async function main() {
       ``,
       `## 🗂️ Projeler`,
       ...projeler.map((p) => `- [${p.ikon} ${p.ad}](projeler/${p.anahtar}.md) — ${tum.filter((f) => fikirProjeleri(f).includes(p.anahtar)).length} fikir`),
+      ``,
+      `## 🏗️ Sektörler (satılabilir çözümler)`,
+      sektorler.size ? [...sektorler.keys()].map((k) => `- [${k}](sektorler/${slug(k)}.md) — ${sektorler.get(k)?.length} fikir`).join("\n") : "_Henüz yok._",
       ``,
       `## 🔎 Konu araştırmaları`,
       konular.size ? [...konular.keys()].map((k) => `- [${k}](konular/${slug(k)}.md)`).join("\n") : "_Henüz yok._",

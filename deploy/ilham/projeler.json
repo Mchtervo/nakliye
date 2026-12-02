@@ -135,6 +135,20 @@
     "teknoloji": "Claude Code ile hızlı ürün çıkarma"
   },
   {
+    "anahtar": "ajans",
+    "ad": "Sektörlere satılabilir çözümler (ajans)",
+    "ikon": "🏗️",
+    "renk": "#14b8a6",
+    "ozet": "Başka işletmelere yapıp satabileceğimiz yapay zekâ destekli çözümler: mimar / müteahhit / emlakçı için 3D sanal tur ve satış sitesi, restoran / klinik / güzellik salonu / oto galeri / düğün sektörü için randevu-satış uygulaması, yapay zekâ asistanı, otomatik içerik. Claude Code ile hızlı yapıp paket olarak satma.",
+    "ozellikler": [],
+    "dertler": [
+      "satılabilir paket hizmet",
+      "tekrar tekrar satılabilen şablon",
+      "müşteriye somut satış artışı göstermek"
+    ],
+    "teknoloji": "Claude Code, Next.js, 3D / sanal tur araçları, yapay zekâ asistanları"
+  },
+  {
     "anahtar": "genel",
     "ad": "Genel / yeni fikir",
     "ikon": "✨",
