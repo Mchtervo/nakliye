@@ -242,17 +242,24 @@ export async function yoneticiUyeDorseKaydet(uyeId: number, kodlar: string[]): P
 }
 
 /** Üye (veya yönetici): Yük Bul ekranının üstünden tek dokunuşla dorse filtresini değiştirir. */
-export async function uyeDorseSec(kodlar: string[]): Promise<void> {
+export async function uyeDorseSec(kodlar: string[], yalniz = false): Promise<void> {
   const b = await aktifBaglam();
   if (b.rol === "anonim") return;
   const { ARAC_TIPLERI, standartTirGenislet } = await import("@/lib/arac");
   const { prisma } = await import("@/lib/prisma");
   const gecerli = ARAC_TIPLERI.map((t) => t.kod).filter((k) => kodlar.includes(k));
-  const deger = standartTirGenislet(gecerli).join(",");
+  // "Açık dorse" tek başına: aileye genişletme (yalnız açık + tipini yazmayan ilanlar)
+  const tek = yalniz && gecerli.length > 0;
+  const deger = (tek ? gecerli : standartTirGenislet(gecerli)).join(",");
   await prisma.ayar.upsert({
     where: { anahtar: "ai_arac_tipleri" },
     create: { anahtar: "ai_arac_tipleri", deger },
     update: { deger },
+  });
+  await prisma.ayar.upsert({
+    where: { anahtar: "ai_arac_yalniz" },
+    create: { anahtar: "ai_arac_yalniz", deger: tek ? "1" : "0" },
+    update: { deger: tek ? "1" : "0" },
   });
   revalidatePath("/ai/yukler");
 }

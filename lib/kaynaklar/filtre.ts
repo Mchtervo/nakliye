@@ -58,7 +58,7 @@ export function araciUyuyorMu(
 
   if (
     !aracYazmiyor &&
-    !aracMetniUyuyorMu(birlesik || ilan.aracTipi, kod, tercih.aracTipleri)
+    !aracMetniUyuyorMu(birlesik || ilan.aracTipi, kod, tercih.aracTipleri, tercih.aracYalniz)
   ) {
     return false;
   }
@@ -194,7 +194,7 @@ export function gorunurDurumKosulu(uye: boolean) {
 /** Araç tipi süzgeci (belirsiz / kodsuz / düz tır ilan geçer). Seçim yoksa koşul yok. */
 export function aracKosulu(tercih: AiTercihleri) {
   if (tercih.aracTipleri.length === 0) return {};
-  const etkin = standartTirGenislet(tercih.aracTipleri);
+  const etkin = tercih.aracYalniz ? tercih.aracTipleri : standartTirGenislet(tercih.aracTipleri);
   return {
     OR: [{ aracTipiKod: null }, { aracTipiKod: { in: etkin as string[] } }],
   };

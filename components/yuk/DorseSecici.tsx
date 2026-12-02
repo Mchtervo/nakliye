@@ -3,8 +3,10 @@
 import { useTransition } from "react";
 import { uyeDorseSec } from "@/app/uye-actions";
 
-const SECENEKLER: { ad: string; kodlar: string[] }[] = [
+const SECENEKLER: { ad: string; kodlar: string[]; yalniz?: boolean }[] = [
   { ad: "Açık · Kapalı · Tenteli", kodlar: ["TENTELI", "KAPALI_KASA", "SAL_DORSE"] },
+  // Yalnız açık dorse: açık / sal dorse yazan + tipini hiç yazmayan ("tır lazım") ilanlar; yalnız kapalı/tenteli isteyenler gelmez
+  { ad: "Açık dorse", kodlar: ["SAL_DORSE"], yalniz: true },
   { ad: "Tüm Tır Dorseleri", kodlar: [] },
   { ad: "Frigo", kodlar: ["FRIGO"] },
   { ad: "Damper", kodlar: ["DAMPER"] },
@@ -36,7 +38,7 @@ export default function DorseSecici({ secili }: { secili: string[] }) {
               disabled={bekliyor}
               onClick={() =>
                 baslat(async () => {
-                  await uyeDorseSec(s.kodlar);
+                  await uyeDorseSec(s.kodlar, Boolean(s.yalniz));
                 })
               }
               className={`ana-cip !min-h-8 shrink-0 whitespace-nowrap !px-3 !text-[12.5px] disabled:opacity-60 ${

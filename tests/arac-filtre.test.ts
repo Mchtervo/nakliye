@@ -154,3 +154,14 @@ test("küçük kamyonet, Isuzu, on teker, kırkayak ve 1-15 paletlik kapalı ara
     true
   );
 });
+
+test("yalnız açık dorse: açık/sal/belirsiz tır gelir, yalnız kapalı/tenteli gelmez", () => {
+  const u = (m: string) => aracMetniUyuyorMu(m, aracKoduBul(m), ["SAL_DORSE"], true);
+  assert.equal(u("13.60 tır lazım"), true);
+  assert.equal(u("açık dorse"), true);
+  assert.equal(u("açık veya kapalı tır"), true);
+  assert.equal(u("kapalı tır"), false);
+  assert.equal(u("tenteli 13.60"), false);
+  // Aile modu (varsayılan) eskisi gibi hepsini alır
+  assert.equal(aracMetniUyuyorMu("kapalı tır", aracKoduBul("kapalı tır"), ["SAL_DORSE"]), true);
+});

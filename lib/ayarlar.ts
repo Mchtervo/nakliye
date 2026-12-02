@@ -48,6 +48,8 @@ export const AYAR_ANAHTARLARI = {
   aiBolgeler: "ai_bolgeler",
   // Aracım: ilanları süzmek için kullanılır
   aiAracTipleri: "ai_arac_tipleri",
+  /** "1": seçilen dorse(ler) TEK BAŞINA — tenteli/kapalı/açık ailesine genişletme (ör. yalnız açık dorse) */
+  aiAracYalniz: "ai_arac_yalniz",
   aiMaxTonaj: "ai_max_tonaj",
   aiAnaUs: "ai_ana_us",
   /** Bölgeye ek il (virgüllü) — kod değiştirmeden genişletme */
@@ -172,6 +174,8 @@ export type AiTercihleri = {
   minUcret: number | null; // kuruş
   bolgeler: BolgeKodu[];
   aracTipleri: AracTipiKodu[];
+  /** Yalnız seçilen dorse (+ tipini yazmayan ilanlar); standart tır ailesine genişletilmez */
+  aracYalniz: boolean;
   maxTonaj: number;
   anaUs: string | null;
   /** Bölge checkbox'larına ek, elle yazılan iller (eski; koridora eklenir) */
@@ -288,6 +292,7 @@ export async function aiTercihleriOku(): Promise<AiTercihleri> {
     AYAR_ANAHTARLARI.aiMinUcret,
     AYAR_ANAHTARLARI.aiBolgeler,
     AYAR_ANAHTARLARI.aiAracTipleri,
+    AYAR_ANAHTARLARI.aiAracYalniz,
     AYAR_ANAHTARLARI.aiMaxTonaj,
     AYAR_ANAHTARLARI.aiAnaUs,
     AYAR_ANAHTARLARI.aiEkIller,
@@ -395,11 +400,15 @@ export async function aiTercihleriOku(): Promise<AiTercihleri> {
     minUcret: Number.isFinite(minHam) && minHam > 0 ? minHam : null,
     bolgeler:
       bolgeHam === undefined ? VARSAYILAN_BOLGELER : bolgeCozumle(bolgeHam),
-    aracTipleri: standartTirGenislet(
-      a[AYAR_ANAHTARLARI.aiAracTipleri] === undefined
-        ? await aractanAracTipleri()
-        : aracKodlariCozumle(a[AYAR_ANAHTARLARI.aiAracTipleri])
-    ),
+    aracTipleri:
+      a[AYAR_ANAHTARLARI.aiAracYalniz] === "1" && a[AYAR_ANAHTARLARI.aiAracTipleri]
+        ? aracKodlariCozumle(a[AYAR_ANAHTARLARI.aiAracTipleri])
+        : standartTirGenislet(
+            a[AYAR_ANAHTARLARI.aiAracTipleri] === undefined
+              ? await aractanAracTipleri()
+              : aracKodlariCozumle(a[AYAR_ANAHTARLARI.aiAracTipleri])
+          ),
+    aracYalniz: a[AYAR_ANAHTARLARI.aiAracYalniz] === "1" && Boolean(a[AYAR_ANAHTARLARI.aiAracTipleri]),
     maxTonaj: maxTonajCozulmus,
     anaUs: ilBul(a[AYAR_ANAHTARLARI.aiAnaUs]),
     ekIller: [...new Set(ekIller)],

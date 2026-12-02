@@ -184,10 +184,12 @@ export function aracKoduBul(metin: string | null | undefined): AracTipiKodu | nu
 export function aracMetniUyuyorMu(
   aracTipi: string | null | undefined,
   aracTipiKod: string | null | undefined,
-  kabulKodlari: AracTipiKodu[]
+  kabulKodlari: AracTipiKodu[],
+  /** true: yalnız seçilen dorse (ör. sadece açık dorse) — tenteli/kapalı ailesine genişletme */
+  yalniz = false
 ): boolean {
   if (kabulKodlari.length === 0) return true;
-  const etkinKodlar = standartTirGenislet(kabulKodlari);
+  const etkinKodlar = yalniz ? kabulKodlari : standartTirGenislet(kabulKodlari);
 
   const hamSade = sadelestir(aracTipi || "");
   const sade = olumsuzTipleriAt(hamSade);

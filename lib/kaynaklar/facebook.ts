@@ -1061,6 +1061,8 @@ export const FB_KESIF_SORGULARI: readonly string[] = [
   "eskişehir bilecik nakliye yük",
   "sakarya düzce bolu yük",
   "tenteli açık tır yük",
+  "açık dorse sal dorse yük ilanları",
+  "açık kasa tır yük",
   "komple tır yük ilanları",
   "antalya ısparta nakliye yük",
   "denizli manisa nakliye yük",
