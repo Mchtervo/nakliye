@@ -69,6 +69,25 @@ async function main() {
     );
   }
 
+  // Sosyal hafıza: takip edilen hesaplar + öğrenilen etiketler
+  const sh = await import("@/lib/ilhamSosyal").then((m) => m.sosyalHafizaOku()).catch(() => null);
+  if (sh) {
+    yaz(
+      "SOSYAL.md",
+      [
+        `# 👥 Takip edilen hesaplar ve etiketler`,
+        ``,
+        `Peri iyi paylaşım yapan hesapları ve etiketleri kendisi öğreniyor; 👍/🚀 oylar puanı artırır.`,
+        ``,
+        `## Hesaplar`,
+        ...sh.hesaplar.map((x) => `- ${x.platform === "x" ? `[@${x.ad}](https://x.com/${x.ad})` : `[@${x.ad}](https://www.threads.com/@${x.ad})`} (${x.platform}, puan ${x.puan})${x.neden ? ` — ${x.neden}` : ""}`),
+        ``,
+        `## Etiketler`,
+        sh.etiketler.map((e) => `${e.metin} (${e.puan})`).join(" · "),
+      ].join("\n")
+    );
+  }
+
   // Haftalık raporlar
   for (const r of await ilhamHaftalik()) yaz(`haftalik/${r.tarih.slice(0, 10)}.md`, r.metin);
 
@@ -104,6 +123,7 @@ async function main() {
       ...(await ilhamHaftalik()).map((r) => `- [${r.tarih.slice(0, 10)}](haftalik/${r.tarih.slice(0, 10)}.md)`),
       ``,
       `- [🚀 Yapılacaklar](YAPILACAKLAR.md)`,
+      `- [👥 Takip edilen hesaplar](SOSYAL.md)`,
     ].join("\n")
   );
 

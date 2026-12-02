@@ -54,6 +54,14 @@ geliştiriyoruz. Üzerinde çalıştığımız projeler:
 Her fikri hangi projemize yaradığıyla eşleştir. Bu turda özellikle **{{ONE_CIKAN}}** projesine
 yarayacak en az 2 fikir bul; diğer projeleri de unutma.
 
+## Sosyal hafıza (X / Threads'te iyi paylaşım yapanlar — her turda öğrenip büyüyor)
+
+{{SOSYAL}}
+
+Nasıl arayacaksın: (1) takip listesindeki hesapların profillerine gir, son paylaşımlarını oku; (2) öğrenilmiş
+etiketlerle / konularla ara; (3) iyi bir paylaşım bulunca YAZARINI ve kullandığı ETİKETLERİ çıktıdaki `sosyal`
+alanına yaz — böylece liste kendi kendine büyür. Sadece gerçekten kaliteli içerik paylaşan hesapları ekle.
+
 ## Gerçek dertler — sistemlerimizin bugünkü nabzı
 
 {{NABIZ}}
@@ -161,6 +169,10 @@ Cevabının SONUNDA, başka hiçbir şey yazmadan, tek bir ```json kod bloğu ve
 {
   "ozet": "Bu turun 1-2 cümlelik özeti",
   "oturum": { "x": "acik | dustu | bakilmadi", "threads": "acik | dustu | bakilmadi" },
+  "sosyal": {
+    "hesaplar": [{ "platform": "x | threads", "ad": "kullaniciadi (@ olmadan)", "neden": "ne tür iyi içerik paylaşıyor" }],
+    "etiketler": ["#uianimation", "AI Threads", "..."]
+  },
   "fikirler": [
     {
       "baslik": "Kısa, çarpıcı başlık",

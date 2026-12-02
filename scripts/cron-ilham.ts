@@ -117,11 +117,13 @@ motion / otomasyon işleri, para kazandıran küçük ürünler.
   https://x.com/search?q=%22claude%22%20(launched%20OR%20shipped%20OR%20open%20source)%20min_faves%3A300&f=live
 - Threads: https://www.threads.com/search?q=claude%20code&serp_type=recent , https://www.threads.com/search?q=ai%20agent&serp_type=recent ,
   https://www.threads.com/search?q=remotion&serp_type=recent
+ÖNCE aşağıdaki "Sosyal hafıza" bölümündeki takip listesindeki hesapların profillerine bak, sonra öğrenilmiş etiketlerle ara.
 Paylaşımın bahsettiği asıl kaynağa (GitHub / demo / blog) git ve doğrula. 3-8 fikir yeter; yalnız gerçekten etkileyici
 olanlar. Rakip takibi, GitHub listeleri, haber siteleri bu turda YOK. SADECE OKU — beğenme, takip, paylaşım yok.`
     : KONU
     ? `## ÖZEL ARAŞTIRMA (patron sordu): "${KONU}"\nBu turda SADECE bu konuya odaklan: dünyada bu konuda yapılmış en iyi / en çok ses getiren uygulamalar, GitHub projeleri (yıldız sayısıyla), X'te konuşulan örnekler, bunlar NASIL yapılmış (araç, model, mimari) ve biz bunu NASIL yaparız. 8-12 fikir getir; her birinin etiketlerine "${KONU.slice(0, 30)}" ekle. Yukarıdaki genel odak ve öne çıkan proje kuralını bu tur için yok say.`
     : "";
+  const sosyal = await import("@/lib/ilhamSosyal").then((m) => m.sosyalIstemMetni(Math.floor(Date.now() / 3600e3))).catch(() => "");
   const nabiz = await import("@/lib/ilhamNabiz").then((m) => m.yukAvcisiNabzi()).catch(() => "");
   const sablon = readFileSync(path.join(process.cwd(), "deploy/ilham/gorev.md"), "utf8");
   // Fonksiyonlu replace: indirilen metindeki "$&" gibi kalıplar bozulmasın
@@ -129,6 +131,7 @@ olanlar. Rakip takibi, GitHub listeleri, haber siteleri bu turda YOK. SADECE OKU
     .replace("{{PROJELER}}", () => projeMetni)
     .replace("{{ONE_CIKAN}}", () => (oneCikan ? `${oneCikan.ad} (${oneCikan.anahtar})` : "Yük Avcısı"))
     .replace("{{TERCIHLER}}", () => tercihler)
+    .replace("{{SOSYAL}}", () => sosyal || "(henüz yok)")
     .replace("{{NABIZ}}", () => nabiz || "(Bu tur veri alınamadı.)")
     .replace("{{ODAK}}", () => odak)
     .replace("{{KONU}}", () => konuMetni)
@@ -194,6 +197,10 @@ olanlar. Rakip takibi, GitHub listeleri, haber siteleri bu turda YOK. SADECE OKU
   const adet = await ilhamEkle(veri.fikirler, { tarih, odak, ozet: String(veri.ozet ?? "").slice(0, 600), sureSn, konu: KONU || undefined });
   console.log(`İlham turu bitti: ${adet} yeni fikir, ${sureSn} sn`);
   await oturumKontrol((veri as { oturum?: Record<string, string> }).oturum).catch(() => null);
+  // Sosyal hafıza: iyi paylaşım yapan hesapları ve etiketleri öğren
+  await import("@/lib/ilhamSosyal")
+    .then((m) => m.sosyalOgren((veri as { sosyal?: { hesaplar?: unknown; etiketler?: unknown } }).sosyal ?? {}))
+    .catch(() => null);
   if (adet > 0) await turBildirimi(adet).catch((e) => console.log("İlham bildirim hatası:", e instanceof Error ? e.message : e));
 }
 

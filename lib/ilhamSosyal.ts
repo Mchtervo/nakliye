@@ -1,0 +1,108 @@
+/**
+ * Peri'nin sosyal hafızası: iyi paylaşım yapan X / Threads hesapları ve işe yarayan etiketler.
+ * Her tur bulduğu paylaşımların yazarlarını ve etiketlerini buraya ekler; sonraki turlar önce bu
+ * hesapların sayfalarına bakar ve bu etiketlerle arar. Patronun 👍/🚀 oyları hesabı yükseltir, 👎 düşürür.
+ */
+import { promises as fs } from "fs";
+import path from "path";
+import { ILHAM_DIR, ilhamFikirleri } from "@/lib/ilham";
+
+export type SosyalHesap = { platform: "x" | "threads"; ad: string; puan: number; neden?: string; son?: string };
+export type SosyalHafiza = { hesaplar: SosyalHesap[]; etiketler: { metin: string; puan: number }[] };
+
+const DOSYA = () => path.join(ILHAM_DIR, "sosyal-hafiza.json");
+
+/** Başlangıç: patronun gösterdiği örnekler + temel hesaplar. */
+const TOHUM: SosyalHafiza = {
+  hesaplar: [
+    { platform: "threads", ad: "faizintifada", puan: 5, neden: "remotion vs fframes (AI Threads) — patron örneği" },
+    { platform: "threads", ad: "_code_and_chill_", puan: 5, neden: "şık dashboard / UI animasyon paylaşımları — patron örneği" },
+    { platform: "threads", ad: "boris_cherny", puan: 4, neden: "Claude Code'un yapımcısı" },
+    { platform: "threads", ad: "claudeai", puan: 3 },
+    { platform: "x", ad: "claudeai", puan: 3 },
+    { platform: "x", ad: "AnthropicAI", puan: 3 },
+  ],
+  etiketler: [
+    { metin: "AI Threads", puan: 5 },
+    { metin: "#uianimation", puan: 4 },
+    { metin: "#dashboard", puan: 4 },
+    { metin: "#dataviz", puan: 3 },
+    { metin: "#webdesign", puan: 3 },
+    { metin: "#frontend", puan: 3 },
+    { metin: "#claudecode", puan: 4 },
+    { metin: "#remotion", puan: 4 },
+    { metin: "#motiongraphics", puan: 3 },
+    { metin: "#buildinpublic", puan: 3 },
+  ],
+};
+
+export async function sosyalHafizaOku(): Promise<SosyalHafiza> {
+  try {
+    return JSON.parse(await fs.readFile(DOSYA(), "utf8")) as SosyalHafiza;
+  } catch {
+    return structuredClone(TOHUM);
+  }
+}
+
+async function yaz(h: SosyalHafiza) {
+  h.hesaplar = h.hesaplar.sort((a, b) => b.puan - a.puan).slice(0, 150);
+  h.etiketler = h.etiketler.sort((a, b) => b.puan - a.puan).slice(0, 80);
+  await fs.mkdir(ILHAM_DIR, { recursive: true });
+  await fs.writeFile(DOSYA(), JSON.stringify(h, null, 1), "utf8");
+}
+
+const temizAd = (s: string) => s.trim().replace(/^@/, "").replace(/[^A-Za-z0-9_.]/g, "").slice(0, 40);
+
+/** Tur çıktısındaki yeni hesapları ve etiketleri hafızaya kat. */
+export async function sosyalOgren(gelen: { hesaplar?: unknown; etiketler?: unknown }): Promise<void> {
+  const h = await sosyalHafizaOku();
+  if (Array.isArray(gelen.hesaplar)) {
+    for (const x of gelen.hesaplar.slice(0, 20)) {
+      const o = x as { platform?: string; ad?: string; neden?: string };
+      const platform = o.platform === "x" ? "x" : o.platform === "threads" ? "threads" : null;
+      const ad = temizAd(String(o.ad ?? ""));
+      if (!platform || ad.length < 2) continue;
+      const var_ = h.hesaplar.find((y) => y.platform === platform && y.ad.toLowerCase() === ad.toLowerCase());
+      if (var_) {
+        var_.puan = Math.min(var_.puan + 1, 20);
+        var_.son = new Date().toISOString();
+      } else h.hesaplar.push({ platform, ad, puan: 2, neden: String(o.neden ?? "").slice(0, 120), son: new Date().toISOString() });
+    }
+  }
+  if (Array.isArray(gelen.etiketler)) {
+    for (const e of gelen.etiketler.slice(0, 20)) {
+      const metin = String(e ?? "").trim().slice(0, 40);
+      if (metin.length < 2) continue;
+      const var_ = h.etiketler.find((y) => y.metin.toLowerCase() === metin.toLowerCase());
+      if (var_) var_.puan = Math.min(var_.puan + 1, 20);
+      else h.etiketler.push({ metin, puan: 1 });
+    }
+  }
+  // Patron oyları: kaynağı bu hesap olan fikre 👍/🚀 → +2, 👎 → -3 (fikrin url'inden)
+  const fikirler = await ilhamFikirleri();
+  for (const hs of h.hesaplar) {
+    const kalip = hs.platform === "x" ? `x.com/${hs.ad.toLowerCase()}/` : `threads.com/@${hs.ad.toLowerCase()}/`;
+    const ilgili = fikirler.filter((f) => f.url.toLowerCase().includes(kalip) && f.oy);
+    const oyPuan = ilgili.reduce((t, f) => t + (f.oy === "begenme" ? -3 : 2), 0);
+    if (oyPuan) hs.puan = Math.max(-5, Math.min(hs.puan + oyPuan, 25));
+  }
+  h.hesaplar = h.hesaplar.filter((x) => x.puan > -3);
+  await yaz(h);
+}
+
+/** İstem için: bu tur bakılacak hesaplar (en iyiler + dönüşümlü birkaç yeni) ve etiketler. */
+export async function sosyalIstemMetni(tur: number): Promise<string> {
+  const h = await sosyalHafizaOku();
+  const en = h.hesaplar.slice(0, 8);
+  const kalan = h.hesaplar.slice(8);
+  const donen = kalan.length ? Array.from({ length: Math.min(6, kalan.length) }, (_, i) => kalan[(tur * 6 + i) % kalan.length]) : [];
+  const url = (x: SosyalHesap) => (x.platform === "x" ? `https://x.com/${x.ad}` : `https://www.threads.com/@${x.ad}`);
+  const etiket = h.etiketler.slice(0, 15);
+  return [
+    `**Takip listesi (önce bunların profillerine bak, son paylaşımları oku):**`,
+    ...[...en, ...donen].map((x) => `- ${url(x)} (puan ${x.puan}${x.neden ? ` — ${x.neden}` : ""})`),
+    ``,
+    `**Öğrenilmiş etiketler / konular (aramalarda kullan; X'te min_faves ile, Threads'te serp_type=recent):**`,
+    etiket.map((e) => e.metin).join(", "),
+  ].join("\n");
+}
