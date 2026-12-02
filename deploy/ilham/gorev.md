@@ -35,6 +35,11 @@ CRM'i dolduran, tahsilat hatırlatan, sosyal medya içeriği üretip paylaşan, 
 ne kazandırıyor — ve bizim işlerimizde (nakliye: yük sahibini arayan / fiyat konuşan asistan; araç kiralama;
 düğün fotoğrafçılığı) aynısı nasıl kurulur. Viral olmuşlar kadar YENİ çıkmış, henüz duyulmamış olanları da getir.
 
+**F) Yapay zekâ uygulamalarındaki güncellemeler (her turda kısa bak):** Claude / Claude Code, ChatGPT / OpenAI,
+Gemini, Grok, Cursor, n8n, ElevenLabs, Runway / Kling / Veo gibi video yapay zekâları, Midjourney vb.'nin son günlerde
+çıkardığı yeni özellikler (resmi changelog / blog / release notes). Her biri için "bu güncelleme ile artık şunu
+yapabiliriz" de; projelerimize bağla.
+
 **D) Dünya çapında (uluslararası) tara:** sadece İngilizce değil — Çin (GitHub'daki Çince açık kaynak projeler,
 Zhihu / V2EX), Japonya, Kore, Avrupa yapay zekâ topluluklarında ses getirenler. Türkçe özetle.
 
@@ -188,6 +193,7 @@ Cevabının SONUNDA, başka hiçbir şey yazmadan, tek bir ```json kod bloğu ve
       "kategori": "claude | github | x | dunya",
       "url": "https://... (doğrulanmış gerçek link)",
       "ne_yapmislar": "Adam / ekip ne yapmış, 2-3 cümle",
+      "nasil_yapilmis": "NASIL kurulmuş: hangi modeller (Claude/GPT/Gemini…), hangi araçlar/kütüphaneler, parçalar nasıl bağlanmış (mimari / akış), yaklaşık maliyet — 2-4 cümle, somut",
       "bize_fikir": "Biz bundan ne yaparız — bizim sisteme somut uygulama, 2-4 cümle",
       "fayda": 1,
       "zorluk": 1,

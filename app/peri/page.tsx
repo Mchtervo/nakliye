@@ -267,6 +267,11 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
                         <b className="text-white">Ne yapmışlar:</b> {f.ne_yapmislar}
                       </p>
                     )}
+                    {f.nasil_yapilmis && (
+                      <p className="mt-1.5 rounded-xl bg-white/[0.08] px-3 py-2 text-[13.5px] text-[#e0e7ff]">
+                        <b className="text-white">🧩 Nasıl yapılmış:</b> {f.nasil_yapilmis}
+                      </p>
+                    )}
                     <p className="mt-2 rounded-xl bg-[#fde68a] px-3 py-2 text-[14px] text-[#422006]">
                       <b>💡 Biz ne yaparız:</b> {f.bize_fikir}
                     </p>
