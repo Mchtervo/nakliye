@@ -8,7 +8,7 @@ import path from "path";
 import { ILHAM_DIR, ilhamFikirleri } from "@/lib/ilham";
 
 export type SosyalHesap = { platform: "x" | "threads"; ad: string; puan: number; neden?: string; son?: string; /** Patron oylarından şimdiye kadar eklenen puan */ oyPuan?: number };
-export type SosyalHafiza = { hesaplar: SosyalHesap[]; etiketler: { metin: string; puan: number }[] };
+export type SosyalHafiza = { hesaplar: SosyalHesap[]; etiketler: { metin: string; puan: number }[]; /** Puanı verilmiş fikirler (tekrar sayılmasın) */ islenenFikir?: string[] };
 
 const DOSYA = () => path.join(ILHAM_DIR, "sosyal-hafiza.json");
 
@@ -119,8 +119,16 @@ export async function sosyalOgren(gelen: { hesaplar?: unknown; etiketler?: unkno
     const platform = m[1].startsWith("threads") ? "threads" : "x";
     const ad = m[2];
     if (["search", "home", "explore", "i", "hashtag"].includes(ad.toLowerCase())) continue;
-    if (!h.hesaplar.some((y) => y.platform === platform && y.ad.toLowerCase() === ad.toLowerCase()))
-      h.hesaplar.push({ platform, ad, puan: 2, neden: f.baslik.slice(0, 100), son: f.tarih });
+    const islenen = new Set(h.islenenFikir ?? []);
+    const var_ = h.hesaplar.find((y) => y.platform === platform && y.ad.toLowerCase() === ad.toLowerCase());
+    if (!var_) h.hesaplar.push({ platform, ad, puan: 3, neden: f.baslik.slice(0, 100), son: f.tarih });
+    else if (!islenen.has(f.id)) {
+      // Bu hesabın paylaşımı yine işe yarar bir fikre dönüştü → takipte yükselsin
+      var_.puan = Math.min(var_.puan + 1, 25);
+      var_.son = f.tarih;
+    }
+    islenen.add(f.id);
+    h.islenenFikir = [...islenen].slice(-1500);
   }
   // Patron oyları: kaynağı bu hesap olan fikre 👍/🚀 → +2, 👎 → -3 (fikrin url'inden)
   const fikirler = await ilhamFikirleri();
@@ -133,8 +141,27 @@ export async function sosyalOgren(gelen: { hesaplar?: unknown; etiketler?: unkno
     if (fark) hs.puan = Math.max(-5, Math.min(hs.puan + fark, 25));
     hs.oyPuan = oyPuan;
   }
-  h.hesaplar = h.hesaplar.filter((x) => x.puan > -3);
+  // Nöbetçinin aday olarak eklediği (puan 1) ama 7 günde tek fikir getirmeyen hesaplar düşer
+  h.hesaplar = h.hesaplar.filter((x) => x.puan > -3 && !(x.puan <= 1 && Date.now() - new Date(x.son ?? 0).getTime() > 7 * 864e5));
   await yaz(h);
+}
+
+/**
+ * Nöbetçinin gördüğü, çok etkileşim alan ve konusu yapay zekâ olan paylaşımların sahiplerini ADAY olarak takibe al
+ * (puan 1). İşe yarar fikir getirirlerse puanları artar; getirmezlerse 7 günde düşerler. Eklenen sayıyı döndürür.
+ */
+export async function adayHesaplarEkle(adaylar: { platform: "x" | "threads"; ad: string; neden: string }[]): Promise<number> {
+  if (!adaylar.length) return 0;
+  const h = await sosyalHafizaOku();
+  let n = 0;
+  for (const a of adaylar) {
+    const ad = temizAd(a.ad);
+    if (ad.length < 2 || h.hesaplar.some((y) => y.platform === a.platform && y.ad.toLowerCase() === ad.toLowerCase())) continue;
+    h.hesaplar.push({ platform: a.platform, ad, puan: 1, neden: `nöbetçi buldu: ${a.neden.slice(0, 90)}`, son: new Date().toISOString() });
+    n += 1;
+  }
+  if (n) await yaz(h);
+  return n;
 }
 
 /** İstem için: bu tur bakılacak hesaplar (en iyiler + dönüşümlü birkaç yeni) ve etiketler. */

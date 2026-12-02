@@ -24,6 +24,7 @@ import {
 } from "@/lib/ilham";
 import { TEMALAR, kelimeVar, norm, temaBilgi } from "@/lib/ilhamTema";
 import { nobetOku } from "@/lib/ilhamNobet";
+import { sosyalHafizaOku } from "@/lib/ilhamSosyal";
 
 export const dynamic = "force-dynamic";
 
@@ -169,7 +170,7 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const sekme: Sekme = (sp.g === "projeler" || sp.g === "dosya" ? "proje" : sp.g === "rapor" ? "sor" : (SEKMELER.find((x) => x.kod === sp.s)?.kod ?? "akis")) as Sekme;
 
-  const [tum, turlar, istekler, haftalik, nobet] = await Promise.all([ilhamFikirleri(), ilhamTurlari(), ilhamIstekleri(), ilhamHaftalik(), nobetOku()]);
+  const [tum, turlar, istekler, haftalik, nobet, sosyal] = await Promise.all([ilhamFikirleri(), ilhamTurlari(), ilhamIstekleri(), ilhamHaftalik(), nobetOku(), sp.s === "sor" ? sosyalHafizaOku().catch(() => null) : null]);
   const projeler = ilhamProjeleri();
   const projeAd = new Map(projeler.map((p) => [p.anahtar, p]));
   const dosyalar = projeDosyalari();
@@ -629,6 +630,29 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
                     )
                 )}
               {kartlar}
+              {sosyal && sosyal.hesaplar.length > 0 && (
+                <section className="peri-kart mt-6 p-5">
+                  <p className="peri-etiket">Peri&apos;nin takip ettiği hesaplar · {sosyal.hesaplar.length}</p>
+                  <p className="mt-1 text-[12.5px] text-[var(--p-soluk)]">İşe yarar paylaşım yapanları kendisi ekler; fikir getirdikçe yükselirler, getirmeyenler düşer.</p>
+                  <ul className="mt-3 flex flex-wrap gap-1.5">
+                    {sosyal.hesaplar.slice(0, 60).map((h) => (
+                      <li key={`${h.platform}-${h.ad}`}>
+                        <a
+                          href={h.platform === "x" ? `https://x.com/${h.ad}` : `https://www.threads.com/@${h.ad}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={h.neden}
+                          className="peri-cip"
+                          data-aktif="0"
+                        >
+                          <span className="text-[var(--p-soluk)]">{h.platform === "x" ? "X" : "Threads"}</span> @{h.ad}
+                          <span className="peri-sayi">{h.puan}</span>
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
               {rapor && (
                 <section className="peri-kart mt-6 p-5">
                   <p className="peri-etiket">Haftanın efsaneleri · {tarihYaz(rapor.tarih)}</p>

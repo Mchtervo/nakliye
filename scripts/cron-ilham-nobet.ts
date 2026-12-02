@@ -72,17 +72,22 @@ async function main() {
   const durum: string[] = [];
 
   // Sosyal hafızadaki en iyi hesaplardan sıradaki (X)
-  const hesaplar = await import("@/lib/ilhamSosyal")
-    .then((m) => m.sosyalHafizaOku())
-    .then((h) => h.hesaplar.filter((x) => x.platform === "x").slice(0, 20).map((x) => x.ad))
-    .catch(() => [] as string[]);
+  const hafiza = await import("@/lib/ilhamSosyal").then((m) => m.sosyalHafizaOku()).catch(() => null);
+  const hesaplar = (hafiza?.hesaplar ?? []).filter((x) => x.platform === "x").slice(0, 40).map((x) => x.ad);
+  const tHesaplar = (hafiza?.hesaplar ?? []).filter((x) => x.platform === "threads").slice(0, 30).map((x) => x.ad);
 
   const xSayfalar = [
     `https://x.com/search?q=${encodeURIComponent(X_ARAMALAR[(n.tur * 2) % X_ARAMALAR.length])}&f=live`,
     `https://x.com/search?q=${encodeURIComponent(X_ARAMALAR[(n.tur * 2 + 1) % X_ARAMALAR.length])}&f=live`,
-    ...(hesaplar.length ? [`https://x.com/${hesaplar[n.tur % hesaplar.length]}`] : []),
+    // Takip listesinden her tur 2 X hesabı (sırayla hepsi dolaşılır)
+    ...(hesaplar.length ? [`https://x.com/${hesaplar[(n.tur * 2) % hesaplar.length]}`] : []),
+    ...(hesaplar.length > 1 ? [`https://x.com/${hesaplar[(n.tur * 2 + 1) % hesaplar.length]}`] : []),
   ];
-  const threadsSayfa = `https://www.threads.com/search?q=${encodeURIComponent(THREADS_ARAMALAR[n.tur % THREADS_ARAMALAR.length])}&serp_type=recent`;
+  // Threads: bir tur arama, bir tur takip listesindeki bir hesabın profili
+  const threadsSayfa =
+    n.tur % 2 === 1 && tHesaplar.length
+      ? `https://www.threads.com/@${tHesaplar[Math.floor(n.tur / 2) % tHesaplar.length]}`
+      : `https://www.threads.com/search?q=${encodeURIComponent(THREADS_ARAMALAR[n.tur % THREADS_ARAMALAR.length])}&serp_type=recent`;
 
   const { chromium } = await playwright();
   const tarayici = await chromium.launch({ headless: true });
@@ -171,6 +176,13 @@ async function main() {
   n.gorulen = [...gorulen].slice(-4000);
   n.son = simdi;
   n.sonDurum = durum.join(" ");
+  // Çok etkileşim alan yapay zekâ paylaşımlarının sahiplerini aday olarak takibe al (tur başına en fazla 3)
+  const adaylar = yeni
+    .filter((p) => p.begeni >= 1000 && p.metin.length >= 80)
+    .slice(0, 3)
+    .map((p) => ({ platform: p.platform, ad: p.yazar, neden: p.metin.replace(/\s+/g, " ") }));
+  const eklenen = await import("@/lib/ilhamSosyal").then((m) => m.adayHesaplarEkle(adaylar)).catch(() => 0);
+  if (eklenen) durum.push(`takibe+${eklenen}`);
   const bomba = yeni.filter((p) => p.begeni >= BOMBA && tazeMi(p.zaman ?? "", BOMBA_SAAT));
   const tetikSerbest = !n.tetik || Date.now() - new Date(n.tetik).getTime() > TETIK_ARA_DK * 60e3;
   if (bomba.length && tetikSerbest && saat >= 8) {
