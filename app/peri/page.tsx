@@ -68,7 +68,12 @@ const MODELLER = [
   { kod: "acik", ad: "Açık kaynak", ikon: "🟣", kalip: /(open[- ]?source|açık kaynak|llama|mistral|ollama|gemma|hugging ?face)/i },
   { kod: "video", ad: "Video & görsel", ikon: "🎬", kalip: /(video|görsel|image|midjourney|flux|runway|kling|veo|sora|higgsfield|comfyui|remotion|avatar)/i },
 ] as const;
-const modelMetni = (f: IlhamFikir) => `${f.baslik} ${f.ne_yapmislar} ${f.nasil_yapilmis ?? ""} ${(f.etiketler ?? []).join(" ")}`;
+const modelMetni = (f: IlhamFikir) => `${f.baslik} ${f.ne_yapmislar} ${f.nasil_yapilmis ?? ""} ${(f.etiketler ?? []).join(" ")}`.toLocaleLowerCase("tr");
+/** Fikrin metninde bu yapay zekâya ait kelime geçiyor mu (düz arama; derlemede bozulmaz). */
+const modelUyar = (m: { kelimeler: readonly string[] }, f: IlhamFikir) => {
+  const t = modelMetni(f);
+  return m.kelimeler.some((k) => t.includes(k));
+};
 
 const tarihYaz = (iso: string) =>
   new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
@@ -174,7 +179,7 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
 
   let liste = tum.filter((f) => f.oy !== "begenme");
   if (sekme === "akis")
-    liste = liste.filter((f) => (!proje || fikirProjeleri(f).includes(proje.anahtar)) && (!kat || f.kategori === kat) && (!model || model.kalip.test(modelMetni(f))));
+    liste = liste.filter((f) => (!proje || fikirProjeleri(f).includes(proje.anahtar)) && (!kat || f.kategori === kat) && (!model || modelUyar(model, f)));
   if (sekme === "firsat") liste = tum.filter((f) => (firsatTuru === "yap" ? f.oy === "yap" : firsatTuru === "cevher" ? cevherMi(f) : bombaMi(f)));
   if (sekme === "sor")
     liste =
@@ -443,7 +448,7 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
               {sira(
                 "Yapay zekâ",
                 MODELLER.map((x) =>
-                  cip(model?.kod === x.kod, bag({ s: "akis", p: proje?.anahtar, k: kat ?? undefined, o: sp.o, m: model?.kod === x.kod ? undefined : x.kod }), x.ad, tum.filter((f) => x.kalip.test(modelMetni(f))).length)
+                  cip(model?.kod === x.kod, bag({ s: "akis", p: proje?.anahtar, k: kat ?? undefined, o: sp.o, m: model?.kod === x.kod ? undefined : x.kod }), x.ad, tum.filter((f) => modelUyar(x, f)).length)
                 )
               )}
               {sira(
