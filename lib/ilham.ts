@@ -47,6 +47,8 @@ export type IlhamFikir = {
   nasil_yapilmis?: string;
   /** Hedef sektör (ajans / satılabilir çözüm fikirlerinde) */
   sektor?: string;
+  /** Bomba fırsat: Türkiye'de durumu ("TR'de yok" / "TR'de az var") */
+  firsat?: string;
   /** Patronun oyu — ekip bir sonraki turda buna göre ayar çeker */
   oy?: IlhamOy;
   /** "Peri'ye sor" ile gelen özel araştırmanın konusu */
@@ -112,6 +114,7 @@ export async function ilhamEkle(ham: unknown[], tur: Omit<IlhamTur, "adet">): Pr
       etki: metin(o.etki, 80) || undefined,
       nasil_yapilmis: metin(o.nasil_yapilmis, 900) || undefined,
       sektor: metin(o.sektor, 60) || undefined,
+      firsat: metin(o.firsat, 40) || undefined,
       konu: tur.konu || undefined,
       projeler: (() => {
         const l = Array.isArray(o.projeler) ? o.projeler.map((e) => metin(e, 20).toLowerCase()).filter((e) => projeAnahtar.has(e)) : [];

@@ -29,6 +29,7 @@ function fikirMd(f: IlhamFikir, projeAd: Map<string, string>): string {
     `- **Kaynak:** ${f.url}`,
     `- **Tür:** ${f.kategori} · **Projeler:** ${fikirProjeleri(f).map((p) => projeAd.get(p) ?? p).join(", ")} · **Fayda** ${f.fayda}/5 · **Zorluk** ${f.zorluk}/5${f.sure ? ` · ⏱️ ${f.sure}` : ""}${f.oy ? ` · **Patron:** ${f.oy === "yap" ? "🚀 Yapalım" : f.oy === "begen" ? "👍" : "👎"}` : ""}`,
     ...(f.sektor ? [`- **Sektör:** ${f.sektor}`] : []),
+    ...(f.firsat ? [`- **🇹🇷 Fırsat:** ${f.firsat}`] : []),
     `- **Tarih:** ${f.tarih.slice(0, 10)}${f.etiketler?.length ? ` · ${f.etiketler.map((e) => `#${e.replace(/\s+/g, "-")}`).join(" ")}` : ""}${f.konu ? ` · **Konu:** ${f.konu}` : ""}`,
     ...(f.etki ? [`- **Ses getirme:** 🔥 ${f.etki}`] : []),
     ``,

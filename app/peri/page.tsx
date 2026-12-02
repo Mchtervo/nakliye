@@ -261,6 +261,7 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
                       <span className="ml-auto text-[11px] text-[#a5b4fc]">{tarihYaz(f.tarih)}</span>
                     </div>
                     <h2 className="mt-2 text-[17px] font-extrabold leading-snug">{f.baslik}</h2>
+                    {f.firsat && <p className="mt-1 mr-1.5 inline-block rounded-full bg-[#16a34a]/30 px-2.5 py-0.5 text-[12px] font-extrabold text-[#bbf7d0]">🇹🇷 {f.firsat} — fırsat</p>}
                     {f.etki && <p className="mt-1 inline-block rounded-full bg-[#f43f5e]/25 px-2.5 py-0.5 text-[12px] font-extrabold text-[#fecdd3]">🔥 {f.etki}</p>}
                     {f.ne_yapmislar && (
                       <p className="mt-1.5 text-[13.5px] text-[#e0e7ff]">
