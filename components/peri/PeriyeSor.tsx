@@ -18,9 +18,9 @@ export default function PeriyeSor() {
           if (r.ok) setKonu("");
         });
       }}
-      className="mt-4 rounded-[1.3rem] border border-[#fde68a]/40 bg-white/[0.07] p-3 backdrop-blur"
+      className="mt-3 rounded-[1.3rem] bg-white p-3.5 shadow-sm"
     >
-      <label htmlFor="peri-konu" className="block text-[13px] font-extrabold text-[#fde68a]">
+      <label htmlFor="peri-konu" className="block text-[13.5px] font-extrabold text-[#3730a3]">
         🔎 Peri&apos;ye sor — dünyada bu konuda neler yapılmış?
       </label>
       <div className="mt-2 flex gap-2">
@@ -30,13 +30,13 @@ export default function PeriyeSor() {
           onChange={(e) => setKonu(e.target.value)}
           maxLength={200}
           placeholder="Örn: WhatsApp'tan sesli sipariş alan yapay zekâ, düğün videosu otomatik kurgu…"
-          className="min-w-0 flex-1 rounded-xl bg-white/90 px-3 py-2.5 text-[14px] text-[#1e1b4b] outline-none"
+          className="min-w-0 flex-1 rounded-xl bg-[#f3f5fc] px-3 py-2.5 text-[14px] text-[#0e1534] outline-none"
         />
-        <button type="submit" disabled={bekliyor || konu.trim().length < 3} className="shrink-0 rounded-xl bg-[#fde68a] px-4 text-[14px] font-extrabold text-[#1e1b4b] disabled:opacity-50">
+        <button type="submit" disabled={bekliyor || konu.trim().length < 3} className="shrink-0 rounded-xl bg-[#4f46e5] px-4 text-[14px] font-extrabold text-white disabled:opacity-50">
           {bekliyor ? "…" : "Sor"}
         </button>
       </div>
-      {mesaj && <p className="mt-2 text-[12.5px] text-[#e0e7ff]">{mesaj}</p>}
+      {mesaj && <p className="mt-2 text-[12.5px] text-[#3b4262]">{mesaj}</p>}
     </form>
   );
 }
