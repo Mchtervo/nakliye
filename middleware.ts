@@ -11,6 +11,7 @@ function uyeyeKapali(yol: string, yoneticiGoruyor: boolean): boolean {
     "/ayarlar",
     "/ilham",
     "/peri",
+    "/api/peri",
     "/ana-onizleme",
     "/api/yedek",
     "/api/telegram",
@@ -57,6 +58,7 @@ export async function middleware(req: NextRequest) {
     pathname === "/manifest.webmanifest" ||
     pathname === "/peri.webmanifest" ||
     pathname === "/sw.js" ||
+    pathname === "/peri-sw.js" ||
     pathname === "/icon.svg" ||
     pathname === "/favicon.ico"
   ) {

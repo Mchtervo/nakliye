@@ -15,7 +15,8 @@ export default function PwaKayit() {
       return () => window.removeEventListener("beforeinstallprompt", yakala);
     }
     navigator.serviceWorker
-      .register("/sw.js")
+      // İlham Perisi kendi adresinde kendi servis çalışanıyla (ayrı bildirim, ayrı uygulama)
+      .register(window.location.hostname.startsWith("peri.") ? "/peri-sw.js" : "/sw.js")
       .then((kayit) => {
         kayit.update().catch(() => {});
       })

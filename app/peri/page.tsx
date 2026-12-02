@@ -4,6 +4,8 @@ import KurDugmesi from "@/components/peri/KurDugmesi";
 import TamEkran from "@/components/peri/TamEkran";
 import FikirIslemleri from "@/components/peri/FikirIslemleri";
 import PeriyeSor from "@/components/peri/PeriyeSor";
+import PeriBildirim from "@/components/peri/PeriBildirim";
+import { pushAcikAnahtar } from "@/lib/bildirim/push";
 import { fikirProjeleri, ilhamFikirleri, ilhamIstekleri, ilhamProjeleri, ilhamTurlari, type IlhamKategori } from "@/lib/ilham";
 
 export const dynamic = "force-dynamic";
@@ -88,7 +90,10 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
               <p className="mt-1 text-[12.5px] text-[#c7d2fe]">Dünyada neler yapılıyor → bizim projelere ne ekleriz</p>
             </div>
           </div>
-          <KurDugmesi />
+          <div className="flex flex-wrap items-center gap-2">
+            <PeriBildirim acikAnahtar={pushAcikAnahtar()} />
+            <KurDugmesi />
+          </div>
         </header>
 
         <div className="mt-4 grid grid-cols-3 gap-2 text-center">

@@ -6,7 +6,7 @@
 import { spawn } from "child_process";
 import { existsSync, readFileSync, mkdirSync } from "fs";
 import path from "path";
-import { ILHAM_DIR, ilhamEkle, ilhamFikirleri, ilhamProjeleri, ilhamTurHatasi } from "@/lib/ilham";
+import { ILHAM_DIR, ilhamEkle, ilhamFikirleri, ilhamProjeleri, ilhamTurHatasi, periBildir } from "@/lib/ilham";
 import { kaynakPaketi } from "@/lib/ilhamKaynak";
 
 /** "Peri'ye sor" turu: komut satırındaki konu (yoksa normal 4 saatlik tur). */
@@ -143,18 +143,15 @@ async function main() {
 }
 
 /** Her turdan sonra yöneticinin telefonuna: "💡 Yeni ilham: şunun, bunun hakkında". */
+// Bildirim YALNIZ İlham Perisi uygulamasına (peri.<alan> aboneleri) — Nakliye Defteri'ne gitmez.
 async function turBildirimi(adet: number) {
-  const { pushGonder, pushKullanilabilir } = await import("@/lib/bildirim/push");
-  if (!pushKullanilabilir()) return;
   const yeni = (await ilhamFikirleri()).slice(0, adet).sort((a, b) => b.fayda - a.fayda);
-  const site = (process.env.SITE_URL || "").replace(/\/$/, "");
-  const url = site ? `${site.replace("://", "://peri.")}/peri` : "/peri";
-  await pushGonder({
+  const n = await periBildir({
     baslik: KONU ? `🔎 "${KONU.slice(0, 40)}" araştırması bitti: ${adet} fikir` : `💡 Yeni ilham: ${adet} fikir`,
     metin: yeni.slice(0, 3).map((f) => `• ${f.baslik}`).join("\n"),
-    detay: yeni.map((f) => `• ${f.baslik}\n  → ${f.bize_fikir}`).join("\n\n"),
-    url,
+    url: "/peri",
   });
+  console.log(`İlham bildirimi: ${n} cihaz`);
 }
 
 main().then(

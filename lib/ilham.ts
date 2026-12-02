@@ -141,3 +141,45 @@ export const ilhamIstekleri = () => jsonOku<IlhamIstek[]>(ISTEKLER(), []);
 export async function ilhamIstekYaz(l: IlhamIstek[]) {
   await jsonYaz(ISTEKLER(), l.slice(0, 50));
 }
+
+/* ---------------- İlham Perisi'nin KENDİ bildirimleri (Nakliye'den ayrı) ---------------- */
+
+const ABONELER = () => path.join(ILHAM_DIR, "abonelikler.json");
+export type PeriAbone = { endpoint: string; keys: { p256dh: string; auth: string }; cihaz?: string; tarih: string };
+export const periAboneleri = () => jsonOku<PeriAbone[]>(ABONELER(), []);
+
+export async function periAboneEkle(a: Omit<PeriAbone, "tarih">) {
+  const l = (await periAboneleri()).filter((x) => x.endpoint !== a.endpoint);
+  l.unshift({ ...a, tarih: new Date().toISOString() });
+  await jsonYaz(ABONELER(), l.slice(0, 30));
+}
+
+export async function periAboneSil(endpoint: string) {
+  await jsonYaz(ABONELER(), (await periAboneleri()).filter((x) => x.endpoint !== endpoint));
+}
+
+/** Peri'yi ana ekrana ekleyip bildirimi açan cihazlara gönder. Gönderilen cihaz sayısını döndürür. */
+export async function periBildir(icerik: { baslik: string; metin: string; url?: string }): Promise<number> {
+  const pub = process.env.VAPID_PUBLIC_KEY;
+  const priv = process.env.VAPID_PRIVATE_KEY;
+  if (!pub || !priv) return 0;
+  const webpush = (await import("web-push")).default;
+  webpush.setVapidDetails(process.env.VAPID_SUBJECT || "mailto:bildirim@nakliyedefteri.app", pub, priv);
+  const l = await periAboneleri();
+  const govde = JSON.stringify({ baslik: icerik.baslik, metin: icerik.metin, url: icerik.url ?? "/peri" });
+  const olu: string[] = [];
+  let n = 0;
+  await Promise.all(
+    l.map(async (a) => {
+      try {
+        await webpush.sendNotification({ endpoint: a.endpoint, keys: a.keys }, govde);
+        n += 1;
+      } catch (e) {
+        const kod = (e as { statusCode?: number })?.statusCode;
+        if (kod === 404 || kod === 410) olu.push(a.endpoint);
+      }
+    })
+  );
+  if (olu.length) await jsonYaz(ABONELER(), l.filter((a) => !olu.includes(a.endpoint)));
+  return n;
+}
