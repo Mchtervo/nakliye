@@ -196,10 +196,50 @@ async function viralEklentiler(): Promise<string> {
     .join("\n");
 }
 
+/** VİTRİN: Show HN — insanların "yaptım, bakın" diye gösterdiği yapay zekâ işleri (son 3 gün). */
+async function showHN(): Promise<string> {
+  const gun = Math.floor(Date.now() / 1000) - 3 * 86400;
+  const j = await getir(`https://hn.algolia.com/api/v1/search?tags=show_hn&numericFilters=${encodeURIComponent(`points>25,created_at_i>${gun}`)}&hitsPerPage=60`);
+  try {
+    const d = JSON.parse(j) as { hits: { title: string; url?: string; points: number; objectID: string }[] };
+    const yz = /\b(ai|llm|gpt|claude|gemini|agents?|mcp|codex|cursor|openai|whisper|voice|video|image|diffusion|automation|n8n|model)\b/i;
+    return d.hits
+      .filter((x) => yz.test(x.title))
+      .slice(0, 15)
+      .map((x) => `- ${x.title} (${x.points} puan) ${x.url ?? ""} · tartışma: https://news.ycombinator.com/item?id=${x.objectID}`)
+      .join("\n");
+  } catch {
+    return "";
+  }
+}
+
+/** VİTRİN: Product Hunt son çıkanlar — hazır ürün; yalnız "aynısını kendimiz yaparız" diyebileceklerimiz alınır. */
+async function productHunt(): Promise<string> {
+  const x = await getir("https://www.producthunt.com/feed");
+  const l: string[] = [];
+  for (const m of x.matchAll(/<entry>[\s\S]*?<link rel="alternate" type="text\/html" href="([^"]+)"\/>[\s\S]*?<title>([^<]+)<\/title>[\s\S]*?<content type="html">([\s\S]*?)<\/content>/g)) {
+    const aciklama = m[3].replace(/&lt;[\s\S]*?&gt;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").replace(/Discussion \| Link/, "").trim().slice(0, 160);
+    l.push(`- ${m[2].trim()} — ${aciklama} ${m[1]}`);
+    if (l.length >= 25) break;
+  }
+  return l.join("\n");
+}
+
 export async function kaynakPaketi(dizin: string): Promise<string> {
-  const [ai, aw, gh, cc, hn, [gc, ve]] = await Promise.all([aiNews(), awesomeYeni(dizin), githubTrending(), claudeCodeDegisiklik(), hackerNews(), gizliCevherler(dizin).then(async (g) => [g, await viralEklentiler()] as const)]);
+  const [ai, aw, gh, cc, hn, [gc, ve], shn, ph] = await Promise.all([
+    aiNews(),
+    awesomeYeni(dizin),
+    githubTrending(),
+    claudeCodeDegisiklik(),
+    hackerNews(),
+    gizliCevherler(dizin).then(async (g) => [g, await viralEklentiler()] as const),
+    showHN(),
+    productHunt(),
+  ]);
   const b = (baslik: string, icerik: string) => (icerik ? `## ${baslik}\n${icerik}\n` : "");
   return [
+    b("VİTRİN — Show HN: insanların yapay zekâyla yapıp 'bakın yaptım' diye gösterdikleri (son 3 gün)", shn),
+    b("VİTRİN — Product Hunt son çıkanlar (yalnız aynısını kendimiz yapabileceklerimizi al)", ph),
     b("GİZLİ CEVHERLER — GitHub'da henüz az bilinen ama hızla yıldız toplayan yeni projeler (en hızlı önce)", gc),
     b("VİRAL CLAUDE EKLENTİLERİ — son 30 günde patlayan Claude Code eklenti / skill / MCP / alt ajan depoları (günde en çok yıldız alan önce)", ve),
     b("AINews — X/Twitter'da yapay zekâ dünyasının son günleri (en çok konuşulanlar)", ai),

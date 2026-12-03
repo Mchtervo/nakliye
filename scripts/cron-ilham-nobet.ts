@@ -25,8 +25,12 @@ const X_ARAMALAR = [
   '("step by step" OR "how to build" OR "here\'s how" OR "full guide" OR tutorial) ("ai agent" OR "ai agents" OR claude OR autonomous OR codex) min_faves:500',
   '(blender OR "3d" OR unreal OR "after effects" OR cinematic) (codex OR claude OR gpt OR "ai video" OR kling OR veo) min_faves:500',
   '("a month" OR "/month" OR mrr OR "per month") ("claude code" OR "ai agent" OR "built with ai" OR "vibe coded") min_faves:500',
+  // VİTRİN: insanların yapay zekâyla yaptığı ve sonucunu gösterdiği işler (patronun asıl istediği)
+  '("I built" OR "I made" OR "we built" OR "just shipped" OR "we automated") (claude OR gpt OR gemini OR "ai agent" OR n8n OR codex) (app OR automation OR system OR workflow OR business) min_faves:300',
+  '("made with" OR "created with" OR "generated with" OR "100% ai") (kling OR veo OR seedance OR sora OR runway OR midjourney OR "nano banana" OR higgsfield) min_faves:500',
+  '("ai ad" OR "ai commercial" OR "ai video" OR "ai influencer" OR "ai ugc") (made OR created OR workflow OR results) min_faves:500',
 ];
-const THREADS_ARAMALAR = ["claude code", "ai agent", "chatgpt", "gemini ai", "ai automation", "vibe coding", "yapay zeka"];
+const THREADS_ARAMALAR = ["claude code", "ai agent", "chatgpt", "gemini ai", "ai automation", "vibe coding", "yapay zeka", "built with ai", "ai video", "n8n otomasyon"];
 // Kısa kelimeler TAM kelime ("ai" → "said" değil), uzunlar kök
 const KONU = /\b(ai|a\.i|llm|llms|mcp|gpt|gpts|n8n|veo|sora|flux|grok|qwen|kimi|codex|cursor|claude|chatgpt|openai|gemini|deepseek|kling|runway|midjourney|elevenlabs|remotion|seedance|agents?|agentic|ajan|vibe[- ]?cod\w*|yapay zek\w*|otomasyon|automation|automate[ds]?)\b/i;
 const YAS_SAAT = 48; // bundan eski paylaşım alınmaz (profil sabitleri, eski Threads sonuçları)

@@ -100,7 +100,7 @@ function tazeRapor(r?: { tarih: string; metin: string }) {
 const bombaMi = (f: IlhamFikir) => Boolean(f.firsat) || (f.etiketler ?? []).some((e) => /bomba/i.test(e));
 const cevherMi = (f: IlhamFikir) => (f.etiketler ?? []).some((e) => /gizli/i.test(e));
 
-type Sp = { c?: string; s?: string; p?: string; k?: string; f?: string; o?: string; q?: string; ara?: string; sayfa?: string; d?: string; t?: string; g?: string; m?: string; w?: string };
+type Sp = { c?: string; s?: string; p?: string; k?: string; f?: string; o?: string; q?: string; ara?: string; sayfa?: string; d?: string; t?: string; g?: string; m?: string; w?: string; v?: string };
 
 /* ---------- Küçük parçalar (panel-tasarim: tek vurgu, nötr yüzey, çizgi ikon) ---------- */
 
@@ -201,9 +201,11 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
   const firsatTuru = sp.t === "cevher" ? "cevher" : sp.t === "yap" ? "yap" : "bomba";
   const model = MODELLER.find((x) => x.kod === sp.m) ?? null;
 
+  /** İnsanların yapay zekâyla yaptığı gerçek işler (patron isteği) */
+  const vitrinMi = (f: IlhamFikir) => f.etiketler.some((e) => /vitrin/i.test(e));
   let liste = gorunen;
   if (sekme === "akis")
-    liste = liste.filter((f) => (!tema || f.tema === tema.kod) && (!proje || fikirProjeleri(f).includes(proje.anahtar)) && (!kat || f.kategori === kat) && (!model || modelUyar(model, f)));
+    liste = liste.filter((f) => (!tema || f.tema === tema.kod) && (!proje || fikirProjeleri(f).includes(proje.anahtar)) && (!kat || f.kategori === kat) && (!model || modelUyar(model, f)) && (sp.v !== "1" || vitrinMi(f)));
   if (sekme === "firsat") liste = gorunen.filter((f) => (firsatTuru === "yap" ? f.oy === "yap" : firsatTuru === "cevher" ? cevherMi(f) : bombaMi(f)));
   if (sekme === "konu") liste = [];
   if (sekme === "sor")
@@ -538,6 +540,7 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
                 <>
                   {(Object.keys(KAT) as IlhamKategori[]).map((k) => cip(kat === k, bag({ s: "akis", c: tema?.kod, p: proje?.anahtar, k: kat === k ? undefined : k, o: sp.o, m: model?.kod }), KAT[k].ad))}
                   {cip(sp.o === "iyi", bag({ s: "akis", c: tema?.kod, p: proje?.anahtar, k: kat ?? undefined, o: sp.o === "iyi" ? undefined : "iyi", m: model?.kod }), "En faydalı önce")}
+                  {cip(sp.v === "1", bag({ s: "akis", c: tema?.kod, p: proje?.anahtar, k: kat ?? undefined, o: sp.o, m: model?.kod, v: sp.v === "1" ? undefined : "1" }), "🎬 Vitrin: yapılmış işler", gorunen.filter(vitrinMi).length)}
                 </>
               )}
               {kartlar}
