@@ -1379,3 +1379,57 @@ export async function fbGruptanCik(sayfa: Sayfa, grupId: string): Promise<FbCiki
     .count();
   return kalanKatildin === 0 ? "CIKILDI" : "BULUNAMADI";
 }
+
+/**
+ * Sunucuda giriş: tarayıcı sunucunun sanal ekranında (DISPLAY, noVNC ile patrona gösterilir) AÇIK çalışır;
+ * patron kendi şifresiyle girer (şifre kodda / bizde dolaşmaz). Girişten sonra oturum, okuyucunun kullandığı
+ * aynı kimlikle (Linux Chrome UA, tr-TR, İstanbul) FB_OTURUM'a yazılır → oturum sunucuda doğduğu için dayanıklı.
+ */
+export async function fbUzakGiris(sureMs = 25 * 60 * 1000): Promise<{ ok: boolean; mesaj: string }> {
+  const { chromium } = await playwright();
+  const tarayici = await chromium.launch({
+    headless: false,
+    args: ["--disable-blink-features=AutomationControlled", "--no-sandbox", "--start-maximized", "--window-position=0,0", "--window-size=1366,900"],
+  });
+  try {
+    const surum = String(tarayici.version?.() || "131.0.6778.85");
+    const anaSurum = surum.split(".")[0] || "131";
+    const ua = `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${surum} Safari/537.36`;
+    const bag = await tarayici.newContext({
+      locale: "tr-TR",
+      timezoneId: "Europe/Istanbul",
+      userAgent: ua,
+      viewport: { width: 1366, height: 860 },
+      extraHTTPHeaders: {
+        "Accept-Language": "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
+        "Sec-CH-UA": `"Google Chrome";v="${anaSurum}", "Chromium";v="${anaSurum}", "Not_A Brand";v="24"`,
+        "Sec-CH-UA-Mobile": "?0",
+        "Sec-CH-UA-Platform": `"Linux"`,
+      },
+    });
+    await bag.addInitScript(() => {
+      Object.defineProperty(navigator, "webdriver", { get: () => false });
+    });
+    const sayfa = await bag.newPage();
+    await sayfa.goto("https://www.facebook.com/login/", { waitUntil: "domcontentloaded", timeout: 60000 });
+    const bitis = Date.now() + sureMs;
+    let tamamSayac = 0;
+    while (Date.now() < bitis) {
+      await new Promise((r) => setTimeout(r, 5000));
+      const state = await bag.storageState().catch(() => null);
+      const url = sayfa.url();
+      const kontrol = state ? cerezListesiGecerliMi(state.cookies) : { gecerli: false, korunan: false, cUser: "" };
+      if (kontrol.korunan) return { ok: false, mesaj: "Ana hesapla girildi — güvenlik gereği kaydedilmedi." };
+      if (kontrol.gecerli && !/login|checkpoint|two_step|recover/i.test(url)) {
+        // Giriş + doğrulama bitti; sayfa yerleşsin diye 3 ardışık kontrol (15 sn) bekle
+        if (++tamamSayac >= 3) {
+          atomikYaz(FB_OTURUM, JSON.stringify(state, null, 2), 0o600);
+          return { ok: true, mesaj: `Oturum kaydedildi (hesap #${kontrol.cUser}).` };
+        }
+      } else tamamSayac = 0;
+    }
+    return { ok: false, mesaj: "Süre doldu, giriş yapılmadı." };
+  } finally {
+    await tarayici.close().catch(() => null);
+  }
+}
