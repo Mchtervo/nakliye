@@ -15,6 +15,14 @@ const DOSYA = () => path.join(ILHAM_DIR, "sosyal-hafiza.json");
 /** Başlangıç: patronun gösterdiği örnekler + temel hesaplar. */
 const TOHUM: SosyalHafiza = {
   hesaplar: [
+    { platform: "threads", ad: "motions.flow", puan: 6, neden: "SaaS ürün demo videosu: tasarım, UI animasyonu, geçiş, son hareket — 4 görünümlü döküm — patron örneği (vitrin / video)" },
+    { platform: "threads", ad: "bohdanmotion", puan: 6, neden: "lansman videosu (Polar Browser, 150k+ izlenme) ve her parçasının adım adım dökümü — patron örneği (vitrin / video)" },
+    { platform: "threads", ad: "somrat.creates", puan: 6, neden: "konuşan kafa videosunu Claude Opus 5.5'e kurgulatma, ham → kurgulu, prompt paylaşıyor — patron örneği (vitrin / video)" },
+    { platform: "threads", ad: "yanliudesign", puan: 6, neden: "Claude ile tamamen kodla (JS) üretilmiş animasyonlu kısa video, müziği dahil — patron örneği (vitrin / video)" },
+    { platform: "threads", ad: "codewithnuzair", puan: 6, neden: "Fable 5.2 ile UI tasarım + motion bento grid — patron örneği (vitrin / video)" },
+    { platform: "threads", ad: "mik.skuza", puan: 6, neden: "Blender ürün animasyonu / 3D motion — patron örneği (vitrin / video)" },
+    { platform: "threads", ad: "mazharadesign", puan: 6, neden: "Claude ile 3D / render gibi görünen işler — patron örneği (vitrin / video)" },
+    { platform: "threads", ad: "monokernnn", puan: 6, neden: "AI ile 3D web sitesi, animasyon, arayüz — patron örneği (vitrin / video)" },
     { platform: "threads", ad: "web.love.ed", puan: 6, neden: "Claude ile sinematik 3D / WebGL web siteleri (inşaat, emlak) + nasıl yaptığını madde madde yazıyor — patron örneği (vitrin)" },
     { platform: "threads", ad: "tiinyhost", puan: 6, neden: "fotoğraftan Claude ile 3D ev planı sitesi (emlak) — patron örneği (vitrin)" },
     { platform: "threads", ad: "liam.vibecoder", puan: 6, neden: "fotoğraftan 3D oyuncak-ev görünümlü ev sitesi + prompt paylaşıyor — patron örneği (vitrin)" },
@@ -40,6 +48,16 @@ const TOHUM: SosyalHafiza = {
     { platform: "threads", ad: "openai", puan: 3 },
   ],
   etiketler: [
+    { metin: "#motiondesign", puan: 5 },
+    { metin: "#productdemo", puan: 5 },
+    { metin: "#productanimation", puan: 5 },
+    { metin: "#aftereffects", puan: 5 },
+    { metin: "#motiongraphics", puan: 5 },
+    { metin: "#reelsvideo", puan: 5 },
+    { metin: "#blender", puan: 5 },
+    { metin: "Edited by Claude", puan: 5 },
+    { metin: "#3dsmax", puan: 5 },
+    { metin: "AI render", puan: 5 },
     { metin: "How I build with Claude", puan: 5 },
     { metin: "Claude did this", puan: 5 },
     { metin: "Blender MCP", puan: 5 },

@@ -23,6 +23,15 @@ SONUCU (ekran görüntüsü, video, demo, rakam). Kural:
   (wolver_id); 3D AI karakter hareket uygulaması (tranmautritam); tasarım / 3D skill listeleri (craftwork.design);
   basketbol videosundan AI analiz ekranı; 225 GB 3D modeli tarayıcıya 3,8 GB'a indiren depo simülasyonu.
   Ortak nokta: GÖRSEL olarak etkileyici, sonucu ekranda görünen, "nasıl yaptım" adımları paylaşılmış işler.
+- **Video / motion (patron kendi videolarını viral Reels'e çeviriyor — Claude ile ya da Claude'u After Effects'e
+  bağlayarak):** Motion efektli, geçişli, "ham → kurgulu" işleri ve NASIL yapıldığını getir. Örnekler: konuşan kafa
+  videosunu Claude Opus 5.5'e kurgulatma, prompt paylaşılmış (somrat.creates); lansman videosu + Hook / Demo / CTA
+  parça dökümü, 150k izlenme (bohdanmotion); SaaS demo videosunun tasarım → UI animasyonu → geçiş → son hareket
+  dökümü (motions.flow); tamamen kodla (JS / Remotion türü) üretilmiş animasyonlu video, müziği dahil (yanliudesign);
+  Fable ile UI + motion bento grid (codewithnuzair); Blender ürün animasyonu (mik.skuza); 3ds Max / SketchUp'a gelen
+  "çiz → tek tuşla gerçekçi render" AI eklentileri. Her birinde: hangi araç zinciri (Claude, After Effects MCP,
+  Remotion, Blender MCP, Premiere, CapCut, render eklentisi), prompt / skill var mı, ve patron bunu kendi videosunda
+  adım adım nasıl yapar — `nasil` alanına uygulanabilir adımlar yaz.
 - **Karıştır (mix):** Vitrin fikrinde `bize_fikir` alanına, bu işten hangi parçayı bizim projelerimize
   (Yük Avcısı, Mertcan Filo, Red Media, web siteleri) alabileceğimizi ve başka bir vitrin işiyle nasıl
   birleştirilebileceğini yaz (örn. "3D ev sitesindeki gezinme + Red Media düğün salonu tanıtımı").
