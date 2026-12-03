@@ -438,6 +438,8 @@ export default async function AiYuklerSayfasi({
         cevapMetin: true,
         hata: true,
         hatirlatma: true,
+        manuel: true,
+        cevapBilgi: true,
       },
     });
     for (const g of gorusmeler) {

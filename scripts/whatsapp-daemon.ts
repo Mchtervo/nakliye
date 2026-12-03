@@ -73,6 +73,7 @@ import {
   gorusmeGonderildi,
   gorusmeHata,
   siradakiGorusme,
+  yazmaModu,
 } from "@/lib/kaynaklar/waGorusme";
 
 const AUTH_DIR = process.env.WHATSAPP_AUTH_DIR || ".wa-oturum";
@@ -1116,9 +1117,23 @@ async function eskiSohbetleriTemizle(sock: WASocket): Promise<void> {
 
 /** Kuyruktaki bir soruyu gönderir. Kota ve ara lib tarafında. */
 async function gorusmeleriYurut(sock: WASocket) {
-  // WhatsApp bağlı cihazı otomatik yazıya kilitledi; yazma kapalı, okuma açık.
-  if (process.env.WHATSAPP_YAZMA !== "1") return;
-  const sira = await siradakiGorusme().catch((e) => {
+  // 24.10: WhatsApp bağlı cihazı otomatik yazıya kilitledi. "buton" modunda yalnız patronun
+  // butonla sorduğu ilanlar gider (günlük tavan + aralık lib'de; yazıyor… görünür, insan gibi).
+  const mod = yazmaModu();
+  if (mod === "kapali") return;
+  if (gorusmeSuruyor) return;
+  gorusmeSuruyor = true;
+  try {
+    await gorusmeGonder(sock, mod);
+  } finally {
+    gorusmeSuruyor = false;
+  }
+}
+
+let gorusmeSuruyor = false;
+
+async function gorusmeGonder(sock: WASocket, mod: "oto" | "buton") {
+  const sira = await siradakiGorusme(mod).catch((e) => {
     uyari("Soru kuyruğu okunamadı:", e instanceof Error ? e.message : e);
     return null;
   });
@@ -1130,6 +1145,13 @@ async function gorusmeleriYurut(sock: WASocket) {
       await gorusmeHata(sira.id, "Bu numarada WhatsApp yok");
       log(`Yazılmadı #${sira.id}: WhatsApp yok`);
       return;
+    }
+    if (mod === "buton") {
+      // İnsan gibi: önce "yazıyor…", metin uzunluğuna göre birkaç saniye, sonra gönder
+      await sock.presenceSubscribe(hedef.jid).catch(() => null);
+      await sock.sendPresenceUpdate("composing", hedef.jid).catch(() => null);
+      await new Promise((ok) => setTimeout(ok, 3000 + Math.min(6000, sira.metin.length * 40) + Math.random() * 2000));
+      await sock.sendPresenceUpdate("paused", hedef.jid).catch(() => null);
     }
     await sock.sendMessage(hedef.jid, { text: sira.metin });
     await gorusmeGonderildi(sira.id, sira.hatirlatma);
@@ -1260,7 +1282,8 @@ async function baglan(): Promise<void> {
         void davetlereGir(sock);
         void gruplardanCik(sock);
       }, GRUP_ESITLEME_MS);
-      gorusmeZamanlayici = setInterval(() => void gorusmeleriYurut(sock), 60 * 1000);
+      // Butonla sorulan hemen gitsin: 20 sn'de bir bak (gönderiler arası en az 1 dk lib'de)
+      gorusmeZamanlayici = setInterval(() => void gorusmeleriYurut(sock), yazmaModu() === "buton" ? 20 * 1000 : 60 * 1000);
       kanalZamanlayici = setInterval(() => {
         void kanallaraGir(sock);
         void kanallariTara(sock);

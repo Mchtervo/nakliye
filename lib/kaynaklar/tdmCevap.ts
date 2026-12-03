@@ -17,6 +17,8 @@ const CEVAP_SEMASI: Record<string, unknown> = {
     "adres",
     "yuklemeYeri",
     "bosaltmaYeri",
+    "yukCinsi",
+    "odeme",
     "ozet",
   ],
   properties: {
@@ -52,6 +54,14 @@ const CEVAP_SEMASI: Record<string, unknown> = {
       type: ["string", "null"],
       description: "Boşaltma semti veya adresi. Sadece il adıysa null.",
     },
+    yukCinsi: {
+      type: ["string", "null"],
+      description: "Yükün cinsi (ör. paletli, mermer, un, demir). Yoksa null.",
+    },
+    odeme: {
+      type: ["string", "null"],
+      description: "Ödeme şekli kısa (ör. 'peşin', 'boşaltınca', '15 gün vadeli', 'çek'). Yoksa null.",
+    },
     ozet: {
       type: "string",
       description: "Tek satır özet: ton · fiyat · zaman",
@@ -68,8 +78,23 @@ export type CevapCozum = {
   adres: string | null;
   yuklemeYeri: string | null;
   bosaltmaYeri: string | null;
+  /** Yükün cinsi (cevaptan) */
+  yukCinsi?: string | null;
+  /** Ödeme şekli: peşin / vadeli … */
+  odeme?: string | null;
   ozet: string;
 };
+
+/** Regex: ödeme şekli */
+function odemeBul(sade: string): string | null {
+  if (/pe[şs]in/.test(sade)) return "peşin";
+  const vade = sade.match(/(\d{1,3})\s*g[üu]n\s*(vade|sonra|içinde|icinde)/);
+  if (vade) return `${vade[1]} gün vadeli`;
+  if (/bo[şs]alt(ınca|inca|ıldıktan|tıktan)|teslim(de|atta)/.test(sade)) return "boşaltınca";
+  if (/çek|cek/.test(sade)) return "çek";
+  if (/vadeli|vade/.test(sade)) return "vadeli";
+  return null;
+}
 
 function yerTemizle(ham: string | undefined): string | null {
   if (!ham) return null;
@@ -174,6 +199,7 @@ export function cevapParseRegex(metin: string): CevapCozum {
     adres: yer.yuklemeYeri || yer.bosaltmaYeri,
     yuklemeYeri: yer.yuklemeYeri,
     bosaltmaYeri: yer.bosaltmaYeri,
+    odeme: odemeBul(sade),
     ozet: parcalar.length > 0 ? parcalar.join(" · ") : metin.slice(0, 80),
   };
 }
@@ -192,10 +218,12 @@ export async function cevapAiCozumle(
       adres: string | null;
       yuklemeYeri: string | null;
       bosaltmaYeri: string | null;
+      yukCinsi: string | null;
+      odeme: string | null;
       ozet: string;
     }>({
       model: MODEL_HIZLI,
-      sistem: `Nakliyeci cevabından tonaj, navlun, yükleme tarihi/saati, yükleme yeri ve boşaltma yeri çıkar.
+      sistem: `Nakliyeci cevabından tonaj, navlun, yükleme tarihi/saati, yükleme yeri, boşaltma yeri, yükün cinsi ve ödeme şekli çıkar.
 Uydurma. Yoksa null. Sadece il adı yer sayılmaz. Bugün: ${baglam.bugun}. Rota: ${baglam.rota}.
 "yarın" → yarının tarihi. Sadece JSON.`,
       metin: guvenliKirp(metin, 2000),
@@ -235,6 +263,8 @@ Uydurma. Yoksa null. Sadece il adı yer sayılmaz. Bugün: ${baglam.bugun}. Rota
       adres: cikti.adres?.trim() || yer.yuklemeYeri || yer.bosaltmaYeri,
       yuklemeYeri: cikti.yuklemeYeri?.trim() || yer.yuklemeYeri,
       bosaltmaYeri: cikti.bosaltmaYeri?.trim() || yer.bosaltmaYeri,
+      yukCinsi: cikti.yukCinsi?.trim() || null,
+      odeme: cikti.odeme?.trim() || odemeBul(metin.toLocaleLowerCase("tr-TR")),
       ozet: (cikti.ozet || "").trim() || cevapParseRegex(metin).ozet,
     };
   } catch {

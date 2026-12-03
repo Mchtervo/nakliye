@@ -30,6 +30,7 @@ function yukSatiriniBul(metin: string, cikisIl: string | null | undefined, varis
 }
 import { whatsappMesajUrl, yukSoruMesaji } from "@/lib/whatsapp";
 import RotaCizgi from "@/components/yuk/RotaCizgi";
+import WaButon from "@/components/yuk/WaButon";
 import { anaYazi } from "@/components/ana/yazi";
 
 const bosAbone = () => () => {};
@@ -120,14 +121,6 @@ function whatsappAc(metin: string) {
   window.open(`https://wa.me/?text=${kod}`, "_blank", "noopener,noreferrer");
 }
 
-/** İletişim: telefonda wa.me yerine doğrudan WhatsApp uygulaması (araya tarayıcı girmez). */
-function waUygulamadaAc(e: { preventDefault: () => void }, url: string) {
-  const mobil = typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  const m = /^https:\/\/wa\.me\/(\d+)(?:\?text=(.*))?$/.exec(url);
-  if (!mobil || !m) return;
-  e.preventDefault();
-  window.location.href = `whatsapp://send?phone=${m[1]}${m[2] ? `&text=${m[2]}` : ""}`;
-}
 
 function tarihi(t: Date | string | null | undefined): Date | null {
   if (!t) return null;
@@ -370,7 +363,7 @@ export default function YukKart({ ilan, gorunum = "liste" }: { ilan: IlanKartVer
           </span>
         </button>
 
-        {ilan.waNot && <p className="mx-1 mt-2 rounded-xl bg-[#f3f5fb] px-3 py-1.5 text-[12px] font-medium text-[#3b4262]">{ilan.waNot}</p>}
+        {ilan.waNot && <p className={`mx-1 mt-2 whitespace-pre-line rounded-xl px-3 py-1.5 text-[12px] font-medium ${ilan.waNot.startsWith("💬") ? "bg-[#dcfce7] text-[#14532d]" : "bg-[#f3f5fb] text-[#3b4262]"}`}>{ilan.waNot}</p>}
 
         {gorunum === "takip" ? (
           <div className="mt-3 space-y-2">
@@ -386,12 +379,12 @@ export default function YukKart({ ilan, gorunum = "liste" }: { ilan: IlanKartVer
                 <span className="yuk-iletisim opacity-40">Ara</span>
               )}
               {waUrl ? (
-                <a href={waUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => { waUygulamadaAc(e, waUrl); void ilanIletisimeGecildi(ilan.id); }} className="yuk-iletisim">
+                <WaButon ilanId={ilan.id} waUrl={waUrl} uye={Boolean(ilan.uye)} className="yuk-iletisim">
                   <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4 text-[#16a34a]" aria-hidden>
                     <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z" />
                   </svg>
                   WhatsApp
-                </a>
+                </WaButon>
               ) : (
                 <span className="yuk-iletisim opacity-40">WhatsApp</span>
               )}
@@ -426,18 +419,12 @@ export default function YukKart({ ilan, gorunum = "liste" }: { ilan: IlanKartVer
               </a>
             ) : null}
             {waUrl ? (
-              <a
-                href={waUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => { waUygulamadaAc(e, waUrl); void ilanIletisimeGecildi(ilan.id); }}
-                className="yuk-iletisim !min-h-10 flex-1"
-              >
+              <WaButon ilanId={ilan.id} waUrl={waUrl} uye={Boolean(ilan.uye)} className="yuk-iletisim !min-h-10 flex-1">
                 <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4 shrink-0 text-[#16a34a]" aria-hidden>
                   <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z" />
                 </svg>
                 WhatsApp
-              </a>
+              </WaButon>
             ) : null}
             <button
               type="button"
@@ -696,12 +683,12 @@ function IlanDetay({
                   <span className="yuk-yesil opacity-40">Ara</span>
                 )}
                 {waUrl ? (
-                  <a href={waUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => { waUygulamadaAc(e, waUrl); void ilanIletisimeGecildi(ilan.id); }} className="yuk-yesil">
+                  <WaButon ilanId={ilan.id} waUrl={waUrl} uye={Boolean(ilan.uye)} className="yuk-yesil">
                     <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5" aria-hidden>
                       <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.8 14.2c-.24.68-1.42 1.3-1.96 1.35-.5.05-1.13.07-1.82-.11a16.6 16.6 0 0 1-1.65-.61 12.9 12.9 0 0 1-4.94-4.37c-.37-.5-.94-1.33-.94-2.54s.63-1.8.86-2.05a.9.9 0 0 1 .65-.3h.47c.15 0 .35-.06.55.42.2.5.69 1.7.75 1.83.06.12.1.27.02.43-.08.17-.12.27-.25.41l-.37.43c-.12.12-.25.26-.11.5.15.25.65 1.07 1.4 1.73.96.85 1.77 1.12 2.02 1.24.25.13.4.1.54-.06.15-.17.62-.72.78-.97.17-.25.33-.2.56-.12.23.08 1.45.68 1.7.81.25.12.41.18.47.29.06.1.06.6-.17 1.27z" />
                     </svg>
                     WhatsApp
-                  </a>
+                  </WaButon>
                 ) : (
                   <span className="yuk-yesil opacity-40">WhatsApp</span>
                 )}
@@ -776,7 +763,7 @@ function IlanDetay({
                 </ul>
               )}
 
-              {ilan.waNot && <p className="mt-3 rounded-2xl bg-[#f3f5fb] px-4 py-3 text-[13px] text-[#3b4262]">{ilan.waNot}</p>}
+              {ilan.waNot && <p className={`mt-3 whitespace-pre-line rounded-2xl px-4 py-3 text-[13px] ${ilan.waNot.startsWith("💬") ? "bg-[#dcfce7] text-[#14532d]" : "bg-[#f3f5fb] text-[#3b4262]"}`}>{ilan.waNot}</p>}
 
               <p className="mt-3 flex items-start gap-2.5 rounded-2xl bg-[#eef1fd] px-4 py-3 text-[13px] text-[#3b4262]">
                 <span className="mt-0.5 text-[var(--a-indigo)]" aria-hidden>

@@ -346,6 +346,10 @@ model WhatsAppGorusme {
   hata         String?
   /** Cevap gelmezse bir kez daha yazıldı mı. */
   hatirlatma   Int       @default(0)
+  /** Patron butona basıp sordu (otomatik değil): hemen gönderilir, cevapta bildirim düşer */
+  manuel       Boolean   @default(false)
+  /** Cevaptan çıkarılan bilgiler (JSON: fiyat, ton, yer, yük cinsi, ödeme…) */
+  cevapBilgi   String?
   createdAt    DateTime  @default(now())
 
   @@index([durum, createdAt])

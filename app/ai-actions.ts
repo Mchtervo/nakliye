@@ -249,6 +249,17 @@ export async function ilanMesajHazirla(
 }
 
 /** Panel / bildirim: Bilgi Sor — Telegram kuyruk veya WhatsApp link. Modal yok. */
+/** Yönetici WhatsApp düğmesi: hazır soru sunucudaki WhatsApp'tan gider, cevap takip edilir, cevapta bildirim. */
+export async function ilanWaSor(id: number): Promise<{ ok: boolean; mesaj: string }> {
+  if (!Number.isInteger(id) || id <= 0) return { ok: false, mesaj: "Geçersiz ilan." };
+  const b = await aktifBaglam();
+  if (b.rol !== "admin" || (await uyeMi())) return { ok: false, mesaj: "Otomatik sorma yalnız yönetici için." };
+  const { manuelSoruKuyrugaAl } = await import("@/lib/kaynaklar/waGorusme");
+  const r = await manuelSoruKuyrugaAl(id);
+  revalidatePath("/ai/yukler");
+  return r;
+}
+
 export async function ilanBilgiSor(id: number): Promise<
   | { ok: true; kanal: "telegram"; mesaj: string }
   | { ok: true; kanal: "whatsapp"; mesaj: string; waUrl: string }

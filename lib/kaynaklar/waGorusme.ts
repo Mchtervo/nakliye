@@ -8,7 +8,8 @@ import { butceKesildiMi } from "@/lib/ai/butce";
 import { sadelestir } from "@/lib/iller";
 import { bugunAnahtar } from "@/lib/kaynaklar/elemeSayac";
 import { cevapAiCozumle, cevapParseRegex, type CevapCozum } from "@/lib/kaynaklar/tdmCevap";
-import { telefonWaMe } from "@/lib/whatsapp";
+import { telefonWaMe, yukSoruMesaji } from "@/lib/whatsapp";
+import { pushGonder } from "@/lib/bildirim/push";
 
 const GUNLUK = 12;
 const ARA_MS = 8 * 60 * 1000;
@@ -20,6 +21,18 @@ const AI_GUNLUK = 15;
 const SAYAC_ANAHTAR = "wa_gorusme_gunluk";
 const SON_ANAHTAR = "wa_gorusme_son";
 const AI_ANAHTAR = "wa_cevap_ai";
+/** Butonla sorma: numara yanmasın diye günlük tavan ve iki gönderi arası bekleme */
+const MANUEL_GUNLUK = 40;
+const MANUEL_ARA_MS = 60 * 1000;
+const MANUEL_SAYAC = "wa_manuel_gunluk";
+/** Sırada bu kadar bekleyen (daemon kopuktu vb.) artık gönderilmez */
+const MANUEL_BAYAT_MS = 3 * 60 * 60 * 1000;
+
+/** WHATSAPP_YAZMA: "1" = otomatik sorular, "buton" = yalnız patron butona basınca, boş = kapalı */
+export function yazmaModu(): "kapali" | "oto" | "buton" {
+  const v = process.env.WHATSAPP_YAZMA;
+  return v === "1" ? "oto" : v === "buton" ? "buton" : "kapali";
+}
 
 const YUK_TIPLERI: [RegExp, string][] = [
   [/\b(un|bugday|arpa|misir|hububat)\b/, "hububat"],
@@ -152,6 +165,60 @@ function yeriYaz(mevcut: string | null, il: string | null, gelen: string | null)
   return temiz.slice(0, 80);
 }
 
+/** Patron butona bastı: hazır soru mesajı sunucudaki WhatsApp'tan gider, cevap takip edilir. */
+export async function manuelSoruKuyrugaAl(ilanId: number): Promise<{ ok: boolean; mesaj: string }> {
+  if (yazmaModu() === "kapali") return { ok: false, mesaj: "Sunucudan WhatsApp yazma kapalı." };
+  const ilan = await prisma.yukIlani.findUnique({ where: { id: ilanId } });
+  if (!ilan) return { ok: false, mesaj: "İlan bulunamadı." };
+  const tel = tel05(ilan.telefon);
+  if (!tel) return { ok: false, mesaj: "İlanda geçerli cep telefonu yok." };
+
+  const son = await prisma.whatsAppGorusme.findFirst({
+    where: { telefon: tel, createdAt: { gte: new Date(Date.now() - KISI_MS) }, durum: { in: ["BEKLIYOR", "GONDERILDI", "KONUSULDU"] } },
+    orderBy: { id: "desc" },
+  });
+  if (son?.durum === "BEKLIYOR" && son.manuel) return { ok: true, mesaj: "Zaten sırada, birazdan gider." };
+  if (son?.durum === "GONDERILDI") return { ok: true, mesaj: "Bu numaraya bugün yazıldı, cevap bekleniyor." };
+  if (son?.durum === "KONUSULDU") return { ok: true, mesaj: "Bu kişi bugün cevap verdi; bilgiler ilana yazıldı." };
+
+  const sayac = gunlukOku(await ayarOkuHam(MANUEL_SAYAC));
+  if (sayac.adet >= MANUEL_GUNLUK) {
+    return { ok: false, mesaj: `Bugünkü sınır doldu (${MANUEL_GUNLUK} mesaj) — numara yanmasın diye. Kendi WhatsApp'ından yaz.` };
+  }
+
+  const metin = yukSoruMesaji(ilan.nereden || ilan.cikisIl || "?", ilan.nereye || ilan.varisIl || null);
+  if (son?.durum === "BEKLIYOR") {
+    await prisma.whatsAppGorusme.update({ where: { id: son.id }, data: { manuel: true, gidenMetin: metin, ilanId } });
+  } else {
+    await prisma.whatsAppGorusme.create({ data: { ilanId, telefon: tel, gidenMetin: metin, durum: "BEKLIYOR", manuel: true } });
+  }
+  await prisma.yukIlani.updateMany({ where: { id: ilanId, durum: { in: ["YENI", "CEVAP_YOK"] } }, data: { durum: "ILETISIME_GECILDI" } });
+  const sira = await prisma.whatsAppGorusme.count({ where: { manuel: true, durum: "BEKLIYOR" } });
+  return {
+    ok: true,
+    mesaj: sira > 1 ? `Sıraya alındı (${sira}. sırada; dakikada bir gönderiliyor). Cevap gelince bildirim düşer.` : "Gönderiliyor. Cevap gelince bildirim düşer.",
+  };
+}
+
+async function siradakiManuel(): Promise<Gonderilecek | null> {
+  const sayac = gunlukOku(await ayarOkuHam(MANUEL_SAYAC));
+  if (sayac.adet >= MANUEL_GUNLUK) return null;
+  const sonMs = Date.parse((await ayarOkuHam(SON_ANAHTAR)) || "");
+  if (Number.isFinite(sonMs) && Date.now() - sonMs < MANUEL_ARA_MS) return null;
+  const k = await prisma.whatsAppGorusme.findFirst({ where: { manuel: true, durum: "BEKLIYOR" }, orderBy: { id: "asc" } });
+  if (!k) return null;
+  if (Date.now() - k.createdAt.getTime() > MANUEL_BAYAT_MS) {
+    await prisma.whatsAppGorusme.update({ where: { id: k.id }, data: { durum: "HATA", hata: "Sırada çok bekledi, gönderilmedi" } });
+    return null;
+  }
+  const e164 = telefonWaMe(k.telefon);
+  if (!e164) {
+    await gorusmeHata(k.id, "Numara geçersiz");
+    return null;
+  }
+  return { id: k.id, e164, metin: k.gidenMetin, hatirlatma: false };
+}
+
 /** Yeni veya yenilenen numaralı ilanı soru kuyruğuna alır. Aynı ilana / aynı güne ikinci yok. */
 export async function gorusmeKuyrugaAl(ilanId: number): Promise<void> {
   if (process.env.WHATSAPP_YAZMA !== "1") return;
@@ -233,7 +300,8 @@ async function beklemeyiKapat(): Promise<void> {
 }
 
 /** Kota ve ara uygunsa sıradaki soruyu döndürür. Gönderimi daemon yapar. */
-export async function siradakiGorusme(): Promise<Gonderilecek | null> {
+export async function siradakiGorusme(mod: "oto" | "buton" = "oto"): Promise<Gonderilecek | null> {
+  if (mod === "buton") return siradakiManuel();
   await beklemeyiKapat();
   const sayac = gunlukOku(await ayarOkuHam(SAYAC_ANAHTAR));
   if (sayac.adet >= GUNLUK) return null;
@@ -294,8 +362,9 @@ export async function gorusmeGonderildi(id: number, hatirlatma = false): Promise
     where: { id: kayit.ilanId, durum: "YENI" },
     data: { durum: "ILETISIME_GECILDI" },
   });
-  const sayac = gunlukOku(await ayarOkuHam(SAYAC_ANAHTAR));
-  await ayarYaz(SAYAC_ANAHTAR, `${sayac.gun}:${sayac.adet + 1}`);
+  const anahtar = kayit.manuel ? MANUEL_SAYAC : SAYAC_ANAHTAR;
+  const sayac = gunlukOku(await ayarOkuHam(anahtar));
+  await ayarYaz(anahtar, `${sayac.gun}:${sayac.adet + 1}`);
   await araBaslat();
 }
 
@@ -317,18 +386,21 @@ async function aiHakkiVarMi(): Promise<boolean> {
 
 async function cevabiOku(
   metin: string,
-  ilan: { cikisIl: string | null; varisIl: string | null; nereden: string | null; nereye: string | null }
+  ilan: { cikisIl: string | null; varisIl: string | null; nereden: string | null; nereye: string | null },
+  /** Butonla sorulan: her cevap yapay zekâyla eksiksiz okunur (günlük kota yok, bütçe kesildiyse regex) */
+  tamOku = false
 ): Promise<Cozum> {
-  const yukTipi = yukTipiBul(metin);
   let cozum = cevapParseRegex(metin);
   const bos = !cozum.tonaj && !cozum.ucretKurush && !cozum.fiyatTonKurush;
-  if (bos && metin.trim().length >= 8 && (await aiHakkiVarMi())) {
+  const aiIzin = tamOku ? metin.trim().length >= 2 && !(await butceKesildiMi()) : bos && metin.trim().length >= 8 && (await aiHakkiVarMi());
+  if (aiIzin) {
     const rota = `${ilan.nereden || ilan.cikisIl || "?"}→${ilan.nereye || ilan.varisIl || "?"}`;
     cozum = await cevapAiCozumle(metin, {
       rota,
       bugun: bugunAnahtar(),
     });
   }
+  const yukTipi = cozum.yukCinsi || yukTipiBul(metin);
   const ek = [
     yukTipi ? `yük: ${yukTipi}` : null,
     cozum.yuklemeYeri ? `yükleme: ${cozum.yuklemeYeri}` : null,
@@ -382,14 +454,14 @@ export async function gelenOzelMesajiIsle(jid: string, metin: string): Promise<v
     orderBy: { id: "desc" },
     include: {
       ilan: {
-        select: { cikisIl: true, varisIl: true, nereden: true, nereye: true },
+        select: { cikisIl: true, varisIl: true, nereden: true, nereye: true, firmaAdi: true, ilgiliKisi: true },
       },
     },
   });
   if (!gorusme) return;
 
   const birlesik = [gorusme.cevapMetin, yazi].filter(Boolean).join("\n").slice(0, 2000);
-  const cozum = await cevabiOku(birlesik, gorusme.ilan);
+  const cozum = await cevabiOku(birlesik, gorusme.ilan, gorusme.manuel);
   await ilanaYaz(gorusme.ilanId, cozum);
 
   const diger = await prisma.yukIlani.findMany({
@@ -404,6 +476,7 @@ export async function gelenOzelMesajiIsle(jid: string, metin: string): Promise<v
   });
   for (const d of diger) await ilanaYaz(d.id, cozum);
 
+  const bilgi = cevapBilgisi(cozum);
   await prisma.whatsAppGorusme.update({
     where: { id: gorusme.id },
     data: {
@@ -411,8 +484,58 @@ export async function gelenOzelMesajiIsle(jid: string, metin: string): Promise<v
       cevapMetin: birlesik,
       cevapAt: new Date(),
       ozet: cozum.ozet,
+      cevapBilgi: JSON.stringify(bilgi),
     },
   });
+
+  if (gorusme.manuel) {
+    const kim = gorusme.ilan.ilgiliKisi || gorusme.ilan.firmaAdi || tel;
+    const rota = `${gorusme.ilan.nereden || gorusme.ilan.cikisIl || "?"} → ${gorusme.ilan.nereye || gorusme.ilan.varisIl || "?"}`;
+    const satirlar = bilgiSatirlari(bilgi);
+    await pushGonder({
+      baslik: `💬 ${kim} cevap verdi · ${rota}`,
+      metin: satirlar.length ? satirlar.join(" · ").slice(0, 180) : yazi.slice(0, 180),
+      detay: [`${kim} (${tel}) · ${rota}`, ...satirlar, "", `Mesajı: ${birlesik}`].join("\n").slice(0, 1500),
+      url: `/ai/yukler?id=${gorusme.ilanId}`,
+    }).catch(() => null);
+  }
+}
+
+export type CevapBilgi = {
+  fiyat: string | null;
+  tonaj: string | null;
+  yukleme: string | null;
+  bosaltma: string | null;
+  yukCinsi: string | null;
+  odeme: string | null;
+  zaman: string | null;
+};
+
+function cevapBilgisi(c: Cozum): CevapBilgi {
+  const tl = (k: number) => `₺${Math.round(k / 100).toLocaleString("tr-TR")}`;
+  return {
+    fiyat: c.ucretKurush ? `${tl(c.ucretKurush)} komple` : c.fiyatTonKurush ? `${tl(c.fiyatTonKurush)}/ton` : null,
+    tonaj: c.tonaj ? `${c.tonaj} ton` : null,
+    yukleme: c.yuklemeYeri,
+    bosaltma: c.bosaltmaYeri,
+    yukCinsi: c.yukTipi,
+    odeme: c.odeme ?? null,
+    zaman: [c.yuklemeTarihi ? c.yuklemeTarihi.toLocaleDateString("tr-TR", { timeZone: "Europe/Istanbul" }) : null, c.yuklemeSaati].filter(Boolean).join(" ") || null,
+  };
+}
+
+/** "Fiyat: ₺45.000 komple" gibi okunur satırlar (boş olanlar atlanır) */
+export function bilgiSatirlari(b: CevapBilgi): string[] {
+  const s: [string, string | null][] = [
+    ["Fiyat", b.fiyat],
+    ["Tonaj", b.tonaj],
+    ["Yükleme", b.yukleme],
+    ["Boşaltma", b.bosaltma],
+    ["Yük", b.yukCinsi],
+    ["Ödeme", b.odeme],
+    ["Zaman", b.zaman],
+  ];
+  return s.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`);
 }
 
 export function gorusmeSatiri(g: {
@@ -421,7 +544,23 @@ export function gorusmeSatiri(g: {
   cevapMetin: string | null;
   hata: string | null;
   hatirlatma?: number;
+  manuel?: boolean;
+  cevapBilgi?: string | null;
 }): string {
+  if (g.manuel) {
+    if (g.durum === "BEKLIYOR") return "📤 Sırada — birazdan WhatsApp'tan sorulacak";
+    if (g.durum === "GONDERILDI") return "📨 WhatsApp'tan soruldu — cevap bekleniyor";
+    if (g.durum === "KONUSULDU") {
+      let satirlar: string[] = [];
+      try {
+        satirlar = g.cevapBilgi ? bilgiSatirlari(JSON.parse(g.cevapBilgi) as CevapBilgi) : [];
+      } catch {
+        satirlar = [];
+      }
+      const ham = (g.cevapMetin || "").replace(/\s+/g, " ").trim().slice(0, 220);
+      return [`💬 Cevap geldi`, satirlar.join(" · "), ham ? `"${ham}"` : null].filter(Boolean).join("\n");
+    }
+  }
   if (g.durum === "BEKLIYOR") return "Sırada — WhatsApp'tan sorulacak";
   if (g.durum === "GONDERILDI" && (g.hatirlatma ?? 0) > 0) {
     return "Bir kez daha yazıldı, cevap bekleniyor";

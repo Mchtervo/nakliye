@@ -97,6 +97,8 @@ export async function eskiIlanlariArsivle(): Promise<number> {
     where: {
       durum: { notIn: ["YUKE_DONDU", "ALINDI"] },
       sonGorulme: { lt: sinir },
+      // Butonla WhatsApp'tan sorulan ilan 24 saat silinmez (cevap takibi ve bildirim linki için)
+      waGorusmeler: { none: { manuel: true, createdAt: { gte: new Date(simdi.getTime() - 24 * 60 * 60 * 1000) } } },
     },
   });
   const telsiz = await prisma.yukIlani.deleteMany({
