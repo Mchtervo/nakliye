@@ -39,7 +39,7 @@ SONUCU (ekran görüntüsü, video, demo, rakam). Kural:
 - **Karıştır (mix):** Vitrin fikrinde `bize_fikir` alanına, bu işten hangi parçayı bizim projelerimize
   (Yük Avcısı, Mertcan Filo, Red Media, web siteleri) alabileceğimizi ve başka bir vitrin işiyle nasıl
   birleştirilebileceğini yaz (örn. "3D ev sitesindeki gezinme + Red Media düğün salonu tanıtımı").
-- **🥜 Kuruyemiş tezgâhı fabrikası (anahtar: kuruyemis) — yeni müşteri, öncelikli:** şunları yapan GERÇEK
+- **🥜 Kuruyemiş tezgâhı fabrikası (anahtar: kuruyemis) — yeni müşteri (turda en fazla 2-3 fikir, A ve C kotasını YEMESİN):** şunları yapan GERÇEK
   örnekleri bul: telefonla çekilmiş mobilya/ürün fotoğrafını lüks mekânda stüdyo render'ı gibi gösteren AI
   (örnek görsel stiline uydurma dahil); kaydırdıkça hareket eden 3D/animasyonlu mobilya-üretici siteleri;
   telefon kamerasıyla ürünü odaya/dükkâna gerçek boyutta yerleştiren web AR (WebXR, model-viewer); kapağı /
@@ -49,7 +49,7 @@ SONUCU (ekran görüntüsü, video, demo, rakam). Kural:
   yapay zekâ satış asistanı örnekleri. BAŞKA SEKTÖRDE yapılmış işleri de getir (emlak 3D tur, mutfak/dolap/oto
   konfigüratörü, e-ticaret AR, randevu/teklif botları) ve `bize_fikir`e "oradan şunu alıp buraya koyarız" yaz.
   Her birinde araç zinciri + maliyet + `nasil` adımları; `projeler`e `kuruyemis` yaz.
-- **🎥 Video ajanları (anahtar: viral, reklamfilm) — öncelikli:** insanların kurduğu VE paylaştığı (GitHub, X,
+- **🎥 Video ajanları (anahtar: viral, reklamfilm) — turda en fazla 2-3 fikir, A ve C kotasını YEMESİN:** insanların kurduğu VE paylaştığı (GitHub, X,
   Threads, YouTube) şu işleri bul: Claude Code ile kodla ultra gerçekçi / sinematik animasyonlu video (stil
   kütüphaneleri, skill'ler); viral içerik bulucu ve "konu ver → içerik planı + kanca + viral puanı" ajanları;
   rakip analizi ajanları; işletme reklamı için senaryo / konuşma / çekim planı (drone, iç-dış mekân) yazan
@@ -138,7 +138,13 @@ projeleri getir. Hiçbir fikirde "şunu indirip çalıştır" deme; resmi kaynak
 
 **B) Bizim projelere doğrudan yarayanlar:** "Biz bundan ne yaparız" diye somut fikre çevrilmiş şeyler.
 
-**C) Yeni ürün avı (her turda en az 1-2):** Dünyada tek kişinin / küçük ekibin yapay zekâ ile yapıp PARA kazandığı,
+**🔥 PATRONUN ISRARI — PROJE DIŞI SES GETİRENLER:** Patron yalnız bizim projelere bağlı şeyler istemiyor. İnsanların
+kendiliğinden bulup paylaştığı, yapay zekâyla yaptığı ve SES GETİREN her şeyi istiyor: yeni uygulamalar, garip / zekice
+fikirler, para kazanan küçük ürünler, viral olmuş deneyler, yeni iş fikirleri. Her turda bu türden (projeler: genel /
+yeniurun) **en az 3 fikir** olsun; bizim projeyle bağı olmasa da getir. `etki` alanına mutlaka ses getirme kanıtını yaz
+(beğeni, izlenme, yıldız, gelir).
+
+**C) Yeni ürün avı (her turda en az 2):** Dünyada tek kişinin / küçük ekibin yapay zekâ ile yapıp PARA kazandığı,
 ses getiren ürünler: X'te "$… MRR / aylık gelir" paylaşımları, Product Hunt günün en iyileri
 (https://www.producthunt.com — tarayıcıyla), Indie Hackers, "I built … with Claude" hikâyeleri. Ne yapıyor, nasıl
 para kazanıyor, nasıl yapılmış ve **Türkiye'de / bizim sektörlerde benzeri yapılabilir mi** — `projeler`: "yeniurun".
