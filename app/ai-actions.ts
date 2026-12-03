@@ -301,6 +301,14 @@ export async function ilanBilgiSor(id: number): Promise<
         : { ok: false, mesaj: r.mesaj || "Gönderilemedi" };
     }
 
+    // Yönetici: WhatsApp açılmaz — hazır soru sunucudaki WhatsApp'tan otomatik gider, cevap takip edilir
+    if (ilan.telefon) {
+      const { manuelSoruKuyrugaAl, yazmaModu } = await import("@/lib/kaynaklar/waGorusme");
+      if (yazmaModu() !== "kapali") {
+        const r = await manuelSoruKuyrugaAl(id);
+        return r.ok ? { ok: true, kanal: "telegram", mesaj: `✅ ${r.mesaj}` } : { ok: false, mesaj: r.mesaj };
+      }
+    }
     if (ilan.telefon) {
       const { ilanIletisimMesaji } = await import("@/lib/ai/whatsappMesaj");
       const r = await ilanIletisimMesaji(id);

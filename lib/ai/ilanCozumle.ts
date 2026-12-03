@@ -1,3 +1,6 @@
+import { readFileSync, writeFileSync } from "fs";
+import os from "os";
+import path from "path";
 import { AiHatasi, aiJson, aiSertDurdurma } from "@/lib/ai/istemci";
 import { claudeAnahtariVar } from "@/lib/ai/claude";
 import { NVIDIA_ILAN_MODELI, nvidiaAnahtariVar } from "@/lib/ai/nvidia";
@@ -651,7 +654,32 @@ export type CozumFiltre = {
 export const ILAN_MODELI_ANAHTAR = "ai_ilan_modeli";
 const EVREN_ZAMAN_ASIMI_MS = 30_000;
 /** EVREN'de mesajlar tek tek gider; aynı anda en çok bu kadarı (gateway'i boğmasın). */
-const EVREN_ESZAMANLI = 4;
+const EVREN_ESZAMANLI = 2;
+/**
+ * EVREN mola şalteri: 429 (çok istek) ya da üst üste zaman aşımında EVREN birkaç dakika
+ * hiç denenmez, ilanlar doğrudan yedek modele gider (her biri 30 sn bekleyip düşmesin).
+ * Kuyruk her dakika yeni süreçte çalıştığı için durum geçici dosyada.
+ */
+const EVREN_MOLA_DOSYA = path.join(os.tmpdir(), "evren-mola.json");
+const EVREN_MOLA_MS = 3 * 60 * 1000;
+let evrenArdisikHata = 0;
+function evrenMolada(): boolean {
+  try {
+    const { bitis } = JSON.parse(readFileSync(EVREN_MOLA_DOSYA, "utf8")) as { bitis: number };
+    return Date.now() < bitis;
+  } catch {
+    return false;
+  }
+}
+function evrenMolaVer(neden: string): void {
+  try {
+    writeFileSync(EVREN_MOLA_DOSYA, JSON.stringify({ bitis: Date.now() + EVREN_MOLA_MS, neden }));
+  } catch {
+    /* yazılamazsa mola yok */
+  }
+  evrenArdisikHata = 0;
+  console.warn(`[ilanCozumle] EVREN ${EVREN_MOLA_MS / 60000} dk molada (${neden}) → ${MODEL_HIZLI}`);
+}
 /**
  * Gecikme tavanı: kuyrukta bu kadar dakikadan eski mesaj varsa EVREN denenmez,
  * doğrudan nano (kuyruk birikmesin; hedef: ilan en geç ~10 dk içinde listede).
@@ -788,12 +816,17 @@ async function ilanJson<T>(
     console.log(`[ilanCozumle] kuyruk ${Math.round(yas)} dk geride → EVREN atlandı, ${MODEL_HIZLI}`);
     return aiJson<T>({ ...secenek, model: MODEL_HIZLI });
   }
+  if (evrenMolada()) return aiJson<T>({ ...secenek, model: MODEL_HIZLI });
   // EVREN ücretsiz ama yavaş / arada 503: olmazsa aynı parça nano'ya
   let evrenCevap: T;
   try {
     evrenCevap = await aiJson<T>({ ...secenek, model, zamanAsimiMs: EVREN_ZAMAN_ASIMI_MS });
+    evrenArdisikHata = 0;
   } catch (e) {
     if (aiSertDurdurma(e) || (e instanceof AiHatasi && e.kod === "KESILDI")) throw e;
+    const msj = e instanceof Error ? e.message : String(e);
+    if (/429/.test(msj)) evrenMolaVer("429 çok istek");
+    else if (++evrenArdisikHata >= 3) evrenMolaVer("üst üste 3 hata");
     console.warn(`[ilanCozumle] EVREN olmadı (${e instanceof Error ? e.message.slice(0, 80) : e}) → ${MODEL_HIZLI}`);
     return aiJson<T>({ ...secenek, model: MODEL_HIZLI });
   }

@@ -110,12 +110,13 @@ async function main() {
 
   // 6) Yapay zekâ: hata oranı ve günlük tavan
   const [aiToplam, aiHata] = await Promise.all([
-    prisma.aiCagri.count({ where: { zaman: { gte: dk(60) } } }),
-    prisma.aiCagri.count({ where: { zaman: { gte: dk(60) }, basarili: false } }),
+    // EVREN (ücretsiz, yedekli) hataları sayılmaz: düşen ilan zaten Claude'la okunuyor
+    prisma.aiCagri.count({ where: { zaman: { gte: dk(60) }, NOT: { model: { startsWith: "evren:" } } } }),
+    prisma.aiCagri.count({ where: { zaman: { gte: dk(60) }, basarili: false, NOT: { model: { startsWith: "evren:" } } } }),
   ]);
   if (aiToplam >= 10 && aiHata / aiToplam > 0.3) {
     const ornek = await prisma.aiCagri.findFirst({
-      where: { zaman: { gte: dk(60) }, basarili: false },
+      where: { zaman: { gte: dk(60) }, basarili: false, NOT: { model: { startsWith: "evren:" } } },
       orderBy: { id: "desc" },
       select: { model: true, hata: true },
     });
