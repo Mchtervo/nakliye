@@ -11,6 +11,14 @@ import { anaYazi } from "@/components/ana/yazi";
 export default function Hata({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
     console.error("[sayfa hatası]", error);
+    // Güncelleme sonrası eski açık sayfa (eski Server Action / parça) → bir kez kendiliğinden yenile
+    if (/Server Action|unexpected response|ChunkLoad|Loading chunk|dynamically imported module/i.test(error?.message ?? "")) {
+      const son = Number(sessionStorage.getItem("hata_yenile") || 0);
+      if (Date.now() - son > 60_000) {
+        sessionStorage.setItem("hata_yenile", String(Date.now()));
+        window.location.reload();
+      }
+    }
   }, [error]);
 
   return (
@@ -23,7 +31,7 @@ export default function Hata({ error, reset }: { error: Error & { digest?: strin
         <p className="max-w-xs text-[14.5px] text-[var(--a-ikincil)]">
           Bağlantı yavaş olabilir. Kaydettiğin bilgiler duruyor; tekrar dene.
         </p>
-        <button type="button" onClick={() => reset()} className="ana-ana-dugme w-full max-w-xs">
+        <button type="button" onClick={() => { reset(); window.location.reload(); }} className="ana-ana-dugme w-full max-w-xs">
           Tekrar dene
         </button>
         <Link href="/" className="text-[14px] font-bold text-[var(--a-indigo)]">
