@@ -15,7 +15,11 @@ SONUCU (ekran görüntüsü, video, demo, rakam). Kural:
   işimize doğrudan yarıyorsa. "Şu kütüphane çıktı" türü kuru araç haberi yerine "şu kişi bu araçla ŞUNU yaptı" getir.
 - Kaynak paketindeki "VİTRİN" bölümlerine önce bak; sonra X / Threads'te "I built", "I made", "we automated",
   "made with", "here's my workflow", "results" geçen, görselli / videolu paylaşımları tara.
-- **Patronun "işte bunlar" dediği örnekler (bu ayarda iş ara):** Claude ile birkaç ev fotoğrafından 3D "oyuncak ev"
+- **ÖNEMLİ: aşağıdaki hesap adları yalnız TÜR örneğidir — o hesaplarla sınırlı kalma.** Aynı türden işi (görsel olarak
+  etkileyici, sonucu ekranda, "nasıl yaptım" anlatılmış) HER kaynaktan, tanımadığın hesaplardan bul; iyi hesap
+  keşfedersen hafızaya ekle. Konu yelpazesi geniş: web sitesi, uygulama arayüzü, 3D, render, video kurgu, motion,
+  reklam, ürün videosu, otomasyon, ajan sistemi, iş süreci — yapay zekâyla yapılmış her etkileyici iş.
+- **Patronun "işte bunlar" dediği TÜR örnekleri:** Claude ile birkaç ev fotoğrafından 3D "oyuncak ev"
   görünümlü emlak sitesi (tiinyhost, liam.vibecoder); 2D kat planından tarayıcıda gezilen 3D ev (learnaifaster);
   Claude + WebGL / GLSL / Three.js / GSAP + Lenis ile sinematik inşaat / lüks emlak siteleri, "müşteri 6000$ ödedi"
   (web.love.ed); Blender MCP ile ev planı + 3D model (radityasans.me); GPT + Three.js + skill ile mimari görsel
