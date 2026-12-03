@@ -58,10 +58,10 @@ const LISTE_YENILE_MS = 2 * 60 * 60 * 1000;
 const KESIF_ARA_MS = 3 * 3600e3;
 const AKTIF_ACIK_TAVAN = 30;
 // Günde 10 gruba katılım (önce 5'ti); aralık 65 dk kalır — hesap kısıtlanmasın diye daha hızlısı yapılmaz
-const FB_GUNLUK_KATILIM = 20;
-const FB_KATILIM_ARA_MS = 30 * 60 * 1000;
-const FB_GUNLUK_CIKIS = 8;
-const FB_CIKIS_ARA_MS = 30 * 60 * 1000;
+const FB_GUNLUK_KATILIM = 5;
+const FB_KATILIM_ARA_MS = 120 * 60 * 1000;
+const FB_GUNLUK_CIKIS = 3;
+const FB_CIKIS_ARA_MS = 60 * 60 * 1000;
 
 const MIN_TEKRAR_MS = 35 * 60 * 1000;
 const ALTIN_ARALIK_MS = 45 * 60 * 1000;
