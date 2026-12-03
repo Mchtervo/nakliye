@@ -58,8 +58,8 @@ const LISTE_YENILE_MS = 2 * 60 * 60 * 1000;
 const KESIF_ARA_MS = 3 * 3600e3;
 const AKTIF_ACIK_TAVAN = 30;
 // Günde 10 gruba katılım (önce 5'ti); aralık 65 dk kalır — hesap kısıtlanmasın diye daha hızlısı yapılmaz
-const FB_GUNLUK_KATILIM = 10;
-const FB_KATILIM_ARA_MS = 65 * 60 * 1000;
+const FB_GUNLUK_KATILIM = 20;
+const FB_KATILIM_ARA_MS = 30 * 60 * 1000;
 const FB_GUNLUK_CIKIS = 3;
 const FB_CIKIS_ARA_MS = 45 * 60 * 1000;
 
@@ -277,7 +277,10 @@ async function kesifYap(sayfa: Parameters<typeof fbGruplariAra>[0]): Promise<voi
 }
 
 /** İnsan hızında spamsız katılım: günde en fazla 5 grup, iki katılım arası en az 65 dk. Tıklama yaptıysa true döner. */
-async function guvenliKatilimYap(sayfa: Parameters<typeof fbGrubaGuvenliKatil>[0]): Promise<boolean> {
+/** Hesap değişince eski hesabın grupları: önce bunlara yeniden katılınır. */
+const YENIDEN_KATIL = "FB yeniden katıl";
+
+async function guvenliKatilimYap(sayfa: Parameters<typeof fbGrubaGuvenliKatil>[0], derinlik = 0): Promise<boolean> {
   const mola = await prisma.ayar.findUnique({ where: { anahtar: KATILIM_MOLA_ANAHTAR } });
   if (mola && Date.now() < Number(mola.deger)) return false;
 
@@ -289,11 +292,17 @@ async function guvenliKatilimYap(sayfa: Parameters<typeof fbGrubaGuvenliKatil>[0
   if (sayac.adet >= FB_GUNLUK_KATILIM) return false;
   if (sayac.sonMs > 0 && Date.now() - sayac.sonMs < FB_KATILIM_ARA_MS) return false;
 
-  const aday = await prisma.ilanKaynagi.findFirst({
-    where: { tur: FACEBOOK_GRUP, durum: "ADAY", NOT: { hedef: FACEBOOK_ORTAK_HEDEF } },
-    orderBy: [{ oncelik: "desc" }, { uyeSayisi: "desc" }, { id: "asc" }],
-    select: { id: true, ad: true, hedef: true },
-  });
+  const aday =
+    (await prisma.ilanKaynagi.findFirst({
+      where: { tur: FACEBOOK_GRUP, hasatKaynak: YENIDEN_KATIL, NOT: { hedef: FACEBOOK_ORTAK_HEDEF } },
+      orderBy: [{ oncelik: "desc" }, { id: "asc" }],
+      select: { id: true, ad: true, hedef: true },
+    })) ??
+    (await prisma.ilanKaynagi.findFirst({
+      where: { tur: FACEBOOK_GRUP, durum: "ADAY", NOT: { hedef: FACEBOOK_ORTAK_HEDEF } },
+      orderBy: [{ oncelik: "desc" }, { uyeSayisi: "desc" }, { id: "asc" }],
+      select: { id: true, ad: true, hedef: true },
+    }));
   if (!aday) return false;
 
   // Eski keşiflerden kalmış koridor dışı aday: katılım hakkı harcamadan kapat
@@ -301,7 +310,7 @@ async function guvenliKatilimYap(sayfa: Parameters<typeof fbGrubaGuvenliKatil>[0
   if (redSebep) {
     await prisma.ilanKaynagi.update({
       where: { id: aday.id },
-      data: { durum: "PASIF", aktif: false, sonHata: `Otomatik elendi: ${redSebep}`.slice(0, 300) },
+      data: { durum: "PASIF", aktif: false, hasatKaynak: "FB elendi", sonHata: `Otomatik elendi: ${redSebep}`.slice(0, 300) },
     });
     console.log(`[facebook] aday katılmadan elendi (${aday.ad.slice(0, 40)}): ${redSebep}`);
     return false;
@@ -321,7 +330,8 @@ async function guvenliKatilimYap(sayfa: Parameters<typeof fbGrubaGuvenliKatil>[0
       where: { id: aday.id },
       data: { aktif: true, durum: "AKTIF", hasatKaynak: "FB üye", sonHata: null },
     });
-    return false;
+    // Zaten üyeyse katılım hakkı harcanmadı → sıradakine geç (en fazla 5)
+    return derinlik < 5 ? guvenliKatilimYap(sayfa, derinlik + 1) : false;
   }
 
   if (sonuc === "KATILDI") {
@@ -352,6 +362,7 @@ async function guvenliKatilimYap(sayfa: Parameters<typeof fbGrubaGuvenliKatil>[0
     data: {
       aktif: false,
       durum: "PASIF",
+      hasatKaynak: "FB katılamadı",
       sonHata:
         sonuc === "SORULU_ATLANDI"
           ? "Üyelik sorusu var — spam olmaması için atlandı"
