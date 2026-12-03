@@ -39,6 +39,13 @@ SONUCU (ekran görüntüsü, video, demo, rakam). Kural:
 - **Karıştır (mix):** Vitrin fikrinde `bize_fikir` alanına, bu işten hangi parçayı bizim projelerimize
   (Yük Avcısı, Mertcan Filo, Red Media, web siteleri) alabileceğimizi ve başka bir vitrin işiyle nasıl
   birleştirilebileceğini yaz (örn. "3D ev sitesindeki gezinme + Red Media düğün salonu tanıtımı").
+- **🥜 Kuruyemiş tezgâhı fabrikası (anahtar: kuruyemis) — yeni müşteri, öncelikli:** şunları yapan GERÇEK
+  örnekleri bul: telefonla çekilmiş mobilya/ürün fotoğrafını lüks mekânda stüdyo render'ı gibi gösteren AI
+  (örnek görsel stiline uydurma dahil); kaydırdıkça hareket eden 3D/animasyonlu mobilya-üretici siteleri;
+  telefon kamerasıyla ürünü odaya/dükkâna gerçek boyutta yerleştiren web AR (WebXR, model-viewer); kapağı /
+  çekmecesi açılan, renk-ölçü değişen 3D ürün yapılandırıcıları; fotoğraftan 3D model (splat, fotogrametri);
+  fabrika/marka tanıtım filmi senaryo ve çekim planı örnekleri; yeni nesil Meta reklam görseli ve stratejisi.
+  Her birinde araç zinciri + maliyet + `nasil` adımları; `projeler`e `kuruyemis` yaz.
 
 **🌐 TÜM YAPAY ZEKÂLAR (çok önemli):** Sadece Claude ile yapılanlar DEĞİL — GPT / ChatGPT / OpenAI, Gemini / Google,
 Grok, DeepSeek, Qwen, Kimi, Llama, Mistral, açık kaynak modeller, görsel / video / ses modelleri (Veo, Kling, Sora,
@@ -329,7 +336,7 @@ fikirlerin en az yarısı Claude DIŞI yapay zekâlar / araçlar olsun (ChatGPT/
 açık kaynak modeller, video/görsel/ses modelleri). "Kodla video / Remotion / animasyon skill" temasından turda en fazla 1 fikir.
 **Tazelik kuralı:** GitHub projesi son 30 günde açılmış ya da son 7 günde büyük güncelleme almış olmalı; daha eskileri sistem
 zaten otomatik atıyor, boşuna getirme.
-`projeler`: yukarıdaki proje anahtarlarından (yukavci, redmedya, mertcanfilo, tft, nobetci, viral, yeniurun, ajans, genel) bir veya birkaçı.
+`projeler`: yukarıdaki proje anahtarlarından (yukavci, redmedya, mertcanfilo, tft, nobetci, viral, yeniurun, ajans, kuruyemis, genel) bir veya birkaçı.
 `bize_fikir` içinde hangi projeye NE ekleneceğini açıkça yaz ("Mertcan Filo'ya şunu ekleriz: ...").
 `nasil`: bizim projede uygulamak için 3-5 kısa, somut adım (hangi ekran / hangi özellik değişir).
 `sure`: Claude Code ile yapılırsa yaklaşık ne kadar sürer.

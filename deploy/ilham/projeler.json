@@ -156,6 +156,32 @@
     "teknoloji": "Claude Code, Next.js, 3D / sanal tur araçları, yapay zekâ asistanları"
   },
   {
+    "anahtar": "kuruyemis",
+    "ad": "Kuruyemiş tezgâhı fabrikası (müşteri)",
+    "ikon": "🥜",
+    "renk": "#b45309",
+    "ozet": "Anlaştığımız büyük fabrika: kuruyemiş / şarküteri / market tezgâhı, dolap ve dükkân mobilyası üretiyor. Onlar için kurumsal tanıtım filmi (çekim planı + senaryo), yapay zekâ ile lüks mekânda stüdyo kalitesinde ürün görselleri, 3D ve animasyonlu yeni nesil web sitesi, kamerayla dükkâna ürünü yerleştirme (AR), Meta reklamları ve bunların hepsini yöneten admin paneli yapıyoruz.",
+    "ozellikler": [
+      "Kurumsal tanıtım filmi: çekim planı, sahne listesi, senaryo, dış ses; fabrika, usta, ürün detay çekimleri; yapay zekâ ile eksik planları üretme",
+      "Yapay zekâ ürün görseli: dükkânda telefonla çekilen tezgâh/dolap fotoğrafını lüks, ışıklı, gerçekçi bir mağaza ortamına yerleştirme (3D render görünümü); rakip mobilyacıların katalog görselleri ayarında; örnek görsel verip aynı stile getirme",
+      "3D ve animasyonlu web sitesi: kaydırdıkça hareket eden sahneler (scroll animasyonu, parallax), arka planda 3D ürün, sinematik giriş (Three.js / WebGL / GSAP / Spline)",
+      "Kamerayla yerleştirme (AR): ziyaretçi telefon kamerasını açar, dükkânını tarar, modeli seçer ve gerçek boyutta yerine koyar (WebXR, model-viewer, iOS Quick Look, Android Scene Viewer)",
+      "3D ürün gezme ve yapılandırma: tezgâhın etrafında dönme, yaklaşma/uzaklaşma, dolap kapağı ve çekmeceyi açıp kapama, renk/malzeme/ölçü değiştirme, fiyat aralığı",
+      "Ürünün 3D modelini çıkarma: fotoğraftan / videodan 3D (Gaussian splatting, fotogrametri, yapay zekâ ile 3D), Blender ile temizleme, web için hafif GLB",
+      "Meta (Facebook/Instagram) reklamları: hedef kitle stratejisi (dükkân açan esnaf), yeni nesil reklam görseli ve kısa video, A/B test, katalog reklamı",
+      "Admin paneli: ürün/model ekleme, görsel üretme, gelen teklif talepleri, WhatsApp, reklam görselleri tek yerden"
+    ],
+    "dertler": [
+      "ürün fotoğrafları amatör, lüks görünmüyor",
+      "rakip mobilyacılar daha profesyonel görünüyor",
+      "müşteri tezgâhın dükkânına nasıl duracağını göremiyor",
+      "web sitesi sıradan, akılda kalmıyor",
+      "reklamdan teklif talebi gelmiyor",
+      "çekimi kurumsal ve hızlı yapmak"
+    ],
+    "teknoloji": "Claude Code, Next.js, Three.js / React Three Fiber, model-viewer, WebXR, Blender (MCP), Gaussian splatting, yapay zekâ görsel/video üretimi (Nano Banana, GPT Image, Seedance, Kling), Meta Ads"
+  },
+  {
     "anahtar": "genel",
     "ad": "Genel / yeni fikir",
     "ikon": "✨",
