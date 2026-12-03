@@ -496,7 +496,11 @@ export async function gelenOzelMesajiIsle(jid: string, metin: string): Promise<v
       baslik: `💬 ${kim} cevap verdi · ${rota}`,
       metin: satirlar.length ? satirlar.join(" · ").slice(0, 180) : yazi.slice(0, 180),
       detay: [`${kim} (${tel}) · ${rota}`, ...satirlar, "", `Mesajı: ${birlesik}`].join("\n").slice(0, 1500),
-      url: `/ai/yukler?id=${gorusme.ilanId}`,
+      url: `/ai/yukler?sekme=HEPSI&id=${gorusme.ilanId}`,
+      butonlar: [
+        { url: `/ai/yukler?sekme=HEPSI&id=${gorusme.ilanId}`, etiket: "İlanı aç" },
+        { url: `tel:${tel}`, etiket: "Ara" },
+      ],
     }).catch(() => null);
   }
 }
