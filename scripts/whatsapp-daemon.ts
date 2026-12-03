@@ -890,6 +890,7 @@ async function lidTelefonu(katilimci?: string | null, yedek?: string | null): Pr
 const cozulemeyenler = new Map<string, number>();
 /** Son grup mesajının geldiği an: uzun süre sessizlik = canlı akış durmuş, bağlantı yenilenir. */
 let sonGrupMesaji = Date.now();
+let kisitBildirildi = false;
 const SESSIZLIK_MS = Number(process.env.WA_SESSIZLIK_DK || 10) * 60 * 1000;
 /** Çoklu fotoğraf albümünde 1. mesajdaki telefonu 2 dk boyunca aynı gönderenin numarasız 2./3. görseline miras ver. */
 const sonGonderenTel = new Map<string, { tel: string; ms: number }>();
@@ -1264,6 +1265,7 @@ async function baglan(): Promise<void> {
 
     if (u.connection === "open") {
       eslemeKoduSayisi = 0;
+      kisitBildirildi = false;
       log("Bağlandı.");
       durumAyarla("BAGLI", "Bağlı");
       const duzelen = await yanlisKanalDavetleriniDuzelt().catch(() => 0);
@@ -1348,6 +1350,16 @@ async function baglan(): Promise<void> {
           log("Yeni eşleme kodu isteniyor.");
           void baglan();
         }, 10_000);
+        return;
+      } else if (kod === 403) {
+        // 403 = WhatsApp numarayı geçici kısıtladı ("1 saat bekleyin"). Sık denemek süreyi uzatır.
+        uyari("WhatsApp numarayı kısıtladı (403) → 20 dk bekleniyor.");
+        durumAyarla("KOPTU", "WhatsApp numarayı geçici kısıtladı — 20 dk sonra yeniden denenecek");
+        if (!kisitBildirildi) {
+          kisitBildirildi = true;
+          await bildir(`<b>Yük Avcısı — WhatsApp numarayı geçici kısıtladı</b>\n20 dakikada bir yeniden denenecek.`);
+        }
+        setTimeout(() => void baglan(), 20 * 60 * 1000);
         return;
       } else {
         log(`Bağlantı kapandı (kod=${kod ?? "-"}); yeniden bağlanılıyor.`);
