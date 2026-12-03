@@ -228,6 +228,25 @@ export function cookieEditoruPlaywrightaCevir(hamMetin: string): {
     } else {
       throw new Error("JSON içinde çerez listesi bulunamadı.");
     }
+  } else if (/^#\s*(Netscape )?HTTP Cookie File/im.test(metin) || metin.split("\n").some((s) => s.split("\t").length >= 7)) {
+    // Netscape cookies.txt (Get cookies.txt eklentisi): domain \t altAlan \t path \t secure \t bitiş \t ad \t değer
+    for (const satir of metin.split(/\r?\n/)) {
+      const s = satir.replace(/^#HttpOnly_/, "");
+      if (!s || s.startsWith("#")) continue;
+      const p = s.split("\t");
+      if (p.length < 7) continue;
+      const bitis = Number(p[4]);
+      hamListe.push({
+        domain: p[0],
+        path: p[2] || "/",
+        secure: p[3].toUpperCase() === "TRUE",
+        expirationDate: bitis > 0 ? bitis : undefined,
+        name: p[5],
+        value: p.slice(6).join("\t"),
+        httpOnly: satir.startsWith("#HttpOnly_"),
+        sameSite: "no_restriction",
+      });
+    }
   } else {
     // Düz "c_user=123; xs=abc" satırı
     for (const parca of metin.split(";")) {
