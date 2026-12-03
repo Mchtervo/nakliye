@@ -60,8 +60,8 @@ const AKTIF_ACIK_TAVAN = 30;
 // Günde 10 gruba katılım (önce 5'ti); aralık 65 dk kalır — hesap kısıtlanmasın diye daha hızlısı yapılmaz
 const FB_GUNLUK_KATILIM = 20;
 const FB_KATILIM_ARA_MS = 30 * 60 * 1000;
-const FB_GUNLUK_CIKIS = 3;
-const FB_CIKIS_ARA_MS = 45 * 60 * 1000;
+const FB_GUNLUK_CIKIS = 8;
+const FB_CIKIS_ARA_MS = 30 * 60 * 1000;
 
 const MIN_TEKRAR_MS = 35 * 60 * 1000;
 const ALTIN_ARALIK_MS = 45 * 60 * 1000;
@@ -387,6 +387,15 @@ async function guvenliCikisYap(
   katilimTiklandi: boolean
 ): Promise<void> {
   const adaylar = await fbCikisAdaylari();
+  // Üye olunan ama adından yük grubu olmadığı anlaşılan (okunmayan) gruplardan da çık
+  const alakasizUye = await prisma.ilanKaynagi.findMany({
+    where: { tur: FACEBOOK_GRUP, durum: "PASIF", hasatKaynak: "FB üye", NOT: { hedef: FACEBOOK_ORTAK_HEDEF } },
+    select: { id: true, hedef: true, ad: true, hasatKaynak: true },
+  });
+  for (const g of alakasizUye) {
+    if (fbYukGrubuUygunMu(g.ad) || adaylar.some((a) => a.id === g.id)) continue;
+    adaylar.push({ ...g, uyeMi: true, sebep: "Yük grubu değil (alakasız)" });
+  }
   if (adaylar.length === 0) return;
 
   // 1) Üye olunmayan açık/aday grupları tarayıcıya dokunmadan anında kapat
