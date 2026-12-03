@@ -86,7 +86,38 @@ async function main() {
   Teknoloji: ${p.teknoloji}`)
     .join("\n");
   const haftaOnce = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
-  const onceki = (await ilhamFikirleri()).slice(0, 100).map((f) => `- ${f.baslik} — ${f.url}`).join("\n") || "(henüz yok)";
+  // Tekrar olmasın: son 100 fikir linkiyle, daha eskiler (500'e kadar) yalnız başlıkla + ansiklopedide zaten olanlar
+  // + bizim deneyimlerimiz (wiki-gelen notları: ne denendi, ne işe yaradı / yaramadı)
+  const tumOnceki = await ilhamFikirleri();
+  const wikiIndex = (() => {
+    try {
+      return readFileSync(path.join(ILHAM_DIR, "hafiza", "wiki", "index.md"), "utf8").split("\n").filter((s) => s.startsWith("- [[")).map((s) => s.replace(/\[\[[^|]*\|([^\]]+)\]\]/, "$1")).join("\n");
+    } catch {
+      return "";
+    }
+  })();
+  const deneyim = (() => {
+    try {
+      const oku = (ad: string) => (existsSync(path.join(ILHAM_DIR, ad)) ? readFileSync(path.join(ILHAM_DIR, ad), "utf8") : "");
+      return `${oku("wiki-gelen-arsiv.jsonl")}\n${oku("wiki-gelen.jsonl")}`.trim().split("\n").filter(Boolean).slice(-60).map((s) => {
+        try {
+          const o = JSON.parse(s) as { tarih?: string; proje?: string; not?: string };
+          return `- ${o.tarih ?? ""} [${o.proje ?? ""}] ${o.not ?? ""}`;
+        } catch {
+          return "";
+        }
+      }).filter(Boolean).join("\n");
+    } catch {
+      return "";
+    }
+  })();
+  const onceki =
+    [
+      tumOnceki.slice(0, 100).map((f) => `- ${f.baslik} — ${f.url}`).join("\n"),
+      tumOnceki.length > 100 ? `\nDaha eskiler (yalnız başlık):\n${tumOnceki.slice(100, 500).map((f) => `- ${f.baslik}`).join("\n")}` : "",
+      wikiIndex ? `\nAnsiklopedide ZATEN olanlar (aynısını getirme; yalnız gerçekten YENİ bir gelişme / sürüm / kullanım varsa getir):\n${wikiIndex}` : "",
+      deneyim ? `\nBizim deneyimlerimiz (denediklerimiz, işe yarayan / yaramayan, patronun kararları — bunlara göre seç, çelişeni getirme):\n${deneyim}` : "",
+    ].join("\n") || "(henüz yok)";
   const tumFikir = await ilhamFikirleri();
   const oyla = (o: string) => tumFikir.filter((f) => f.oy === o).slice(0, 15).map((f) => `- ${f.baslik}`).join("\n");
   const [yap, begen, begenme] = [oyla("yap"), oyla("begen"), oyla("begenme")];

@@ -6,7 +6,7 @@
  * Dosyaları bu betik yazar: yol kalıbı, kısalma, tehlike taraması denetlenir.
  */
 import { spawn, spawnSync } from "child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import path from "path";
 import { ILHAM_DIR, type IlhamFikir, fikirProjeleri, ilhamFikirleri, ilhamProjeleri, periBildir } from "@/lib/ilham";
 import { tehlikeTara } from "@/lib/ilhamTarayici";
@@ -254,6 +254,8 @@ Var olan sayfayı güncellemek, yeni sayfa açmaktan iyidir. Önemsiz / tekrar f
     if (parti.length) durum.son = parti[parti.length - 1].tarih;
     writeFileSync(DURUM, JSON.stringify(durum));
     if (gelen.length) {
+      // Bizim deneyimlerimiz kaybolmasın: Peri her turda arşivden okur (tekrar / çelişki önlemek için)
+      appendFileSync(path.join(path.dirname(WIKI_GELEN()), "wiki-gelen-arsiv.jsonl"), readFileSync(WIKI_GELEN(), "utf8"));
       writeFileSync(WIKI_GELEN(), "");
       gelen = [];
     }
