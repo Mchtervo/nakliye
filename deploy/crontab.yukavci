@@ -53,7 +53,7 @@ GUVENLI=/home/yukavci/muhasebbe/deploy/cron/_guvenli.sh
 */30 6-23 * * * /bin/bash $GUVENLI yuklegel.sh
 
 # Facebook grupları: gündüz 15 dk'da bir (06-22), tur başına 10 grup + spamsız keşif/katılım
-*/15 6-22 * * * /bin/bash $GUVENLI facebook.sh
+*/30 7-22 * * * /bin/bash $GUVENLI facebook.sh
 # AI_ARAMA (Facebook grupları / Google) — 06-22 arası 2 saatte 1 x 1 kaynak (+ en çok 3 sayfa okuma), günlük 20 kredi sınırı
 20 6-22/2 * * * /bin/bash $GUVENLI ai-tarama.sh
 

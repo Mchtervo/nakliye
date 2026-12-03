@@ -53,7 +53,7 @@ import {
 } from "@/lib/kaynaklar/whatsapp";
 
 // Tur başına 14 grup: 72+ grubun her biri ~2 saatte bir yerine ~75 dakikada bir okunur (tur ~8 dk sürer)
-const TUR_BASINA_GRUP = Number(process.env.FB_TUR_GRUP) || 12; // 14 grupla tur 11–14 dk sürüp 15 dk aralığa dayanıyordu
+const TUR_BASINA_GRUP = Number(process.env.FB_TUR_GRUP) || 6; // 2026-12-03: yeni hesap 15 dk / 12 grup temposunda saatler içinde doğrulamaya düştü → 30 dk / 6 grup
 const LISTE_YENILE_MS = 2 * 60 * 60 * 1000;
 const KESIF_ARA_MS = 3 * 3600e3;
 const AKTIF_ACIK_TAVAN = 30;
