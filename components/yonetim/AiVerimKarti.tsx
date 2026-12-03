@@ -16,8 +16,8 @@ export default function AiVerimKarti({ v }: { v: AiVerim }) {
         <div className="grid grid-cols-3 gap-2 text-center">
           {[
             ["Toplam", usd(v.toplamMikro), "7 günde"],
-            ["İlan başı", v.ilanBasiMikro === null ? "—" : usd(v.ilanBasiMikro), "kaydedilen ilan"],
-            ["1000 mesaj", v.binMesajMikro === null ? "—" : usd(v.binMesajMikro), "okunan mesaj"],
+            ["Günlük ort.", usd(v.toplamMikro / Math.max(1, v.gunler.length)), "gün başı"],
+            ["1000 mesaj", v.binMesajMikro === null ? "—" : usd(v.binMesajMikro), "okunan mesaj başı"],
           ].map(([ad, deger, alt]) => (
             <div key={ad} className="rounded-xl bg-[#f6f7fb] py-2">
               <span className="block text-[11.5px] text-[var(--a-ikincil)]">{ad}</span>
@@ -35,7 +35,7 @@ export default function AiVerimKarti({ v }: { v: AiVerim }) {
                 <span className="block h-full rounded-full bg-[#6d74ff]" style={{ width: `${(g.maliyetMikro / enCok) * 100}%` }} />
               </span>
               <span className="tabular-nums">
-                <b>{usd(g.maliyetMikro)}</b> · {g.mesaj} mesaj → {g.ilan} ilan
+                <b>{usd(g.maliyetMikro)}</b> · {g.mesaj.toLocaleString("tr-TR")} mesaj
               </span>
             </li>
           ))}

@@ -11,6 +11,7 @@ export type VerimGunu = {
   maliyetMikro: number;
   cagri: number;
   mesaj: number;
+  /** O gün kaydedilen ilan (eskiler 6 saatte silindiği için yalnız bugün anlamlı) */
   ilan: number;
   /** 0-1; null = o gün ölçüm yok (sütun yeni) */
   onbellekOrani: number | null;
@@ -27,7 +28,6 @@ export type DogrulukRaporu = {
 export type AiVerim = {
   gunler: VerimGunu[];
   toplamMikro: number;
-  ilanBasiMikro: number | null;
   binMesajMikro: number | null;
   onbellekOrani: number | null;
   onbellekTasarrufMikro: number;
@@ -78,7 +78,6 @@ export async function aiVerimi(gunSayisi = 7): Promise<AiVerim> {
   }
   const gunler = [...harita.values()].map(({ okunan, ham, ...g }) => ({ ...g, onbellekOrani: ham > 0 ? okunan / ham : null }));
   const toplamMikro = gunler.reduce((t, g) => t + g.maliyetMikro, 0);
-  const ilan = gunler.reduce((t, g) => t + g.ilan, 0);
   const mesaj = gunler.reduce((t, g) => t + g.mesaj, 0);
   const tumOkunan = [...harita.values()].reduce((t, g) => t + g.okunan, 0);
   const tumHam = [...harita.values()].reduce((t, g) => t + g.ham, 0);
@@ -94,7 +93,6 @@ export async function aiVerimi(gunSayisi = 7): Promise<AiVerim> {
   return {
     gunler,
     toplamMikro,
-    ilanBasiMikro: ilan > 0 ? toplamMikro / ilan : null,
     binMesajMikro: mesaj > 0 ? (toplamMikro / mesaj) * 1000 : null,
     onbellekOrani: tumHam > 0 ? tumOkunan / tumHam : null,
     onbellekTasarrufMikro: Math.round(tasarruf),
