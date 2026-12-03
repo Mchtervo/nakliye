@@ -1,6 +1,8 @@
 import Link from "next/link";
 import YonetimKabuk from "@/components/yonetim/YonetimKabuk";
 import { aiMaliyetOzeti } from "@/lib/ai/maliyetOzeti";
+import { aiVerimi } from "@/lib/ai/verim";
+import AiVerimKarti from "@/components/yonetim/AiVerimKarti";
 import { yoneticiSayfasi } from "@/lib/yetki";
 import { ISLEM_ADI, aiDonemHarcamasi, genelDurum, islenemeyenMesajlar, kaynakDurumlari, kaynakKalitesi, sonYonetimKayitlari, sorunluKaynaklar } from "@/lib/yonetimVeri";
 
@@ -9,7 +11,7 @@ export const dynamic = "force-dynamic";
 /** Sistem durumu: kaynaklar, işleme kuyruğu, grup kalitesi, AI maliyeti, işlem kayıtları. */
 export default async function YonetimSistem() {
   await yoneticiSayfasi();
-  const [kaynaklar, g, kalite, ai, kayitlar, sorunlu, islenemeyen, donem] = await Promise.all([
+  const [kaynaklar, g, kalite, ai, kayitlar, sorunlu, islenemeyen, donem, verim] = await Promise.all([
     kaynakDurumlari(),
     genelDurum(),
     kaynakKalitesi(),
@@ -18,6 +20,7 @@ export default async function YonetimSistem() {
     sorunluKaynaklar(),
     islenemeyenMesajlar(),
     aiDonemHarcamasi(),
+    aiVerimi().catch(() => null),
   ]);
   const aiOran = ai && ai.limitUsd > 0 ? Math.min(1, ai.bugunMikro / 1_000_000 / ai.limitUsd) : 0;
 
@@ -166,6 +169,8 @@ export default async function YonetimSistem() {
           <p className="rp-bos mt-2">AI maliyet bilgisi okunamadı.</p>
         )}
       </section>
+
+      {verim && <AiVerimKarti v={verim} />}
 
       <section aria-labelledby="s-ayar">
         <h2 id="s-ayar" className="ana-baslik px-1">

@@ -198,6 +198,8 @@ async function cagriLogla(kayit: {
   basarili: boolean;
   hata: string | null;
   sureMs: number;
+  onbellekOkunan?: number;
+  onbellekYazilan?: number;
 }): Promise<void> {
   try {
     // Ortak API anahtarı harcaması (üye fiş okuma dahil) her zaman ana şemaya yazılır
@@ -223,7 +225,7 @@ async function claudeIleIstekAt(govde: Record<string, unknown>, model: string, z
       const ciktiToken = yanit.usage.output_tokens;
       const maliyetMikro = maliyetHesapla({ model, girdiToken, ciktiToken });
       const kesilme = yanit.status === "incomplete" ? yanit.incomplete_details?.reason || "incomplete" : null;
-      await cagriLogla({ kaynak, model, girdiToken, ciktiToken, reasoningToken: 0, maliyetMikro, basarili: !kesilme, hata: kesilme ? "KESILDI:" + kesilme : null, sureMs: Date.now() - bas });
+      await cagriLogla({ kaynak, model, girdiToken, ciktiToken, reasoningToken: 0, maliyetMikro, basarili: !kesilme, hata: kesilme ? "KESILDI:" + kesilme : null, sureMs: Date.now() - bas, onbellekOkunan: yanit.usage.onbellek_okunan ?? 0, onbellekYazilan: yanit.usage.onbellek_yazilan ?? 0 });
       if (kesilme) throw new AiHatasi("Claude yanıtı kesildi (" + kesilme + ").", "KESILDI");
       return yanit;
     } catch (hata) {

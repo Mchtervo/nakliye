@@ -26,3 +26,16 @@ export function whatsappMesajUrl(
   if (!metin.trim()) return base;
   return `${base}?text=${encodeURIComponent(metin)}`;
 }
+
+/** Yük ilanı sahibine tek dokunuşla gidecek hazır soru mesajı (patron istedi: fiyat, ton, yer, cins, ödeme). */
+export function yukSoruMesaji(cikis: string, varis: string | null): string {
+  return [
+    `Merhaba, ${cikis}${varis ? ` → ${varis}` : ""} yükü için yazıyorum. Bilgi verebilir misiniz?`,
+    "1. Fiyat ne kadar?",
+    "2. Kaç ton?",
+    "3. Tam olarak nereden yüklenecek?",
+    "4. Nereye boşalacak?",
+    "5. Yükün cinsi ne?",
+    "6. Ödeme peşin mi?",
+  ].join("\n");
+}

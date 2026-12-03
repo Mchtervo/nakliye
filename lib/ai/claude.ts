@@ -44,7 +44,7 @@ export type ClaudeYanit = {
   incomplete_details?: { reason?: string };
   /** Araç çağrıları (Responses biçimi): aiAracli bunları okur ve sonucu geri yollar */
   output?: { type: "function_call"; call_id: string; name: string; arguments: string; _claude?: unknown[] }[];
-  usage: { input_tokens: number; output_tokens: number; output_tokens_details: { reasoning_tokens: number } };
+  usage: { input_tokens: number; output_tokens: number; output_tokens_details: { reasoning_tokens: number }; onbellek_okunan?: number; onbellek_yazilan?: number };
 };
 
 /** OpenAI çabası → Claude effort (ilan çözümü gibi basit işlerde "low"). */
@@ -133,6 +133,8 @@ export async function claudeIstek(govde: Record<string, unknown>, zamanAsimiMs: 
   try {
     let girdi = 0;
     let cikti = 0;
+    let okunan = 0;
+    let yazilan = 0;
     const tumBloklar: { type: string; text?: string; id?: string; name?: string; input?: unknown }[] = [];
     let durus: string | null = null;
     // Web araması uzun sürerse Claude "pause_turn" ile döner: kaldığı yerden devam ettir
@@ -165,6 +167,8 @@ export async function claudeIstek(govde: Record<string, unknown>, zamanAsimiMs: 
         console.log(`[claude] önbellek okunan=${yanit.usage.cache_read_input_tokens ?? 0} yazılan=${yanit.usage.cache_creation_input_tokens ?? 0} düz=${yanit.usage.input_tokens}`);
       }
       cikti += yanit.usage.output_tokens;
+      okunan += yanit.usage.cache_read_input_tokens ?? 0;
+      yazilan += yanit.usage.cache_creation_input_tokens ?? 0;
       tumBloklar.push(...(yanit.content as unknown as typeof tumBloklar));
       durus = yanit.stop_reason;
       if (durus !== "pause_turn") break;
@@ -186,7 +190,7 @@ export async function claudeIstek(govde: Record<string, unknown>, zamanAsimiMs: 
       output_text: metin,
       ...(output.length ? { output } : {}),
       ...(yarim ? { incomplete_details: { reason: durus === "refusal" ? "content_filter" : "max_output_tokens" } } : {}),
-      usage: { input_tokens: girdi, output_tokens: cikti, output_tokens_details: { reasoning_tokens: 0 } },
+      usage: { input_tokens: girdi, output_tokens: cikti, output_tokens_details: { reasoning_tokens: 0 }, onbellek_okunan: okunan, onbellek_yazilan: yazilan },
     };
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {

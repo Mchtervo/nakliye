@@ -28,7 +28,7 @@ function yukSatiriniBul(metin: string, cikisIl: string | null | undefined, varis
     }) ?? null
   );
 }
-import { whatsappMesajUrl } from "@/lib/whatsapp";
+import { whatsappMesajUrl, yukSoruMesaji } from "@/lib/whatsapp";
 import RotaCizgi from "@/components/yuk/RotaCizgi";
 import { anaYazi } from "@/components/ana/yazi";
 
@@ -295,7 +295,7 @@ export default function YukKart({ ilan, gorunum = "liste" }: { ilan: IlanKartVer
   const varis = ilan.nereye || ilan.varisIl || null;
   const takipte = TAKIP_DURUMLARI.includes(durum);
   const rozet = DURUM_ROZET[durum] ?? (ilan.donusTalebiId || ilan.koridorTipi === "VARIS" ? { yazi: "Dönüş", sinif: "bg-[#ede9fe] text-[#6d28d9]" } : null);
-  const waMesaj = `Merhaba, ${cikis}${varis ? ` → ${varis}` : ""} yükü duruyor mu?`;
+  const waMesaj = yukSoruMesaji(cikis, varis);
   const waUrl = ilan.telefon ? whatsappMesajUrl(ilan.telefon, waMesaj) : null;
   const bilgi = bilgiSatiri(ilan);
   const temizMetin = ilanMetniTemizle(ilan.hamMetin);
@@ -524,7 +524,7 @@ function IlanDetay({
   const cikis = ilan.nereden || ilan.cikisIl || "?";
   const varis = ilan.nereye || ilan.varisIl || null;
   const takipte = TAKIP_DURUMLARI.includes(ilan.durum);
-  const waMesaj = `Merhaba, ${cikis}${varis ? ` → ${varis}` : ""} yükü duruyor mu?`;
+  const waMesaj = yukSoruMesaji(cikis, varis);
   const waUrl = ilan.telefon ? whatsappMesajUrl(ilan.telefon, waMesaj) : null;
   const iletisimVar = Boolean(ilan.gonderenUserId || ilan.telefon);
   const temizMetin = ilanMetniTemizle(ilan.hamMetin);

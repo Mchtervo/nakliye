@@ -232,6 +232,9 @@ model AiCagri {
   basarili        Boolean  @default(false)
   hata            String?
   sureMs          Int?
+  /// Claude istem önbelleği: önbellekten okunan / önbelleğe yazılan girdi tokeni (ölçüm için)
+  onbellekOkunan  Int      @default(0)
+  onbellekYazilan Int      @default(0)
 
   @@index([zaman])
   @@index([kaynak, zaman])

@@ -8,7 +8,7 @@ import { aracTipiAdi } from "@/lib/arac";
 import { fiyatGorunumu, gecenSure, ilanMetniTemizle } from "@/lib/ilanGorunum";
 import { ilanPaylasCoz } from "@/lib/ilanPaylas";
 import { anaPrisma } from "@/lib/prismaAna";
-import { whatsappMesajUrl } from "@/lib/whatsapp";
+import { whatsappMesajUrl, yukSoruMesaji } from "@/lib/whatsapp";
 
 export const dynamic = "force-dynamic";
 
@@ -80,7 +80,7 @@ export default async function PaylasilanIlanSayfasi({
   const fiyat = fiyatGorunumu(ilan);
   const kasa = ilan.aracTipi ? (aracTipiAdi(ilan.aracTipi) ?? ilan.aracTipi) : null;
   const temizMetin = ilanMetniTemizle(ilan.hamMetin);
-  const waMesaj = `Merhaba, ${cikis}${varis ? ` → ${varis}` : ""} yükü duruyor mu?`;
+  const waMesaj = yukSoruMesaji(cikis, varis);
   const waUrl = ilan.telefon ? whatsappMesajUrl(ilan.telefon, waMesaj) : null;
 
   const rozetler = [
