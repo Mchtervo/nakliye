@@ -169,7 +169,10 @@
       "3D ürün gezme ve yapılandırma: tezgâhın etrafında dönme, yaklaşma/uzaklaşma, dolap kapağı ve çekmeceyi açıp kapama, renk/malzeme/ölçü değiştirme, fiyat aralığı",
       "Ürünün 3D modelini çıkarma: fotoğraftan / videodan 3D (Gaussian splatting, fotogrametri, yapay zekâ ile 3D), Blender ile temizleme, web için hafif GLB",
       "Meta (Facebook/Instagram) reklamları: hedef kitle stratejisi (dükkân açan esnaf), yeni nesil reklam görseli ve kısa video, A/B test, katalog reklamı",
-      "Admin paneli: ürün/model ekleme, görsel üretme, gelen teklif talepleri, WhatsApp, reklam görselleri tek yerden"
+      "Admin paneli: ürün/model ekleme, görsel üretme, gelen teklif talepleri, WhatsApp, reklam görselleri tek yerden",
+      "Sitede sipariş/teklif: model seç, metre/ölçü gir, renk-malzeme seç, teklif formu gönder; anında tahmini fiyat aralığı",
+      "Yapay zekâ satış asistanı: sitede sohbet (ürün önerir, ölçü sorar), teklif gelince fabrikanın resmi WhatsApp Business hattından yazar (\"teklifinizi gördük, şu fiyata geliyor\"), sesli yapay zekâ ile arar, takip eder, cevabı admin paneline yazar",
+      "Başka sektörden uyarlama: emlak 3D tur, mutfak/dolap yapılandırıcıları, otomotiv konfigüratörleri, e-ticaret AR denemeleri gibi işlerden parça alıp buraya uyarlamak"
     ],
     "dertler": [
       "ürün fotoğrafları amatör, lüks görünmüyor",
@@ -177,9 +180,10 @@
       "müşteri tezgâhın dükkânına nasıl duracağını göremiyor",
       "web sitesi sıradan, akılda kalmıyor",
       "reklamdan teklif talebi gelmiyor",
-      "çekimi kurumsal ve hızlı yapmak"
+      "çekimi kurumsal ve hızlı yapmak",
+      "teklif gelince geç dönülüyor, müşteri kaçıyor"
     ],
-    "teknoloji": "Claude Code, Next.js, Three.js / React Three Fiber, model-viewer, WebXR, Blender (MCP), Gaussian splatting, yapay zekâ görsel/video üretimi (Nano Banana, GPT Image, Seedance, Kling), Meta Ads"
+    "teknoloji": "Claude Code, Next.js, Three.js / React Three Fiber, model-viewer, WebXR, Blender (MCP), Gaussian splatting, yapay zekâ görsel/video üretimi (Nano Banana, GPT Image, Seedance, Kling), Meta Ads, WhatsApp Business Cloud API (resmi), sesli yapay zekâ (ElevenLabs / Netgsm), sohbet asistanı"
   },
   {
     "anahtar": "genel",

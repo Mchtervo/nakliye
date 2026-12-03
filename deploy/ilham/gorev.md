@@ -45,6 +45,9 @@ SONUCU (ekran görüntüsü, video, demo, rakam). Kural:
   telefon kamerasıyla ürünü odaya/dükkâna gerçek boyutta yerleştiren web AR (WebXR, model-viewer); kapağı /
   çekmecesi açılan, renk-ölçü değişen 3D ürün yapılandırıcıları; fotoğraftan 3D model (splat, fotogrametri);
   fabrika/marka tanıtım filmi senaryo ve çekim planı örnekleri; yeni nesil Meta reklam görseli ve stratejisi.
+  Ayrıca: sitede ölçü girip teklif isteme + teklife resmi WhatsApp Business hattından yazan ve sesli arayan
+  yapay zekâ satış asistanı örnekleri. BAŞKA SEKTÖRDE yapılmış işleri de getir (emlak 3D tur, mutfak/dolap/oto
+  konfigüratörü, e-ticaret AR, randevu/teklif botları) ve `bize_fikir`e "oradan şunu alıp buraya koyarız" yaz.
   Her birinde araç zinciri + maliyet + `nasil` adımları; `projeler`e `kuruyemis` yaz.
 
 **🌐 TÜM YAPAY ZEKÂLAR (çok önemli):** Sadece Claude ile yapılanlar DEĞİL — GPT / ChatGPT / OpenAI, Gemini / Google,
