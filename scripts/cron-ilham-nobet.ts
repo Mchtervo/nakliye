@@ -110,7 +110,7 @@ async function main() {
       try {
         await sayfa.goto(adres, { waitUntil: "domcontentloaded", timeout: 30000 });
         await sayfa.waitForSelector('article[data-testid="tweet"]', { timeout: 15000 }).catch(() => null);
-        if (/\/login|\/i\/flow/.test(sayfa.url())) {
+        if (/\/login|\/i\/flow|\/account\/access/.test(sayfa.url())) {
           durum.push("x:dustu");
           break;
         }
