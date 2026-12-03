@@ -116,16 +116,23 @@
       "Cümleye uygun motion grafik, animasyon ve görsel üretimi (Claude kodla)",
       "Remotion / ffmpeg ile kurgu, dikey 9:16 çıktı",
       "Uzun videodan viral kısa klip çıkarma",
-      "Kanca (ilk 3 saniye) ve izlenme süresi optimizasyonu"
+      "Kanca (ilk 3 saniye) ve izlenme süresi optimizasyonu",
+      "Ultra gerçekçi / sinematik kodla animasyon: Claude Code ile Remotion, Three.js/WebGL, HyperFrames; farklı görsel tarzlar (stil kütüphanesi)",
+      "Viral içerik bulucu: nişte o an tutan videolar, sesler, kancalar, formatlar (YouTube, Reels, TikTok, X, Threads)",
+      "Konu ver → içerik planı ajanı: kanca seçenekleri, sahne sırası, neyi öne neyi sona koyalım, süre, başlık/kapak, viral olma puanı",
+      "Rakip analizi ajanı: rakip kanalların en çok izlenen videoları, neden tuttu, bizim versiyonumuz",
+      "Ajan takımı: araştırmacı, planlayıcı, senaryo yazıcı, viral puanlayıcı, kurgucu, kapak/başlık yazıcı birlikte çalışır"
     ],
     "dertler": [
       "daha hızlı ve ucuz video üretimi",
       "daha çok izlenme ve takipçi",
       "her videoda göz alıcı, farklı efekt",
       "üretimi otomatikleştirip ölçeklemek",
-      "videodan para kazanmak"
+      "videodan para kazanmak",
+      "hangi konu ve kanca viral olur bilmemek",
+      "rakipten geri kalmak"
     ],
-    "teknoloji": "Claude Code, Remotion, ffmpeg, HTML/CSS/SVG animasyon, ses-yazı dönüşümü, görsel üretim yapay zekâları"
+    "teknoloji": "Claude Code, Remotion, ffmpeg, HTML/CSS/SVG animasyon, ses-yazı dönüşümü, görsel üretim yapay zekâları, çok ajanlı Claude Code (skill/subagent), viral analiz araçları (vidIQ, Virlo, TubeAlfred benzeri)"
   },
   {
     "anahtar": "yeniurun",
@@ -184,6 +191,31 @@
       "teklif gelince geç dönülüyor, müşteri kaçıyor"
     ],
     "teknoloji": "Claude Code, Next.js, Three.js / React Three Fiber, model-viewer, WebXR, Blender (MCP), Gaussian splatting, yapay zekâ görsel/video üretimi (Nano Banana, GPT Image, Seedance, Kling), Meta Ads, WhatsApp Business Cloud API (resmi), sesli yapay zekâ (ElevenLabs / Netgsm), sohbet asistanı"
+  },
+  {
+    "anahtar": "reklamfilm",
+    "ad": "İşletme reklam filmi ve senaryo stüdyosu",
+    "ikon": "🎥",
+    "renk": "#7c3aed",
+    "ozet": "İşletmelere reklam filmi çekiyoruz: drone, konuşmalı / konuşmasız, dükkân içi / dışı, işletme içi / dışı. İşletme bilgisini veririz; ajanlar mükemmel senaryo, konuşma metni, çekim planı ve sahne listesi hazırlar, rakip reklamlarını inceler. Eksik ya da çekilemeyen planlar için Blender'da sahne kurup (Higgsfield / Blender MCP) render'ı ve referans görselleri Seedance 2.5 / Kling gibi video modellerine vererek gerçekçi reklam görüntüsüne çeviririz.",
+    "ozellikler": [
+      "Senaryo yazıcı ajan: işletme bilgisinden 15/30/60 sn reklam senaryosu, sahne sahne görüntü + ses + yazı",
+      "Konuşma metni yazıcı: konuşmalı reklamda işletme sahibine / sunucuya doğal Türkçe replik, dış ses metni",
+      "Çekim planı: drone rotası, iç/dış mekân planları, ışık, lens, hareket, çekim listesi ve gün planı",
+      "Rakip reklam analizi: aynı sektörün reklamları (Meta Reklam Kütüphanesi, YouTube, Reels), ne işe yarıyor, bizim farkımız",
+      "Blender → yapay zekâ video hattı: Blender'da sahne/kamera hareketi kur (Blender MCP, Higgsfield), render'ı + referans görselleri Seedance 2.5 / Kling / Veo'ya ver, gerçekçi reklam videosu al",
+      "Çekimsiz plan üretme: ürün / mekân fotoğrafından anahtar kare + kısa video, çekimle karıştırma",
+      "Kurgucu ajan: çekilen görüntüleri senaryoya göre kesme listesi / XML (Premiere, DaVinci), müzik, altyazı",
+      "Ajan takımı: araştırmacı, senaryo yazıcı, reklamcı (strateji / mesaj), yönetmen (çekim planı), kurgucu, eleştirmen"
+    ],
+    "dertler": [
+      "her işletmeye hızlı ve özgün senaryo",
+      "çekilemeyen sahneleri yine de göstermek",
+      "rakip reklamlardan iyi olmak",
+      "konuşmaların yapay durmaması",
+      "az bütçeyle sinematik görüntü"
+    ],
+    "teknoloji": "Claude Code ajanları, Blender (MCP), Higgsfield, Seedance 2.5, Kling, Veo, GPT Image / Nano Banana, After Effects / Premiere MCP, ElevenLabs, Remotion"
   },
   {
     "anahtar": "genel",

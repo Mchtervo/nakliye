@@ -49,6 +49,13 @@ SONUCU (ekran görüntüsü, video, demo, rakam). Kural:
   yapay zekâ satış asistanı örnekleri. BAŞKA SEKTÖRDE yapılmış işleri de getir (emlak 3D tur, mutfak/dolap/oto
   konfigüratörü, e-ticaret AR, randevu/teklif botları) ve `bize_fikir`e "oradan şunu alıp buraya koyarız" yaz.
   Her birinde araç zinciri + maliyet + `nasil` adımları; `projeler`e `kuruyemis` yaz.
+- **🎥 Video ajanları (anahtar: viral, reklamfilm) — öncelikli:** insanların kurduğu VE paylaştığı (GitHub, X,
+  Threads, YouTube) şu işleri bul: Claude Code ile kodla ultra gerçekçi / sinematik animasyonlu video (stil
+  kütüphaneleri, skill'ler); viral içerik bulucu ve "konu ver → içerik planı + kanca + viral puanı" ajanları;
+  rakip analizi ajanları; işletme reklamı için senaryo / konuşma / çekim planı (drone, iç-dış mekân) yazan
+  ajanlar ve prompt setleri; Blender'da sahne kurup (Blender MCP, Higgsfield) render + referans görseli
+  Seedance 2.5 / Kling / Veo'ya verip gerçekçi reklam videosu yapanlar; kurgucu ajanlar (XML, Premiere MCP).
+  Ajan TAKIMI kuranları (araştırmacı + senaryo + reklamcı + kurgucu) özellikle getir; `nasil`e adımları yaz.
 
 **🌐 TÜM YAPAY ZEKÂLAR (çok önemli):** Sadece Claude ile yapılanlar DEĞİL — GPT / ChatGPT / OpenAI, Gemini / Google,
 Grok, DeepSeek, Qwen, Kimi, Llama, Mistral, açık kaynak modeller, görsel / video / ses modelleri (Veo, Kling, Sora,
@@ -339,7 +346,7 @@ fikirlerin en az yarısı Claude DIŞI yapay zekâlar / araçlar olsun (ChatGPT/
 açık kaynak modeller, video/görsel/ses modelleri). "Kodla video / Remotion / animasyon skill" temasından turda en fazla 1 fikir.
 **Tazelik kuralı:** GitHub projesi son 30 günde açılmış ya da son 7 günde büyük güncelleme almış olmalı; daha eskileri sistem
 zaten otomatik atıyor, boşuna getirme.
-`projeler`: yukarıdaki proje anahtarlarından (yukavci, redmedya, mertcanfilo, tft, nobetci, viral, yeniurun, ajans, kuruyemis, genel) bir veya birkaçı.
+`projeler`: yukarıdaki proje anahtarlarından (yukavci, redmedya, mertcanfilo, tft, nobetci, viral, yeniurun, ajans, kuruyemis, reklamfilm, genel) bir veya birkaçı.
 `bize_fikir` içinde hangi projeye NE ekleneceğini açıkça yaz ("Mertcan Filo'ya şunu ekleriz: ...").
 `nasil`: bizim projede uygulamak için 3-5 kısa, somut adım (hangi ekran / hangi özellik değişir).
 `sure`: Claude Code ile yapılırsa yaklaşık ne kadar sürer.
