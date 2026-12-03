@@ -72,12 +72,19 @@
     "ozellikler": [
       "Ekran okuma (OCR) ile dükkân / altın / birimleri anlama",
       "Komp istatistikleriyle öneri motoru",
-      "Maç tekrarından test"
+      "Maç tekrarından test",
+      "Eşya dağıtımı, komp seçimi ve ekonomi karar motoru",
+      "Oyunun üstünde kutular (overlay) ve sesli koç",
+      "Gemini ile ekran görüntüsünden canlı yapay zekâ koçluğu"
     ],
     "dertler": [
       "ekranı daha doğru okumak",
       "daha akıllı öneri",
-      "yeni yamaya hızlı uyum"
+      "yeni yamaya hızlı uyum",
+      "çelişkili / sık değişen öneriler (kararlı motor)",
+      "rakip dizilimine göre yerleşim önerisi",
+      "diğer oyun koçu uygulamalarının (MetaTFT, tactics.tools, Mobalytics, Blitz) yeni özellikleri",
+      "oyun yapay zekâ motorları ve eklentilerinden ilham"
     ],
     "teknoloji": "PowerShell, WebView2, JavaScript, Python"
   },

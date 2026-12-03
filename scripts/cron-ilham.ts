@@ -23,6 +23,7 @@ const ODAKLAR = [
   "Ağırlık: Claude ve yapay zekâ dünyasındaki EN YENİ güncellemeler (son günlerde çıkan model, özellik, araç) ve bunlarla bizim sistemde neler yapılabileceği.",
   "Ağırlık: GitHub'da son günlerde açılan / patlayan projeler — ajan takımları, otomasyonlar, WhatsApp/Telegram botları, lojistik ve filo yazılımları.",
   "Ağırlık: X (Twitter) ve dünyada insanların Claude / yapay zekâ ile yapıp paylaştığı etkileyici işler; özellikle küçük işletme, nakliye, lojistik örnekleri.",
+  "Ağırlık: OYUN dünyası — TFT / auto-battler koç ve overlay uygulamaları (MetaTFT, tactics.tools, Mobalytics, Blitz vb. ne ekledi), oyun eklentileri, karar motorları, oyun yapay zekâ ajanları (MCTS, pekiştirmeli öğrenme), ekrandan oyun okuma (OCR, görüntü tanıma), canlı yapay zekâ koçluğu. Yalnız ekrana bakan, oyun hafızasına / dosyasına dokunmayan (Vanguard / anti-hile güvenli) yöntemler; hile, bot ve otomatik oynatma GETİRME.",
 ];
 
 function anahtarOku(): string | null {
