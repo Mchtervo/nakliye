@@ -115,7 +115,7 @@ Cevabının SONUNDA dosyanın tamamını şu işaretler arasına koy:
   }
   const m = sonuc.match(/=====DOSYA_BASLA=====\s*([\s\S]*?)\s*=====DOSYA_BITIR=====/);
   if (!m || m[1].length < 1500) {
-    console.log("Proje dosyası üretilemedi");
+    console.log("Proje dosyası üretilemedi", JSON.stringify({ cikti: out.slice(0, 300), sonuc: sonuc.slice(-400) }));
     process.exitCode = 1;
     return;
   }
