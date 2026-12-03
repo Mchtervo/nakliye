@@ -58,6 +58,7 @@ export async function middleware(req: NextRequest) {
     pathname.startsWith("/api/ai/kuyruk") ||
     pathname.startsWith("/api/ai/gunluk-analiz") ||
     pathname.startsWith("/api/dis-kaynak") ||
+    pathname === "/api/peri/oku" ||
     // Sadece commit kodu döner; giriş ekranında da güncelleme fark edilsin.
     pathname === "/api/surum" ||
     pathname === "/manifest.webmanifest" ||
