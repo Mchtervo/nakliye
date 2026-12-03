@@ -63,7 +63,7 @@ export default function WaButon({
   }
 
   return (
-    <span className="relative flex min-w-0 flex-1 [&>button]:w-full">
+    <span className="relative flex flex-1 [&>button]:w-full [&>button]:whitespace-nowrap">
       <button type="button" disabled={bekliyor} onClick={sor} className={`${className} disabled:opacity-60`} aria-label="WhatsApp'tan otomatik sor">
         {children}
         {bekliyor && <span className="sr-only">Gönderiliyor</span>}
