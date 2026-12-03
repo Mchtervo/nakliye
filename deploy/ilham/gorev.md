@@ -15,6 +15,17 @@ SONUCU (ekran görüntüsü, video, demo, rakam). Kural:
   işimize doğrudan yarıyorsa. "Şu kütüphane çıktı" türü kuru araç haberi yerine "şu kişi bu araçla ŞUNU yaptı" getir.
 - Kaynak paketindeki "VİTRİN" bölümlerine önce bak; sonra X / Threads'te "I built", "I made", "we automated",
   "made with", "here's my workflow", "results" geçen, görselli / videolu paylaşımları tara.
+- **Patronun "işte bunlar" dediği örnekler (bu ayarda iş ara):** Claude ile birkaç ev fotoğrafından 3D "oyuncak ev"
+  görünümlü emlak sitesi (tiinyhost, liam.vibecoder); 2D kat planından tarayıcıda gezilen 3D ev (learnaifaster);
+  Claude + WebGL / GLSL / Three.js / GSAP + Lenis ile sinematik inşaat / lüks emlak siteleri, "müşteri 6000$ ödedi"
+  (web.love.ed); Blender MCP ile ev planı + 3D model (radityasans.me); GPT + Three.js + skill ile mimari görsel
+  (burakk_kkalkan); AI ile klip kurgusu (alang.kun); katalog fotoğrafından AI moda ürün videosu + storyboard
+  (wolver_id); 3D AI karakter hareket uygulaması (tranmautritam); tasarım / 3D skill listeleri (craftwork.design);
+  basketbol videosundan AI analiz ekranı; 225 GB 3D modeli tarayıcıya 3,8 GB'a indiren depo simülasyonu.
+  Ortak nokta: GÖRSEL olarak etkileyici, sonucu ekranda görünen, "nasıl yaptım" adımları paylaşılmış işler.
+- **Karıştır (mix):** Vitrin fikrinde `bize_fikir` alanına, bu işten hangi parçayı bizim projelerimize
+  (Yük Avcısı, Mertcan Filo, Red Media, web siteleri) alabileceğimizi ve başka bir vitrin işiyle nasıl
+  birleştirilebileceğini yaz (örn. "3D ev sitesindeki gezinme + Red Media düğün salonu tanıtımı").
 
 **🌐 TÜM YAPAY ZEKÂLAR (çok önemli):** Sadece Claude ile yapılanlar DEĞİL — GPT / ChatGPT / OpenAI, Gemini / Google,
 Grok, DeepSeek, Qwen, Kimi, Llama, Mistral, açık kaynak modeller, görsel / video / ses modelleri (Veo, Kling, Sora,

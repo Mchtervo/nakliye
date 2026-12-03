@@ -31,8 +31,10 @@ const X_ARAMALAR = [
   '("ai ad" OR "ai commercial" OR "ai video" OR "ai influencer" OR "ai ugc") (made OR created OR workflow OR results) min_faves:500',
 ];
 const THREADS_ARAMALAR = ["claude code", "ai agent", "chatgpt", "gemini ai", "ai automation", "vibe coding", "yapay zeka", "built with ai", "ai video", "n8n otomasyon"];
+/** Vitrin (patron örnekleri: Claude ile 3D ev sitesi, Blender MCP, AI moda videosu…): en çok beğenilenler ("top") aranır */
+const THREADS_VITRIN = ["how I build with claude", "claude did this", "blender mcp", "three.js ai", "3d website claude", "ai website design", "floor plan 3d ai", "ai fashion video", "ai product video", "ai art", "made with ai", "claude fable", "gemini neon", "vibe coded app", "ai dashboard"];
 // Kısa kelimeler TAM kelime ("ai" → "said" değil), uzunlar kök
-const KONU = /\b(ai|a\.i|llm|llms|mcp|gpt|gpts|n8n|veo|sora|flux|grok|qwen|kimi|codex|cursor|claude|chatgpt|openai|gemini|deepseek|kling|runway|midjourney|elevenlabs|remotion|seedance|agents?|agentic|ajan|vibe[- ]?cod\w*|yapay zek\w*|otomasyon|automation|automate[ds]?)\b/i;
+const KONU = /\b(ai|a\.i|llm|llms|mcp|gpt|gpts|n8n|veo|sora|flux|grok|qwen|kimi|codex|cursor|claude|fable|astra|blender|three\.?js|webgl|chatgpt|openai|gemini|deepseek|kling|runway|midjourney|elevenlabs|remotion|seedance|agents?|agentic|ajan|vibe[- ]?cod\w*|yapay zek\w*|otomasyon|automation|automate[ds]?)\b/i;
 const YAS_SAAT = 48; // bundan eski paylaşım alınmaz (profil sabitleri, eski Threads sonuçları)
 const BOMBA_SAAT = 12; // patlayan sayılması için en fazla bu kadar yeni olmalı
 
@@ -88,10 +90,13 @@ async function main() {
     ...(hesaplar.length > 1 ? [`https://x.com/${hesaplar[(n.tur * 2 + 1) % hesaplar.length]}`] : []),
   ];
   // Threads: bir tur arama, bir tur takip listesindeki bir hesabın profili
-  const threadsSayfa =
+  // Her tur: 1 vitrin araması (en beğenilenler) + sırayla 1 normal arama ya da takip listesinden 1 hesap
+  const threadsSayfalar = [
+    `https://www.threads.com/search?q=${encodeURIComponent(THREADS_VITRIN[n.tur % THREADS_VITRIN.length])}`,
     n.tur % 2 === 1 && tHesaplar.length
       ? `https://www.threads.com/@${tHesaplar[Math.floor(n.tur / 2) % tHesaplar.length]}`
-      : `https://www.threads.com/search?q=${encodeURIComponent(THREADS_ARAMALAR[n.tur % THREADS_ARAMALAR.length])}&serp_type=recent`;
+      : `https://www.threads.com/search?q=${encodeURIComponent(THREADS_ARAMALAR[n.tur % THREADS_ARAMALAR.length])}&serp_type=recent`,
+  ];
 
   const { chromium } = await playwright();
   const tarayici = await chromium.launch({ headless: true });
@@ -136,7 +141,7 @@ async function main() {
       await sayfa.waitForTimeout(2000 + Math.random() * 3000);
     }
 
-    try {
+    for (const threadsSayfa of threadsSayfalar) try {
       await sayfa.goto(threadsSayfa, { waitUntil: "domcontentloaded", timeout: 30000 });
       await sayfa.waitForSelector('a[href*="/post/"]', { timeout: 15000 }).catch(() => null);
       await sayfa.mouse.wheel(0, 2500);
@@ -160,13 +165,17 @@ async function main() {
       if (!l.length && /login/.test(sayfa.url())) durum.push("threads:dustu");
       for (const t of l.slice(0, 25)) {
         const url = `https://www.threads.com${t.link}`;
-        if (gorulen.has(url) || !KONU.test(t.metin) || t.metin.length < 80 || !tazeMi(t.zaman)) continue;
-        gorulen.add(url);
+        if (gorulen.has(url) || !KONU.test(t.metin) || t.metin.length < 80) continue;
         // Threads beğeni sayısı metnin sonundaki sayılardan (kesin değil); en büyüğünü al
         const sayilar = [...t.metin.matchAll(/(?:^|\n)(\d[\d.,]*\s*(?:K|B|bin|M)?)(?:\n|$)/gi)].map((m) => sayiCoz(m[1]));
-        yeni.push({ url, platform: "threads", yazar: t.link.split("/")[1].replace("@", ""), metin: t.metin.slice(0, 500), begeni: sayilar.length ? Math.max(...sayilar) : 0, goruldu: simdi, zaman: t.zaman });
+        const begeni = sayilar.length ? Math.max(...sayilar) : 0;
+        // Taze olmalı; çok beğenilmiş vitrin işleri 45 güne kadar alınır
+        if (!tazeMi(t.zaman) && !(begeni >= 300 && tazeMi(t.zaman, 45 * 24))) continue;
+        gorulen.add(url);
+        yeni.push({ url, platform: "threads", yazar: t.link.split("/")[1].replace("@", ""), metin: t.metin.slice(0, 500), begeni, goruldu: simdi, zaman: t.zaman });
       }
       durum.push(`threads:${l.length}`);
+      await sayfa.waitForTimeout(2000 + Math.random() * 3000);
     } catch (e) {
       durum.push(`threads:hata ${e instanceof Error ? e.message.slice(0, 60) : ""}`);
     }
