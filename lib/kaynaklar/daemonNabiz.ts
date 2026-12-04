@@ -101,3 +101,16 @@ export async function daemonSorunlari(): Promise<DaemonSorunu[]> {
   }
   return cikti;
 }
+
+/** QR ile eşleme: daemon her yeni QR'ı buraya yazar, yük ekranı resim olarak gösterir. */
+export const WA_QR_ANAHTAR = "whatsapp_qr";
+export async function waQrYaz(qr: string | null): Promise<void> {
+  if (!qr) {
+    await prisma.ayar.deleteMany({ where: { anahtar: WA_QR_ANAHTAR } }).catch(() => null);
+    return;
+  }
+  const deger = JSON.stringify({ qr, zaman: Date.now() });
+  await prisma.ayar
+    .upsert({ where: { anahtar: WA_QR_ANAHTAR }, update: { deger }, create: { anahtar: WA_QR_ANAHTAR, deger } })
+    .catch(() => null);
+}

@@ -30,7 +30,7 @@ import ExcelJS from "exceljs";
 import { rm } from "node:fs/promises";
 import { AYAR_ANAHTARLARI, ayarOku } from "@/lib/ayarlar";
 import { telegramGonder } from "@/lib/bildirim/telegram";
-import { nabizYaz, waYeniKodIstendiMi, type NabizDurum } from "@/lib/kaynaklar/daemonNabiz";
+import { nabizYaz, waQrYaz, waYeniKodIstendiMi, type NabizDurum } from "@/lib/kaynaklar/daemonNabiz";
 import { illeriBul } from "@/lib/iller";
 import { telefonlariCikar } from "@/lib/kaynaklar/onDedup";
 import { cepTelefonNormalize, rotaSatirSayisi } from "@/lib/kaynaklar/onFiltre";
@@ -83,6 +83,8 @@ const AUTH_DIR = process.env.WHATSAPP_AUTH_DIR || ".wa-oturum";
 const TEMIZLIK_DOSYA = `${AUTH_DIR.replace(/[\\/]+$/, "")}-temizlik.json`;
 const TEMIZLIK_MS = 3 * 60 * 60 * 1000;
 const TELEFON = (process.env.WHATSAPP_TELEFON || "").replace(/\D/g, "");
+/** Numara verilmemişse QR ile eşleşir (yük ekranında QR çıkar). */
+const QR_MODU = !/^\d{10,15}$/.test(TELEFON);
 const GRUP_ESITLEME_MS = 30 * 60 * 1000;
 const KANAL_TARAMA_MS = 10 * 60 * 1000;
 const KANAL_CEK_ADET = 30;
@@ -1172,10 +1174,6 @@ async function gorusmeGonder(sock: WASocket, mod: "oto" | "buton") {
 async function baglan(): Promise<void> {
   const { state, saveCreds } = await dosyaOturumu(AUTH_DIR);
 
-  if (!state.creds.registered && !/^\d{10,15}$/.test(TELEFON)) {
-    uyari("Oturum yok ve WHATSAPP_TELEFON tanımsız/geçersiz (örn. 905xxxxxxxxx). Çıkılıyor.");
-    process.exit(1);
-  }
 
   let version: [number, number, number] | undefined;
   try {
@@ -1249,7 +1247,21 @@ async function baglan(): Promise<void> {
   let bekciZamanlayici: ReturnType<typeof setInterval> | null = null;
 
   sock.ev.on("connection.update", async (u) => {
-    if (u.qr && !kodIstendi && !state.creds.registered) {
+    // WHATSAPP_TELEFON boşsa QR ile eşleme: QR yük ekranında resim olarak çıkar (WhatsApp Web gibi)
+    if (u.qr && QR_MODU && !state.creds.registered) {
+      await waQrYaz(u.qr);
+      if (!kodIstendi) {
+        kodIstendi = true;
+        eslemeKoduSayisi += 1;
+        log("QR hazır — yük ekranında okut.");
+        durumAyarla("ESLEME_BEKLIYOR", "QR hazır — yük ekranındaki QR'ı telefondan okut (WhatsApp → Bağlı cihazlar → Cihaz bağla)");
+        if (eslemeKoduSayisi === 1) {
+          await bildir(`<b>Yük Avcısı — WhatsApp QR hazır</b>
+Yük ekranını aç, QR'ı telefondan okut.`).catch(() => null);
+        }
+      }
+    }
+    if (u.qr && !QR_MODU && !kodIstendi && !state.creds.registered) {
       kodIstendi = true;
       eslemeKoduSayisi += 1;
       try {
@@ -1271,6 +1283,7 @@ async function baglan(): Promise<void> {
     if (u.connection === "open") {
       eslemeKoduSayisi = 0;
       kisitBildirildi = false;
+      await waQrYaz(null);
       log("Bağlandı.");
       durumAyarla("BAGLI", "Bağlı");
       if (sock.user?.id && (await numaraKaydet(sock.user.id).catch(() => false))) {

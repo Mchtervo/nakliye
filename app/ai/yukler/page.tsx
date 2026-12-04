@@ -30,6 +30,7 @@ import { panelTazeSinir, solukMu, yeniIlanSinir } from "@/lib/ilanTazelik";
 import { gorusmeSatiri } from "@/lib/kaynaklar/waGorusme";
 import { daemonSorunlari, eslemeKodu } from "@/lib/kaynaklar/daemonNabiz";
 import { whatsappYeniKodIste } from "@/app/ai-actions";
+import WaQr from "@/components/yuk/WaQr";
 import type { Prisma } from "@prisma/client";
 import { aracKonumu, aracYonleri, konumKosulu } from "@/lib/konum";
 import { yakaKaydaUygunMu } from "@/lib/istanbulYaka";
@@ -601,7 +602,9 @@ export default async function AiYuklerSayfasi({
         return (
           <div key={s.ad} className="rounded-2xl bg-[#fee2e2] px-4 py-3 text-[13px] text-[#7f1d1d]">
             <strong>{s.baslik}.</strong>{" "}
-            {kod ? (
+            {s.ad === "whatsapp" && /QR/.test(s.detay) ? (
+              <WaQr />
+            ) : kod ? (
               <>
                 <span className="mt-2 block select-all font-mono text-[26px] font-bold tracking-[0.2em]">{kod}</span>
                 <span className="block">
