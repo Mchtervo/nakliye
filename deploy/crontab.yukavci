@@ -69,6 +69,8 @@ GUVENLI=/home/yukavci/muhasebbe/deploy/cron/_guvenli.sh
 30 8 * * * /bin/bash $GUVENLI ilham-ozet.sh
 # "Peri'ye sor" kuyruğu — bekleyen konu varsa özel araştırma
 */2 * * * * /bin/bash $GUVENLI ilham-istek.sh
+# Sürekli takip — Peri'ye verilen her konu sırayla yeniden taranır (yeni uygulama / özellik / kod / görsel işler)
+45 10,15,21 * * * /bin/bash $GUVENLI ilham-takip.sh
 # Pazar 20:00 — "Haftanın efsaneleri" raporu (İlham Perisi)
 0 20 * * 0 /bin/bash $GUVENLI ilham-hafta.sh
 # İlham Perisi → GitHub hafızası (gizli depo) — saatte bir

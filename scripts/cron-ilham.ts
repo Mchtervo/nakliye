@@ -14,7 +14,10 @@ import { nobetKuyruktanDus, nobetOku } from "@/lib/ilhamNobet";
 /** "Peri'ye sor" turu: komut satırındaki konu (yoksa normal 4 saatlik tur). */
 /** Saatlik "hızlı sosyal tur": yalnız X + Threads'in son saatleri (derin tur 4 saatte bir ayrı). */
 const HIZLI = process.argv[2] === "--hizli";
-const KONU = HIZLI ? "" : process.argv.slice(2).join(" ").trim().slice(0, 200);
+/** Sürekli takip turu (cron-ilham-takip.ts): konu kapanmaz, her turda o konudaki YENİ işler aranır. */
+const TAKIP = process.env.ILHAM_TAKIP === "1";
+const TAKIP_BASLIK = (process.env.ILHAM_TAKIP_BASLIK || "").slice(0, 80);
+const KONU = HIZLI ? "" : process.argv.slice(2).join(" ").trim().slice(0, TAKIP ? 900 : 200);
 const DURAKLAT = () => path.join(ILHAM_DIR, "duraklat.json");
 
 const ENV_DOSYA = process.env.ILHAM_ENV || "/home/yukavci/.ilham.env";
@@ -72,7 +75,7 @@ async function main() {
   const odak = HIZLI
     ? "HIZLI SOSYAL TUR (yalnız X + Threads, son 1-3 saat): aşağıdaki 'Hızlı tur' talimatına göre çalış."
     : KONU
-      ? `Peri'ye sor: ${KONU}`
+      ? (TAKIP ? `Takip: ${TAKIP_BASLIK || KONU.slice(0, 80)}` : `Peri'ye sor: ${KONU}`)
       : ODAKLAR[tur % ODAKLAR.length];
   const projeler = ilhamProjeleri();
   // Öne çıkan proje: gün + tur ile döner, her proje gün içinde sıra alır ("genel" hariç)
@@ -175,6 +178,9 @@ THREADS ZORUNLU: bu turda en az 2 fikri Threads'ten getir (iyi paylaşım varsa)
 Her fikirde gördüğün paylaşımın linkini "paylasim" alanına yaz (asıl kaynak "url" alanında kalsın).
 Paylaşımın bahsettiği asıl kaynağa (GitHub / demo / blog) git ve doğrula. 3-8 fikir yeter; yalnız gerçekten etkileyici
 olanlar. Rakip takibi, GitHub listeleri, haber siteleri bu turda YOK. SADECE OKU — beğenme, takip, paylaşım yok.`
+    : TAKIP && KONU
+    ? `## SÜREKLİ TAKİP KONUSU (patron bu konuyu sürekli takip ettiriyor; daha önce araştırıldı): "${KONU}"
+Bu turda SADECE bu konuya odaklan ama YENİLİK ara: son günlerde (öncelik son 7-14 gün) topluluklarda (X, Threads, Reddit, GitHub, Product Hunt, Show HN, YouTube, LinkedIn, Türk girişimci toplulukları) insanların bu konuda yaptığı / paylaştığı YENİ uygulamalar, özellikler, kodlar, otomasyonlar, görsel ve video işleri. Her fikirde: kim ne yapmış (link), hangi özelliği / tekniği kullanmış ve bu özellik BİZİM hangi projemizde, nereye, nasıl eklenir — bize_fikir'de somut yaz (ör. "teklif sayfasına şu buton"). Herkesin bildiği eski / genel şeyleri ve daha önce getirilmiş linkleri getirme; gerçekten yeni bir şey yoksa az fikir getir, uydurma. 4-10 fikir; her birinin etiketlerine "takip" ve "${(TAKIP_BASLIK || KONU).slice(0, 30)}" ekle. Yukarıdaki genel odak ve öne çıkan proje kuralını bu tur için yok say.`
     : KONU
     ? `## ÖZEL ARAŞTIRMA (patron sordu): "${KONU}"\nBu turda SADECE bu konuya odaklan: dünyada bu konuda yapılmış en iyi / en çok ses getiren uygulamalar, GitHub projeleri (yıldız sayısıyla), X'te konuşulan örnekler, bunlar NASIL yapılmış (araç, model, mimari) ve biz bunu NASIL yaparız. 8-12 fikir getir; her birinin etiketlerine "${KONU.slice(0, 30)}" ekle. Yukarıdaki genel odak ve öne çıkan proje kuralını bu tur için yok say.`
     : "";
@@ -252,7 +258,7 @@ olanlar. Rakip takibi, GitHub listeleri, haber siteleri bu turda YOK. SADECE OKU
     return;
   }
   if (incelenecek.length) await nobetKuyruktanDus(incelenecek.map((p) => p.url)).catch(() => null);
-  const adet = await ilhamEkle(veri.fikirler, { tarih, odak, ozet: String(veri.ozet ?? "").slice(0, 600), sureSn, konu: KONU || undefined });
+  const adet = await ilhamEkle(veri.fikirler, { tarih, odak, ozet: String(veri.ozet ?? "").slice(0, 600), sureSn, konu: (TAKIP ? `takip: ${TAKIP_BASLIK}` : KONU) || undefined });
   console.log(`İlham turu bitti: ${adet} yeni fikir, ${sureSn} sn`);
   await oturumKontrol((veri as { oturum?: Record<string, string> }).oturum).catch(() => null);
   // Örnek görseller (kaynağın tanıtım görseli)
@@ -299,7 +305,7 @@ async function turBildirimi(adet: number) {
     return console.log(`İlham bildirimi (hızlı): ${n} cihaz`);
   }
   const n = await periBildir({
-    baslik: KONU ? `🔎 "${KONU.slice(0, 40)}" araştırması bitti: ${adet} fikir` : `💡 Yeni ilham: ${adet} fikir`,
+    baslik: TAKIP ? `🔁 Takip · ${TAKIP_BASLIK.slice(0, 40)}: ${adet} yeni şey` : KONU ? `🔎 "${KONU.slice(0, 40)}" araştırması bitti: ${adet} fikir` : `💡 Yeni ilham: ${adet} fikir`,
     metin: yeni.slice(0, 3).map((f) => `• ${f.baslik}`).join("\n"),
     url: adet === 1 ? `/peri?f=${yeni[0].id}` : "/peri",
   });

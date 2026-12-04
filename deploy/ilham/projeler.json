@@ -49,19 +49,26 @@
     "renk": "#059669",
     "ozet": "Aylık araç kiralama işi: müşteriye yapay zekâyla satış yapan asistan, teklif / randevu sayfaları, filo, cari, kârlılık ve Facebook'tan satılık araç avı.",
     "ozellikler": [
-      "Yapay zekâ satış asistanı (WhatsApp / mesaj), fotoğraflı teklif ve randevu",
-      "Filo, doluluk takvimi, teslim tutanağı, kârlılık",
-      "Müşteri cari ve ödemeler, günlük özet",
-      "Facebook Marketplace'ten uygun satılık araç bulma (araç avı)",
-      "Planlanan: sesli telefon asistanı"
+      "Yapay zekâ WhatsApp satış asistanı (otomatik cevap, takip, randevu kaydırma)",
+      "Fotoğraflı + PDF teklif linki, onay ve randevu sayfası",
+      "Sesli telefon asistanı (ElevenLabs, giden + gelen arama, WhatsApp numarası alma)",
+      "Sıcak müşteri puanı ve Telegram bildirimi",
+      "Başarı raporu (yapay zekâ önce/sonra, sunum modu)",
+      "Filo, doluluk takvimi, teslim tutanağı, kârlılık, cari",
+      "Facebook Marketplace araç avı"
     ],
     "dertler": [
       "daha çok kiralama",
+      "ilk cevap süresi uzun (ortanca 17 saat, hedef 1-5 dk)",
+      "WhatsApp kısıtlaması yemeden otomasyon (whatsapp-web köprüsü, Cloud API yok)",
+      "teklifi açıp onaylamayan / randevuya gelmeyen müşteri",
+      "kurumsal (şirket) müşteri bulmak",
+      "kiralama bitince yenileme ve Google yorumu",
+      "bu sistemi diğer araç kiralama firmalarına satmak / sunmak (başarı kanıtı)",
       "boş araç bırakmamak",
-      "müşteriye hızlı ve doğru fiyat",
       "iyi fiyatlı araç bulmak"
     ],
-    "teknoloji": "PHP, JSON, cPanel, Claude"
+    "teknoloji": "PHP, JSON, Hostinger, Claude API, ElevenLabs, whatsapp-web.js köprüsü, Telegram"
   },
   {
     "anahtar": "tft",
