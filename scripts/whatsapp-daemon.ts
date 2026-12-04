@@ -55,6 +55,7 @@ import {
   yanlisKanalDavetleriniDuzelt,
   yukGrubuAdiMi,
   waCikildiIsaretle,
+  waGirmeIsaretle,
   waCikisAdaylari,
   girilmeyecekGrupAdiMi,
   uyelikBitenleriKapat,
@@ -557,9 +558,18 @@ function yedekGonderenTelefonu(m: WAMessage): string | null {
 async function gruplardanCik(sock: WASocket) {
   try {
     let hak = await waCikisHakki();
-    if (hak <= 0) return;
+    // Tur başına en çok 1 çıkış: art arda çıkmak yeni numarada şüphe çeker
+    let buTur = 1;
     for (const aday of await waCikisAdaylari()) {
-      if (hak <= 0) return;
+      if (uyeJidler.size > 0 && !aday.hedef.endsWith("@newsletter") && !uyeJidler.has(aday.hedef)) {
+        // Üye değiliz (eski numaradan kalma kayıt): çıkmaya gerek yok, sadece bir daha girme
+        await waGirmeIsaretle(aday);
+        gruplar.delete(aday.hedef);
+        log(`Girilmeyecek (üye değiliz): ${aday.ad} (${aday.sebep ?? ""})`);
+        continue;
+      }
+      if (hak <= 0 || buTur <= 0) continue;
+      buTur -= 1;
       if (aday.hedef.endsWith("@newsletter")) await sock.newsletterUnfollow(aday.hedef);
       else await sock.groupLeave(aday.hedef);
       await waCikildiIsaretle(aday);

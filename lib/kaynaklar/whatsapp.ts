@@ -753,6 +753,32 @@ function yabanciBayrakVar(metin: string): boolean {
   return (metin.match(/[\u{1F1E6}-\u{1F1FF}]{2}/gu) ?? []).some((b) => b !== "🇹🇷");
 }
 
+/**
+ * Bölge dışı ağırlıklı grup: 7 günde en az 20 mesaj, yarısından çoğu bizim koridor/bölge dışında
+ * (Doğu, Güneydoğu, Antalya…), bölgemizden çıkan ilan ise %8'i geçmiyor → çık, bir daha girme.
+ */
+const BOLGE_GUN = 7;
+const BOLGE_MIN_MESAJ = 20;
+const BOLGE_DISI_ORAN = 0.5;
+const BOLGE_ICI_MAX_ORAN = 0.08;
+export function bolgeDisiHataMi(hata: string | null): boolean {
+  if (!hata) return false;
+  return (
+    hata.startsWith("KORIDOR_DISI_ROTA") ||
+    hata.startsWith("BOLGE_DISI") ||
+    hata.startsWith("JEV_KORIDOR") ||
+    hata.startsWith("Koridor") ||
+    hata.includes("bölge elemesi")
+  );
+}
+export function bolgeDisiGrupMu(ms: { islendi: boolean; hata: string | null }[]): { disi: number; ici: number } | null {
+  if (ms.length < BOLGE_MIN_MESAJ) return null;
+  const disi = ms.filter((m) => m.islendi && bolgeDisiHataMi(m.hata)).length;
+  const ici = ms.filter((m) => m.islendi && (m.hata === null || m.hata.startsWith("Kayıt adayıydı") || m.hata.startsWith("ROTA_DEDUP"))).length;
+  if (disi / ms.length >= BOLGE_DISI_ORAN && ici / ms.length <= BOLGE_ICI_MAX_ORAN) return { disi, ici };
+  return null;
+}
+
 function yararliHamMesajMi(m: { islendi: boolean; hata: string | null }): boolean {
   if (!m.islendi) return false;
   if (m.hata === null) return true;
@@ -790,6 +816,21 @@ export async function waCikisAdaylari(): Promise<WaCikisAdayi[]> {
         adaylar.push({ id: k.id, hedef: k.hedef, ad: k.ad, oran: 1, mesaj: ms.length, yarar: yararAd });
       }
       continue;
+    }
+    // Bölge dışı ağırlıklı (Doğu/Güneydoğu/Antalya…): 7 günlük mesajlara bak
+    {
+      const ms7 = await prisma.hamMesaj.findMany({
+        where: { kaynakId: k.id, createdAt: { gte: new Date(Date.now() - BOLGE_GUN * 86_400_000) } },
+        select: { hata: true, islendi: true },
+      });
+      const b = bolgeDisiGrupMu(ms7);
+      if (b) {
+        adaylar.push({
+          id: k.id, hedef: k.hedef, ad: k.ad, oran: 0.9, mesaj: ms7.length, yarar: b.ici,
+          sebep: `7 günde ${ms7.length} mesajın ${b.disi}'i bölgemiz dışında, bölgemizden yalnız ${b.ici} ilan`,
+        });
+        continue;
+      }
     }
     // Verimsiz: 7 günde çok mesaj, ama hiç yük (ne yeni ilan ne başka gruptaki ilanın tekrarı)
     if (k.createdAt < new Date(Date.now() - VERIMSIZ_GUN * 86_400_000)) {
@@ -854,6 +895,14 @@ export async function waCikildiIsaretle(aday: WaCikisAdayi): Promise<void> {
       durum: "PASIF",
       sonHata: aday.sebep ? `Çıkıldı: ${aday.sebep}` : `Çıkıldı: 3 günde ${aday.mesaj} mesajın %${Math.round(aday.oran * 100)}'i yurt dışı/kamyonet`,
     },
+  });
+}
+
+/** Üye olmadığımız (eski numaradan kalma) grubu çıkmadan pasif yap: davet gelse de girilmez. */
+export async function waGirmeIsaretle(aday: WaCikisAdayi): Promise<void> {
+  await prisma.ilanKaynagi.update({
+    where: { id: aday.id },
+    data: { aktif: false, durum: "PASIF", sonHata: `Girilmez: ${aday.sebep ?? "verimsiz grup"}` },
   });
 }
 
