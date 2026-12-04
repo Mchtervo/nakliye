@@ -204,16 +204,71 @@ export async function katilimHakkiVarMi(tip: WhatsappLinkTip = "grup"): Promise<
     );
     if (saat < 7) return false;
   }
+  const isinma = await numaraIsinmasi();
+  if (isinma.bekle) return false;
+  const sinir = Math.min(gunluk, tip === "grup" ? isinma.grup : isinma.kanal);
   const kayit = await prisma.ayar.findUnique({ where: { anahtar } });
   if (!kayit) return true;
   try {
-    const j = JSON.parse(kayit.deger) as { gun?: string; adet?: number; molaBitis?: number };
+    const j = JSON.parse(kayit.deger) as { gun?: string; adet?: number; molaBitis?: number; son?: number };
     if (j.molaBitis && Date.now() < j.molaBitis) return false;
+    // Isınmada iki katılım arası en az 75 dk (art arda giriş WhatsApp'ın en çok yakaladığı şey)
+    if (isinma.araMs && j.son && Date.now() - j.son < isinma.araMs) return false;
     if (j.gun !== bugunTr()) return true;
-    return (j.adet ?? 0) < gunluk;
+    return (j.adet ?? 0) < sinir;
   } catch {
     return true;
   }
+}
+
+/**
+ * Yeni numara ısınması (04.12.2026: eski numara otomatik yazınca kısıtlandı, yeni numara takıldı).
+ * Numara ilk bağlandığında WA_NUMARA kaydı açılır; ilk 6 saat hiç katılım yok, sonra kademeli artar.
+ */
+export const WA_NUMARA = "wa_numara";
+export async function numaraIsinmasi(): Promise<{ bekle: boolean; grup: number; kanal: number; araMs: number }> {
+  const k = await prisma.ayar.findUnique({ where: { anahtar: WA_NUMARA } });
+  let bas = 0;
+  try {
+    bas = k ? Number((JSON.parse(k.deger) as { baslangic?: number }).baslangic) || 0 : 0;
+  } catch {
+    bas = 0;
+  }
+  if (!bas) return { bekle: false, grup: 99, kanal: 99, araMs: 0 };
+  const saat = (Date.now() - bas) / 3600000;
+  if (saat < 6) return { bekle: true, grup: 0, kanal: 0, araMs: 0 };
+  if (saat < 24) return { bekle: false, grup: 3, kanal: 3, araMs: 75 * 60000 };
+  if (saat < 72) return { bekle: false, grup: 5, kanal: 6, araMs: 75 * 60000 };
+  if (saat < 168) return { bekle: false, grup: 8, kanal: 12, araMs: 45 * 60000 };
+  return { bekle: false, grup: 99, kanal: 99, araMs: 0 };
+}
+
+/** Numara son 14 günde değiştiyse true (DB'deki "takipte" kayıtları eski numaraya ait olabilir). */
+export async function yeniNumaraMi(): Promise<boolean> {
+  const k = await prisma.ayar.findUnique({ where: { anahtar: WA_NUMARA } });
+  try {
+    const bas = k ? Number((JSON.parse(k.deger) as { baslangic?: number }).baslangic) || 0 : 0;
+    return bas > 0 && Date.now() - bas < 14 * 86400000;
+  } catch {
+    return false;
+  }
+}
+
+/** Bağlanınca çağrılır: numara değiştiyse ısınmayı baştan başlatır. true = yeni numara. */
+export async function numaraKaydet(id: string): Promise<boolean> {
+  const no = id.split(":")[0].split("@")[0];
+  if (!no) return false;
+  const k = await prisma.ayar.findUnique({ where: { anahtar: WA_NUMARA } });
+  let eski = "";
+  try {
+    eski = k ? String((JSON.parse(k.deger) as { no?: string }).no || "") : "";
+  } catch {
+    eski = "";
+  }
+  if (eski === no) return false;
+  const deger = JSON.stringify({ no, baslangic: Date.now() });
+  await prisma.ayar.upsert({ where: { anahtar: WA_NUMARA }, update: { deger }, create: { anahtar: WA_NUMARA, deger } });
+  return true;
 }
 
 export async function katilimHakkiKullan(tip: WhatsappLinkTip = "grup"): Promise<void> {
@@ -229,7 +284,7 @@ export async function katilimHakkiKullan(tip: WhatsappLinkTip = "grup"): Promise
       adet = 0;
     }
   }
-  const deger = JSON.stringify({ gun, adet: adet + 1 });
+  const deger = JSON.stringify({ gun, adet: adet + 1, son: Date.now() });
   await prisma.ayar.upsert({
     where: { anahtar: KATILIM_ANAHTAR },
     update: { deger },

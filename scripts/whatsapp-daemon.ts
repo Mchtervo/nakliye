@@ -59,6 +59,8 @@ import {
   uyelikBitenleriKapat,
   waCikisHakki,
   waPasifGrupMu,
+  numaraKaydet,
+  yeniNumaraMi,
 } from "@/lib/kaynaklar/whatsapp";
 import {
   noktaEkle,
@@ -150,6 +152,8 @@ async function bildir(metin: string) {
 }
 
 let gruplar = new Map<string, number>();
+/** WhatsApp'ın verdiği GERÇEK üyelik listesi (DB'deki AKTIF kayıtlar eski numaradan kalmış olabilir). */
+let uyeJidler = new Set<string>();
 /** Kanal adı ve açıklaması. İlanda numara yoksa başlık/açıklamadaki irtibat kullanılır. */
 const kanalAdlari = new Map<string, string>();
 const kanalAciklamalari = new Map<string, string>();
@@ -200,6 +204,7 @@ async function gruplariEsitle(sock: WASocket) {
       ad: g.subject || "",
       uyeSayisi: g.size ?? g.participants?.length ?? null,
     }));
+    uyeJidler = new Set(liste.map((g) => g.jid));
     const yuk = await whatsappGruplariniEsitle(liste);
     gruplar = await aktifWhatsappGruplari();
     // Takipte görünen ama artık üyesi olmadığımız gruplar (yönetici çıkarmış / grup kapanmış)
@@ -486,7 +491,7 @@ async function kanallaraGir(sock: WASocket): Promise<void> {
         await davetKapat(aday.id, ad || "WA kanal", "Kanal bulunamadı");
         continue;
       }
-      if (gruplar.has(meta.id)) {
+      if (gruplar.has(meta.id) && !(await yeniNumaraMi())) {
         await davetKapat(aday.id, ad || "WA kanal", "Zaten takipte");
         continue;
       }
@@ -577,7 +582,7 @@ async function davetlereGir(sock: WASocket) {
     try {
       const bilgi = await sock.groupGetInviteInfo(aday.kod);
       const ad = (bilgi.subject || "").trim();
-      if (bilgi.id && gruplar.has(bilgi.id)) {
+      if (bilgi.id && uyeJidler.has(bilgi.id)) {
         await davetKapat(aday.id, ad || "WA grup", "Zaten üye olunan grup");
         continue;
       }
@@ -1268,6 +1273,13 @@ async function baglan(): Promise<void> {
       kisitBildirildi = false;
       log("Bağlandı.");
       durumAyarla("BAGLI", "Bağlı");
+      if (sock.user?.id && (await numaraKaydet(sock.user.id).catch(() => false))) {
+        log("Yeni numara: ısınma başladı (6 saat katılım yok, sonra kademeli).");
+        await bildir(
+          `<b>Yük Avcısı — yeni WhatsApp numarası bağlandı</b>
+İlk 6 saat gruplara girmez, sonra günde 3 → 5 → 8 grup, aralıklı. Ban yememek için.`
+        ).catch(() => null);
+      }
       const duzelen = await yanlisKanalDavetleriniDuzelt().catch(() => 0);
       if (duzelen) log(`Kanal davet düzeltildi: ${duzelen}`);
       await gruplariEsitle(sock);
