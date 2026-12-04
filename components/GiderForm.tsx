@@ -8,6 +8,7 @@ import { giderEkle, giderGuncelle, type FormSonuc } from "@/app/actions";
 import TutarKdvGirisi from "@/components/TutarKdvGirisi";
 import FisYukle from "@/components/FisYukle";
 import KategoriIkon from "@/components/gider/KategoriIkon";
+import SesleGir from "@/components/gider/SesleGir";
 import { gecerliKategoriMi, giderKategoriGruplari } from "@/lib/sabitler";
 import { kurustanGiris } from "@/lib/para";
 import type { AracSecenek } from "@/lib/aktifArac";
@@ -103,6 +104,47 @@ export default function GiderForm({
   const okumaNo = useRef(0);
   const formRef = useRef<HTMLFormElement>(null);
 
+  /** Fişten ya da sesten okunan alanları forma basar (yalnız boş alanlar). */
+  function sonucuUygula(r: FisSonucu, etiket: "Fiş" | "Ses") {
+    // Yalnız boş / dokunulmamış alanları doldur; kullanıcının yazdığı kalır
+    const alan = (ad: string) => formRef.current?.elements.namedItem(ad) as HTMLInputElement | null;
+    const bos = (ad: string) => !alan(ad)?.value.trim();
+    const yaz = (ad: string, deger: string) => {
+      const el = alan(ad);
+      if (el) el.value = deger;
+    };
+    const parca: string[] = [];
+    if (bos("tutar")) {
+      if (!duzenle && gecerliKategoriMi(r.kategori) && r.kategori !== "DIGER") setKategori(r.kategori);
+      setD((o) => ({
+        sayac: o.sayac + 1,
+        tutar: kurustanGiris(Math.round(r.toplamTutarTl! * 100)),
+        kdvli: r.kdvTutarTl ? true : undefined,
+        kdvDahilMi: r.kdvDahilMi,
+        yer: r.firmaAdi || undefined,
+      }));
+      parca.push("tutar");
+    } else if (r.firmaAdi) {
+      setD((o) => ({ ...o, yer: r.firmaAdi || undefined }));
+    }
+    if (r.tarih && /^\d{4}-\d{2}-\d{2}$/.test(r.tarih) && alan("tarih")?.value === (baslangic?.tarih || bugunTarih)) {
+      yaz("tarih", r.tarih);
+      parca.push("tarih");
+    }
+    if (r.litre && bos("litre")) {
+      // Litre alanı yakıt dışında yok; kategori yakıta dönecekse bir tik sonra yaz
+      const litre = String(r.litre).replace(".", ",");
+      setTimeout(() => bos("litre") && yaz("litre", litre), 0);
+      parca.push("litre");
+    }
+    if (r.firmaAdi && bos("aciklama")) yaz("aciklama", r.firmaAdi);
+    if (r.firmaAdi && alan("veresiyeYer") && bos("veresiyeYer")) yaz("veresiyeYer", r.firmaAdi);
+    setOkuma({
+      durum: "tamam",
+      mesaj: parca.length ? `${etiket === "Fiş" ? "Fişten" : "Sesten"} ${parca.join(", ")} dolduruldu — kontrol et.` : `${etiket} okundu; yazdıkların korunuyor.`,
+    });
+  }
+
   async function fisiOku(dosya: File | null) {
     const no = ++okumaNo.current;
     if (!dosya) return setOkuma(null);
@@ -118,43 +160,7 @@ export default function GiderForm({
       if (!r.okunabildi || !r.toplamTutarTl) {
         return setOkuma({ durum: "hata", mesaj: "Fiş net okunamadı — tutarı elle yaz, fotoğraf yine kaydolur." });
       }
-      // Yalnız boş / dokunulmamış alanları doldur; kullanıcının yazdığı kalır
-      const alan = (ad: string) => formRef.current?.elements.namedItem(ad) as HTMLInputElement | null;
-      const bos = (ad: string) => !alan(ad)?.value.trim();
-      const yaz = (ad: string, deger: string) => {
-        const el = alan(ad);
-        if (el) el.value = deger;
-      };
-      const parca: string[] = [];
-      if (bos("tutar")) {
-        if (!duzenle && gecerliKategoriMi(r.kategori) && r.kategori !== "DIGER") setKategori(r.kategori);
-        setD((o) => ({
-          sayac: o.sayac + 1,
-          tutar: kurustanGiris(Math.round(r.toplamTutarTl! * 100)),
-          kdvli: r.kdvTutarTl ? true : undefined,
-          kdvDahilMi: r.kdvDahilMi,
-          yer: r.firmaAdi || undefined,
-        }));
-        parca.push("tutar");
-      } else if (r.firmaAdi) {
-        setD((o) => ({ ...o, yer: r.firmaAdi || undefined }));
-      }
-      if (r.tarih && /^\d{4}-\d{2}-\d{2}$/.test(r.tarih) && alan("tarih")?.value === (baslangic?.tarih || bugunTarih)) {
-        yaz("tarih", r.tarih);
-        parca.push("tarih");
-      }
-      if (r.litre && bos("litre")) {
-        // Litre alanı yakıt dışında yok; kategori yakıta dönecekse bir tik sonra yaz
-        const litre = String(r.litre).replace(".", ",");
-        setTimeout(() => bos("litre") && yaz("litre", litre), 0);
-        parca.push("litre");
-      }
-      if (r.firmaAdi && bos("aciklama")) yaz("aciklama", r.firmaAdi);
-      if (r.firmaAdi && alan("veresiyeYer") && bos("veresiyeYer")) yaz("veresiyeYer", r.firmaAdi);
-      setOkuma({
-        durum: "tamam",
-        mesaj: parca.length ? `Fişten ${parca.join(", ")} dolduruldu — kontrol et.` : "Fiş okundu; yazdıkların korunuyor.",
-      });
+      sonucuUygula(r, "Fiş");
     } catch {
       if (no === okumaNo.current) setOkuma({ durum: "hata", mesaj: "Bağlantı yok — tutarı elle yaz." });
     }
@@ -206,6 +212,20 @@ export default function GiderForm({
             </div>
           )}
 
+          <div className="mb-3">
+            <SesleGir
+              onDurum={setOkuma}
+              onSonuc={(c) => {
+                if (!c.sonuc || !c.sonuc.okunabildi || !c.sonuc.toplamTutarTl) {
+                  setOkuma({ durum: "hata", mesaj: c.yazi ? `Anladığım: «${c.yazi}» — tutar çıkmadı, elle yaz.` : "Anlaşılmadı, tekrar dene." });
+                  return;
+                }
+                const alan = formRef.current?.elements.namedItem("aciklama") as HTMLInputElement | null;
+                if (alan && !alan.value.trim() && c.sonuc.aciklama) alan.value = c.sonuc.aciklama;
+                sonucuUygula(c.sonuc, "Ses");
+              }}
+            />
+          </div>
           <div id="fis">
             <FisYukle
               vurgulu={demirbas || kredi}

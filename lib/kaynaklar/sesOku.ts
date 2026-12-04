@@ -31,7 +31,15 @@ export function sesSayac(): { gun: string; adet: number } {
 export async function sesMetni(veri: Buffer, mime = "audio/ogg"): Promise<string | null> {
   adet += 1;
   const f = new FormData();
-  const uzanti = mime.includes("mp4") || mime.includes("m4a") ? "m4a" : mime.includes("mpeg") ? "mp3" : "ogg";
+  const uzanti = mime.includes("webm")
+    ? "webm"
+    : mime.includes("mp4") || mime.includes("m4a") || mime.includes("aac")
+      ? "m4a"
+      : mime.includes("mpeg")
+        ? "mp3"
+        : mime.includes("wav")
+          ? "wav"
+          : "ogg";
   f.append("file", new Blob([new Uint8Array(veri)], { type: mime.split(";")[0] }), `ses.${uzanti}`);
   f.append("model", "qwen3-asr-1.7b");
   f.append("language", "tr");
