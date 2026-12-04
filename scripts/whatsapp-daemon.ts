@@ -35,6 +35,7 @@ import { illeriBul } from "@/lib/iller";
 import { telefonlariCikar } from "@/lib/kaynaklar/onDedup";
 import { cepTelefonNormalize, rotaSatirSayisi } from "@/lib/kaynaklar/onFiltre";
 import { FOTO_MAX_BAYT, fotoMetni, fotoOkunabilir, fotoSayac } from "@/lib/kaynaklar/fotoOku";
+import { SES_MAX_BAYT, SES_MAX_SN, sesMetni, sesOkunabilir } from "@/lib/kaynaklar/sesOku";
 import { mesajlariKuyrugaAl, type GelenGrup } from "@/lib/kaynaklar/telegramUye";
 import {
   aktifWhatsappGruplari,
@@ -867,6 +868,38 @@ async function fotoIlanMetni(m: WAMessage): Promise<string | null> {
   }
 }
 
+const sesIstat = { denenen: 0, okunan: 0, hata: 0 };
+/** Sesli ilan (WhatsApp sesli mesaj) → yazı. Ses değilse / uzunsa / tavan dolduysa null. */
+async function sesIlanMetni(m: WAMessage): Promise<string | null> {
+  const ic = icMesajiAc(m.message) ?? m.message;
+  const ses = ic?.audioMessage;
+  if (!ses || !sesOkunabilir()) return null;
+  const sn = Number(ses.seconds ?? 0);
+  if (sn > SES_MAX_SN || Number(ses.fileLength ?? 0) > SES_MAX_BAYT) return null;
+  sesIstat.denenen += 1;
+  try {
+    const veri = (await Promise.race([
+      downloadMediaMessage(
+        { ...m, message: ic },
+        "buffer",
+        {},
+        aktifSock ? { logger: aktifSock.logger, reuploadRequest: aktifSock.updateMediaMessage } : undefined
+      ),
+      new Promise<never>((_, red) => setTimeout(() => red(new Error("ses indirme zaman aşımı")), 30_000)),
+    ])) as Buffer;
+    if (!veri || veri.length > SES_MAX_BAYT) return null;
+    const yazi = await sesMetni(veri, ses.mimetype || "audio/ogg");
+    if (!yazi) return null;
+    sesIstat.okunan += 1;
+    if (sesIstat.okunan % 10 === 1) log(`Sesli ilan okundu (${sesIstat.okunan}/${sesIstat.denenen}): ${yazi.slice(0, 80)}`);
+    return yazi;
+  } catch (e) {
+    sesIstat.hata += 1;
+    if (sesIstat.hata % 20 === 1) uyari("Ses okunamadı:", e instanceof Error ? ilkSatir(e.message) : e);
+    return null;
+  }
+}
+
 /** Teşhis sayaçları (saatlik log). */
 const akis = { grup: 0, cozulemedi: 0, metinsiz: 0, kurtarilan: 0, lidTel: 0, nedenler: new Map<string, number>() };
 /** Bağlı soket: gizli kimlik (LID) → telefon eşlemesi için. */
@@ -999,6 +1032,11 @@ async function mesajlariIsle(mesajlar: WAMessage[]) {
     ) {
       const fotoYazi = await fotoIlanMetni(m);
       if (fotoYazi) metin = fotoYazi;
+    }
+    // Sesli ilan: yazısı yoksa sesi yazıya çevir
+    if (!metin) {
+      const sesYazi = await sesIlanMetni(m);
+      if (sesYazi) metin = sesYazi;
     }
     if (!metin) continue;
     if (metin.length < 10 && illeriBul(metin).length === 0 && telefonlariCikar(metin).length === 0) continue;
@@ -1444,7 +1482,7 @@ async function main() {
   }, 60 * 60 * 1000);
   setInterval(() => void nabizYaz("whatsapp", durum, durumNot), 60 * 1000);
   setInterval(() => {
-    log(`Grup akışı (10 dk): gelen=${akis.grup} çözülemedi=${akis.cozulemedi} kurtarılan=${akis.kurtarilan} lidTel=${akis.lidTel} metinsiz=${akis.metinsiz} ${[...akis.nedenler].map(([k, v]) => `${k}:${v}`).join(",")}`);
+    log(`Grup akışı (10 dk): gelen=${akis.grup} çözülemedi=${akis.cozulemedi} kurtarılan=${akis.kurtarilan} lidTel=${akis.lidTel} metinsiz=${akis.metinsiz} ses=${sesIstat.okunan}/${sesIstat.denenen} ${[...akis.nedenler].map(([k, v]) => `${k}:${v}`).join(",")}`);
     akis.grup = 0;
     akis.cozulemedi = 0;
     akis.kurtarilan = 0;
