@@ -254,10 +254,8 @@ export async function ilanWaSor(id: number): Promise<{ ok: boolean; mesaj: strin
   if (!Number.isInteger(id) || id <= 0) return { ok: false, mesaj: "Geçersiz ilan." };
   const b = await aktifBaglam();
   if (b.rol !== "admin" || (await uyeMi())) return { ok: false, mesaj: "Otomatik sorma yalnız yönetici için." };
-  const { manuelSoruKuyrugaAl } = await import("@/lib/kaynaklar/waGorusme");
-  const r = await manuelSoruKuyrugaAl(id);
-  revalidatePath("/ai/yukler");
-  return r;
+  // Sunucu WhatsApp'ı yazmaz (03.12 kısıtlama). Buton artık kendi WhatsApp'ını açıyor.
+  return { ok: false, mesaj: "Otomatik yazma kapalı — kendi WhatsApp'ından yaz." };
 }
 
 export async function ilanBilgiSor(id: number): Promise<

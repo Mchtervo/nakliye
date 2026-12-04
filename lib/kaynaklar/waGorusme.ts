@@ -29,9 +29,10 @@ const MANUEL_SAYAC = "wa_manuel_gunluk";
 const MANUEL_BAYAT_MS = 3 * 60 * 60 * 1000;
 
 /** WHATSAPP_YAZMA: "1" = otomatik sorular, "buton" = yalnız patron butona basınca, boş = kapalı */
+// 03.12.2026: okuyan numaradan 4 otomatik mesaj → numara kısıtlandı (403). Patron kararı:
+// sunucu WhatsApp'ı ASLA yazmaz; yazmak isteyen butondan kendi WhatsApp'ıyla yazar.
 export function yazmaModu(): "kapali" | "oto" | "buton" {
-  const v = process.env.WHATSAPP_YAZMA;
-  return v === "1" ? "oto" : v === "buton" ? "buton" : "kapali";
+  return "kapali";
 }
 
 const YUK_TIPLERI: [RegExp, string][] = [
@@ -221,7 +222,7 @@ async function siradakiManuel(): Promise<Gonderilecek | null> {
 
 /** Yeni veya yenilenen numaralı ilanı soru kuyruğuna alır. Aynı ilana / aynı güne ikinci yok. */
 export async function gorusmeKuyrugaAl(ilanId: number): Promise<void> {
-  if (process.env.WHATSAPP_YAZMA !== "1") return;
+  if (yazmaModu() !== "oto") return;
   const ilan = await prisma.yukIlani.findUnique({ where: { id: ilanId } });
   if (!ilan) return;
   if (ilan.durum === "ELENDI" || ilan.durum === "YUKE_DONDU" || ilan.durum === "ALINDI") {
