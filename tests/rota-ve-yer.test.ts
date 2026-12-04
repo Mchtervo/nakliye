@@ -690,3 +690,17 @@ test("yurt dışı (Romanya, Bulgaristan, Rusya, small-caps bayrak) kesin elenir
     true
   );
 });
+
+test("acikYonBul: 'X yükleme' satırı alt satırdaki şehre kaymaz (04.12.2026 ters ilan)", () => {
+  assert.deepEqual(acikYonBul("Ankara Gölbaşı yükleme\nİstanbul Sultanbeyli Yük üstü hafif\n5363215390"), {
+    cikisIl: "Ankara",
+    varisIl: "İstanbul",
+  });
+  assert.deepEqual(acikYonBul("Manisa Kırkağaç yükleme\nİstanbul Kartal 1360 açık\n5363215390"), {
+    cikisIl: "Manisa",
+    varisIl: "İstanbul",
+  });
+  assert.deepEqual(acikYonBul("YÜKLEME: KONYA\nBOŞALTMA: BURSA"), { cikisIl: "Konya", varisIl: "Bursa" });
+  assert.deepEqual(acikYonBul("Bursa boşaltma\nKonya yükleme"), { cikisIl: "Konya", varisIl: "Bursa" });
+  assert.deepEqual(acikYonBul("İzmir iner\nAnkara 13.60 tır"), { cikisIl: "Ankara", varisIl: "İzmir" });
+});

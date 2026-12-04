@@ -229,6 +229,31 @@ export function satirYonuSec(
 }
 
 /**
+ * İki il AYRI satırlardaysa ve satırlardan biri yükleme / boşaltma işareti taşıyorsa yönü o satırdan çözer.
+ * Bir satırda tek il + "yükleme/yükler/çıkışlı" → o il çıkış; "boşaltma/iner/teslim" → o il varış.
+ */
+export function satirBazliYon(metin: string, ilkIl: string, sonIl: string): { cikisIl: string; varisIl: string } | null {
+  const satirlar = metin.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  if (satirlar.length < 2) return null;
+  const rolBul = (il: string): "cikis" | "varis" | null | undefined => {
+    const s = satirlar.filter((x) => {
+      const iller = [...new Set(illeriBul(x))];
+      return iller.length === 1 && iller[0] === il;
+    });
+    if (s.length !== 1) return undefined; // il tek başına tek bir satırda değil → bu yöntem karar vermez
+    const y = yuklemeIfadesiVarMi(s[0]!);
+    const i = indirmeIfadesiVarMi(s[0]!);
+    return y && !i ? "cikis" : i && !y ? "varis" : null;
+  };
+  const a = rolBul(ilkIl);
+  const b = rolBul(sonIl);
+  if (a === undefined || b === undefined) return null;
+  if ((a === "cikis" && b !== "cikis") || (b === "varis" && a !== "varis")) return { cikisIl: ilkIl, varisIl: sonIl };
+  if ((b === "cikis" && a !== "cikis") || (a === "varis" && b !== "varis")) return { cikisIl: sonIl, varisIl: ilkIl };
+  return null;
+}
+
+/**
  * Tek rotalı (2 illi) mesajda AÇIK yön işareti (-dan/-den, ok, YÜKLEME:/BOŞALTMA:, yükler/iner/teslim) varsa
  * kesin çıkış ve varış ilini döndürür; işaret yoksa null (modelin kararına dokunulmaz).
  */
@@ -245,6 +270,11 @@ export function acikYonBul(metin: string): { cikisIl: string; varisIl: string } 
       return { cikisIl: sol[0], varisIl: sag[0] };
     }
   }
+
+  // Satır bazlı: "ANKARA GÖLBAŞI YÜKLEME / İSTANBUL SULTANBEYLİ" — işaret kendi satırındaki şehre aittir.
+  // Düz metne çevirince "yükleme" alt satırdaki şehre yapışıp yönü ters çeviriyordu (04.12.2026 hatası).
+  const satirYon = satirBazliYon(metin, ilkIl, sonIl);
+  if (satirYon) return satirYon;
 
   const sade = sadelestir(metin);
   const kelimeler = sade.split(" ").filter(Boolean);
