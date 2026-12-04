@@ -276,7 +276,12 @@ export function acikYonBul(metin: string): { cikisIl: string; varisIl: string } 
   const satirYon = satirBazliYon(metin, ilkIl, sonIl);
   if (satirYon) return satirYon;
 
-  const sade = sadelestir(metin);
+  // İki şehir aynı satırdaysa ("ŞİLE - SÖKE", "Kırşehir mucurdan Bursa") yalnız o satıra bak:
+  // alt satırdaki tek başına "YÜKLEME / YÜKLER" ikinci şehre yapışıp yönü ters çevirmesin.
+  const rotaSatiri = satirlaraBol(metin)
+    // "İndirme Yeri : TUZLA+ERENLER" gibi çoklu boşaltma satırı rota satırı değildir
+    .find((x) => { const il = illeriBul(x); return il.includes(ilkIl) && il.includes(sonIl) && !/[+&]/.test(x); });
+  const sade = sadelestir(rotaSatiri ?? metin);
   const kelimeler = sade.split(" ").filter(Boolean);
   const idx = yerIndeksleriniBul(kelimeler, ilkIl, sonIl);
   if (!idx) return null;

@@ -703,4 +703,12 @@ test("acikYonBul: 'X yükleme' satırı alt satırdaki şehre kaymaz (04.12.2026
   assert.deepEqual(acikYonBul("YÜKLEME: KONYA\nBOŞALTMA: BURSA"), { cikisIl: "Konya", varisIl: "Bursa" });
   assert.deepEqual(acikYonBul("Bursa boşaltma\nKonya yükleme"), { cikisIl: "Konya", varisIl: "Bursa" });
   assert.deepEqual(acikYonBul("İzmir iner\nAnkara 13.60 tır"), { cikisIl: "Ankara", varisIl: "İzmir" });
+  // Aynı satırda rota + alt satırda tek başına "YÜKLEME": yön ters dönmemeli
+  assert.deepEqual(
+    acikYonBul("Yükleme Yeri : *ESENYURT*\nİndirme Yeri : *TUZLA+ERENLER*\nAraç Türü : *TENTELİ TIR*"),
+    { cikisIl: "İstanbul", varisIl: "Sakarya" },
+  );
+  const sile = acikYonBul("ŞİLE - SÖKE\nYARIN YÜKLEME");
+  assert.ok(sile === null || sile.cikisIl === "İstanbul", JSON.stringify(sile));
+  assert.deepEqual(acikYonBul("Kırşehir mucurdan Bursa\n13.60 tır seri yükleme"), { cikisIl: "Kırşehir", varisIl: "Bursa" });
 });
