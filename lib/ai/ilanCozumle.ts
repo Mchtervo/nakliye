@@ -652,9 +652,9 @@ export type CozumFiltre = {
 
 /** Ayar: ilan okuma modeli. "evren:<model>" → önce EVREN (ücretsiz), olmazsa nano. Boş → nano. */
 export const ILAN_MODELI_ANAHTAR = "ai_ilan_modeli";
-const EVREN_ZAMAN_ASIMI_MS = 30_000;
+const EVREN_ZAMAN_ASIMI_MS = 12_000;
 /** EVREN'de mesajlar tek tek gider; aynı anda en çok bu kadarı (gateway'i boğmasın). */
-const EVREN_ESZAMANLI = 2;
+const EVREN_ESZAMANLI = 4;
 /**
  * EVREN mola şalteri: 429 (çok istek) ya da üst üste zaman aşımında EVREN birkaç dakika
  * hiç denenmez, ilanlar doğrudan yedek modele gider (her biri 30 sn bekleyip düşmesin).
@@ -684,7 +684,7 @@ function evrenMolaVer(neden: string): void {
  * Gecikme tavanı: kuyrukta bu kadar dakikadan eski mesaj varsa EVREN denenmez,
  * doğrudan nano (kuyruk birikmesin; hedef: ilan en geç ~10 dk içinde listede).
  */
-const EVREN_MAX_KUYRUK_DK = 7;
+const EVREN_MAX_KUYRUK_DK = 2;
 let kuyrukYasOnbellek: { dk: number; zaman: number } | null = null;
 
 /** İşlenebilir (deneme hakkı olan) en eski bekleyen mesajın yaşı, dakika. */

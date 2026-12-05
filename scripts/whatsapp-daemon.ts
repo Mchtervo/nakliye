@@ -56,6 +56,7 @@ import {
   yukGrubuAdiMi,
   waCikildiIsaretle,
   waGirmeIsaretle,
+  kanalVerimleri,
   waCikisAdaylari,
   girilmeyecekGrupAdiMi,
   uyelikBitenleriKapat,
@@ -88,10 +89,12 @@ const TELEFON = (process.env.WHATSAPP_TELEFON || "").replace(/\D/g, "");
 /** Numara verilmemişse QR ile eşleşir (yük ekranında QR çıkar). */
 const QR_MODU = !/^\d{10,15}$/.test(TELEFON);
 const GRUP_ESITLEME_MS = 30 * 60 * 1000;
-const KANAL_TARAMA_MS = 10 * 60 * 1000;
+const KANAL_TARAMA_MS = 5 * 60 * 1000;
 const KANAL_CEK_ADET = 30;
 /** Tur başına kanal: 160+ kanal ~30 dk'da bir dolaşılır (eskiden 25 → ~66 dk, çok paylaşan kanalda ilan kaçıyordu). */
-const KANAL_TARAMA_TAVAN = 60;
+const KANAL_TARAMA_TAVAN = 30;
+/** Her turda mutlaka okunan en verimli kanal sayısı (geri kalanı sırayla dolaşılır). */
+const KANAL_VERIMLI_HER_TUR = 20;
 /** Cevapsız kanal sorgusu 60 sn beklemesin; tur 10 dk'yı aşmasın. */
 const KANAL_SORGU_MS = 15_000;
 const KANAL_PARALEL = 6;
@@ -452,9 +455,18 @@ async function kanallariTaraTur(sock: WASocket): Promise<void> {
 
   // Hep aynı ilk 25 kanal okunuyordu; sıra her turda kayar, hepsi sırayla okunur
   const tumKanallar = [...gruplar.keys()].filter(kanalJidMi);
-  if (kanalSira >= tumKanallar.length) kanalSira = 0;
-  const jidler = [...tumKanallar.slice(kanalSira), ...tumKanallar.slice(0, kanalSira)].slice(0, KANAL_TARAMA_TAVAN);
-  kanalSira += jidler.length;
+  // İlan çıkaran kanallar her turda (5 dk) okunsun; eskiden 365 kanal sırayla dönünce iyi kanala saatte bir sıra geliyordu
+  const verim = await kanalVerimleri(tumKanallar.map((j) => gruplar.get(j) ?? 0)).catch(() => new Map<number, number>());
+  const verimli = tumKanallar
+    .filter((j) => (verim.get(gruplar.get(j) ?? 0) ?? 0) > 0)
+    .sort((a, b) => (verim.get(gruplar.get(b) ?? 0) ?? 0) - (verim.get(gruplar.get(a) ?? 0) ?? 0))
+    .slice(0, KANAL_VERIMLI_HER_TUR);
+  const verimliSet = new Set(verimli);
+  const digerleri = tumKanallar.filter((j) => !verimliSet.has(j));
+  if (kanalSira >= digerleri.length) kanalSira = 0;
+  const sirali = [...digerleri.slice(kanalSira), ...digerleri.slice(0, kanalSira)].slice(0, Math.max(0, KANAL_TARAMA_TAVAN - verimli.length));
+  kanalSira += sirali.length;
+  const jidler = [...verimli, ...sirali];
   if (jidler.length === 0) {
     log(`Kanal taraması: takip=${bulunan} yükKanalı=0`);
     return;

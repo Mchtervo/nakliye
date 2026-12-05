@@ -914,3 +914,19 @@ export async function waPasifGrupMu(jid: string): Promise<boolean> {
   });
   return k?.durum === "PASIF";
 }
+
+/** Kanal önceliği: son 3 günde ilana dönüşen mesaj sayısı (kaynakId → adet). Verimli kanal her turda okunur. */
+export async function kanalVerimleri(kaynakIdler: number[]): Promise<Map<number, number>> {
+  if (kaynakIdler.length === 0) return new Map();
+  const satir = await prisma.hamMesaj.groupBy({
+    by: ["kaynakId"],
+    where: {
+      kaynakId: { in: kaynakIdler },
+      createdAt: { gte: new Date(Date.now() - 3 * 86_400_000) },
+      islendi: true,
+      OR: [{ hata: null }, { hata: { startsWith: "ROTA_DEDUP" } }, { hata: { startsWith: "Kayıt adayıydı" } }],
+    },
+    _count: { _all: true },
+  });
+  return new Map(satir.filter((s) => s.kaynakId != null).map((s) => [s.kaynakId as number, s._count._all]));
+}
