@@ -212,6 +212,21 @@ async function githubDogrula(url: string): Promise<{ durum: "yok" | "eski" | "ta
   }
 }
 
+const BOS_KELIME = new Set("ve ile için bir bu şu da de ki gibi daha çok en olan yapay zeka zekâ ai the and for with a an of to in on using claude yeni new tool araç".split(" "));
+/** Benzerlik için anlamlı kelimeler (küçük harf, 3+ harf, bağlaç ve genel kelimeler hariç) */
+export function icerikKelimeleri(s: string): Set<string> {
+  return new Set(
+    s.toLocaleLowerCase("tr-TR").replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter((w) => w.length >= 3 && !BOS_KELIME.has(w))
+  );
+}
+/** İki kelime kümesinin örtüşmesi: ortak / küçük kümenin boyu (0-1) */
+export function benzerlik(a: Set<string>, b: Set<string>): number {
+  if (!a.size || !b.size) return 0;
+  let ortak = 0;
+  for (const w of a) if (b.has(w)) ortak += 1;
+  return ortak / Math.min(a.size, b.size);
+}
+
 const KATEGORI: IlhamKategori[] = ["claude", "github", "x", "dunya"];
 const sinirla = (n: unknown) => Math.min(5, Math.max(1, Math.round(Number(n) || 3)));
 const metin = (v: unknown, uz: number) => (typeof v === "string" ? v.trim().slice(0, uz) : "");
@@ -226,6 +241,7 @@ export async function ilhamEkle(ham: unknown[], tur: Omit<IlhamTur, "adet">): Pr
   const simdi = new Date().toISOString();
   const yeni: IlhamFikir[] = [];
   let atilan = 0;
+  const benzerler = mevcut.slice(-1500).map((f) => icerikKelimeleri(`${f.baslik} ${(f.ne_yapmislar ?? "").slice(0, 300)}`));
   for (const h of ham) {
     if (!h || typeof h !== "object") continue;
     const o = h as Record<string, unknown>;
@@ -234,6 +250,12 @@ export async function ilhamEkle(ham: unknown[], tur: Omit<IlhamTur, "adet">): Pr
     if (!/^https:\/\/\S+$/i.test(url) || !baslik) continue;
     const anahtarUrl = kanonikLink(url, baslik);
     if (gorulen.has(anahtarUrl) || gorulen.has(norm(baslik))) continue;
+    // Aynı içerik başka linkle / başka başlıkla gelmesin (aynı araç, aynı yöntem): kelime benzerliği
+    const kel = icerikKelimeleri(`${baslik} ${metin(o.ne_yapmislar, 300)}`);
+    if (kel.size >= 4 && benzerler.some((b) => benzerlik(kel, b) >= 0.38)) {
+      atilan += 1;
+      continue;
+    }
     // Paralı hazır ürün: yalnız "aynısını kendimiz şöyle yaparız" tarifi varsa kabul
     const parali = o.parali === true || o.parali === "true";
     const kendimiz = metin(o.kendimiz_yapariz, 900);
@@ -264,6 +286,7 @@ export async function ilhamEkle(ham: unknown[], tur: Omit<IlhamTur, "adet">): Pr
     if (paylasim) paylasimlar.add(kanonikLink(paylasim));
     gorulen.add(anahtarUrl);
     gorulen.add(norm(baslik));
+    benzerler.push(kel);
     const kat = String(o.kategori ?? "").toLowerCase() as IlhamKategori;
     const f: IlhamFikir = {
       id: `${Date.now().toString(36)}-${yeni.length}`,

@@ -73,6 +73,12 @@ async function main() {
     console.log("Takip: aktif konu yok");
     return;
   }
+  // Her konu günde bir kez: en eskisi de son 20 saatte tarandıysa bu saat boş geç (kotayı yemesin)
+  if (aday.son_tur && Date.now() - new Date(aday.son_tur).getTime() < 20 * 3600 * 1000) {
+    yaz(liste);
+    console.log("Takip: bütün konular bugün tarandı");
+    return;
+  }
   aday.son_tur = new Date().toISOString();
   yaz(liste);
   console.log(`Takip turu: ${aday.baslik}`);
