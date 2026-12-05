@@ -212,7 +212,7 @@ export async function katilimHakkiVarMi(tip: WhatsappLinkTip = "grup"): Promise<
   try {
     const j = JSON.parse(kayit.deger) as { gun?: string; adet?: number; molaBitis?: number; son?: number };
     if (j.molaBitis && Date.now() < j.molaBitis) return false;
-    // Isınmada iki katılım arası en az 75 dk (art arda giriş WhatsApp'ın en çok yakaladığı şey)
+    // Isınmada iki katılım arası bekleme (art arda giriş WhatsApp'ın en çok yakaladığı şey)
     if (isinma.araMs && j.son && Date.now() - j.son < isinma.araMs) return false;
     if (j.gun !== bugunTr()) return true;
     return (j.adet ?? 0) < sinir;
@@ -238,8 +238,9 @@ export async function numaraIsinmasi(): Promise<{ bekle: boolean; grup: number; 
   const saat = (Date.now() - bas) / 3600000;
   if (saat < 6) return { bekle: true, grup: 0, kanal: 0, araMs: 0 };
   if (saat < 24) return { bekle: false, grup: 3, kanal: 3, araMs: 75 * 60000 };
-  if (saat < 72) return { bekle: false, grup: 5, kanal: 6, araMs: 75 * 60000 };
-  if (saat < 168) return { bekle: false, grup: 8, kanal: 12, araMs: 45 * 60000 };
+  // 05.12: kullanıcı isteği — elle katılım yerine program girsin, daha hızlı (hız sınırı gelirse o gün durur)
+  if (saat < 72) return { bekle: false, grup: 12, kanal: 10, araMs: 20 * 60000 };
+  if (saat < 168) return { bekle: false, grup: 12, kanal: 15, araMs: 15 * 60000 };
   return { bekle: false, grup: 99, kanal: 99, araMs: 0 };
 }
 
