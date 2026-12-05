@@ -930,3 +930,22 @@ export async function kanalVerimleri(kaynakIdler: number[]): Promise<Map<number,
   });
   return new Map(satir.filter((s) => s.kaynakId != null).map((s) => [s.kaynakId as number, s._count._all]));
 }
+
+/** Son 14 günde ilan çıkarmış kanal kayıtları (en verimli önce): yeni numarada takip edilmeyenleri yeniden takip etmek için. */
+export async function verimliKanalKayitlari(): Promise<{ id: number; jid: string; ad: string; ilan: number }[]> {
+  const kanallar = await prisma.ilanKaynagi.findMany({
+    where: { tur: WHATSAPP_GRUP, hedef: { endsWith: "@newsletter" }, durum: "AKTIF" },
+    select: { id: true, hedef: true, ad: true },
+  });
+  if (kanallar.length === 0) return [];
+  const satir = await prisma.hamMesaj.groupBy({
+    by: ["kaynakId"],
+    where: { kaynakId: { in: kanallar.map((k) => k.id) }, createdAt: { gte: new Date(Date.now() - 14 * 86_400_000) }, islendi: true, hata: null },
+    _count: { _all: true },
+  });
+  const say = new Map(satir.map((s) => [s.kaynakId as number, s._count._all]));
+  return kanallar
+    .map((k) => ({ id: k.id, jid: k.hedef, ad: k.ad, ilan: say.get(k.id) ?? 0 }))
+    .filter((k) => k.ilan >= 10)
+    .sort((a, b) => b.ilan - a.ilan);
+}

@@ -57,6 +57,7 @@ import {
   waCikildiIsaretle,
   waGirmeIsaretle,
   kanalVerimleri,
+  verimliKanalKayitlari,
   waCikisAdaylari,
   girilmeyecekGrupAdiMi,
   uyelikBitenleriKapat,
@@ -438,6 +439,20 @@ async function kanallariTaraTur(sock: WASocket): Promise<void> {
       if (k.ad && !yukGrubuAdiMi(k.ad) && !yukGrubuAdiMi(k.aciklama) && !numaraAdi) continue;
       yukKanali += 1;
       await kanalKaydet(k.jid, k.ad || null, k.aciklama || null);
+    }
+    // Eski numaranın ilan çıkaran kanalları yeni numarada takip edilmiyorsa yeniden takip et (kanal hakkıyla, tur başına 1)
+    try {
+      const takipte = new Set(liste.map((k) => k.jid));
+      for (const k of await verimliKanalKayitlari()) {
+        if (takipte.has(k.jid)) continue;
+        if (!(await katilimHakkiVarMi("kanal"))) break;
+        await sock.newsletterFollow(k.jid);
+        await katilimHakkiKullan("kanal");
+        log(`Kanal yeniden takip edildi: ${k.ad} (14 günde ${k.ilan} ilan)`);
+        break;
+      }
+    } catch (e) {
+      uyari("Verimli kanal takip edilemedi:", e instanceof Error ? e.message.slice(0, 160) : e);
     }
     if (bulunan > 0 && yukKanali === 0) {
       log(
