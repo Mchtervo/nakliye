@@ -4,6 +4,7 @@ import { anaPrisma } from "@/lib/prismaAna";
 import { uyeIlanDurumlari, yuklerAcikMi } from "@/lib/uyeIlan";
 import { kisiselEngelliler, numaraAnahtari, yanlisNumaralar } from "@/lib/kaynaklar/yanlisNumara";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { kurustanGiris, tlYaz } from "@/lib/para";
 import { aiTercihleriOku } from "@/lib/ayarlar";
 import { koridorBakimGaranti } from "@/lib/ayarlarBakim";
@@ -134,6 +135,16 @@ export default async function AiYuklerSayfasi({
   }>;
 }) {
   const sp = await searchParams;
+  // Parametresiz açılışta (menüden / geri dönüşte) son yapılan aramaya dön
+  if (Object.keys(sp).length === 0) {
+    const son = (await cookies()).get("yb_son")?.value;
+    if (son) {
+      const q = new URLSearchParams(son);
+      const temiz = new URLSearchParams();
+      for (const k of ["sekme", "nereden", "nereye"]) { const d = q.get(k); if (d) temiz.set(k, d.slice(0, 60)); }
+      if (temiz.get("nereden") || temiz.get("nereye")) redirect(`/ai/yukler?${temiz.toString()}`);
+    }
+  }
   // Üye: ilanlar ortak listeden (ana şema) salt okunur gelir; takip/gizleme
   // üyenin kendi defterinde. Yöneticinin ilan durumları, görüşmeleri, Telegram
   // kimlikleri üyeye geçmez.

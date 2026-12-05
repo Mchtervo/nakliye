@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { m } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition, type ReactNode } from "react";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { VARSAYILAN_KORIDOR_ILLER } from "@/lib/koridor";
 
 const HIZLI_SEHIRLER = [
@@ -82,6 +82,15 @@ export default function AramaTepsisi({
     gezinmeBaslat();
     baslat(() => router.push(`/ai/yukler?${p.toString()}`));
   }
+
+  // Son aramayı hatırla: ilana girip çıkınca / sayfaya dönünce aynı arama gelsin (6 saat)
+  useEffect(() => {
+    const p = new URLSearchParams();
+    p.set("sekme", sekme);
+    if (nereden) p.set("nereden", nereden);
+    if (nereye) p.set("nereye", nereye);
+    document.cookie = `yb_son=${encodeURIComponent(p.toString())}; path=/; max-age=${6 * 3600}; samesite=lax`;
+  }, [sekme, nereden, nereye]);
 
   const filtreVar = Boolean(nereden || nereye);
 

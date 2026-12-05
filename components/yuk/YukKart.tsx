@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { AnimatePresence, m } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { ilanBakildi, ilanDurumGuncelle, ilanIletisimeGecildi, ilanSikayetEt, ilanSil, ilanYanlisNumara } from "@/app/ai-actions";
 import BilgiSorButonu from "@/components/BilgiSorButonu";
@@ -500,6 +500,22 @@ function IlanDetay({
       window.removeEventListener("keydown", tus);
     };
   }, [acik, kapat]);
+
+  // Telefonun "geri" tuşu sayfadan çıkmasın, yalnız detayı kapatsın (arama korunur)
+  const kapatRef = useRef(kapat);
+  useEffect(() => { kapatRef.current = kapat; }, [kapat]);
+  useEffect(() => {
+    if (!acik) return;
+    window.history.pushState({ ...(window.history.state ?? {}), ilanDetay: true }, "");
+    let geriyleKapandi = false;
+    const geri = () => { geriyleKapandi = true; kapatRef.current(); };
+    window.addEventListener("popstate", geri);
+    return () => {
+      window.removeEventListener("popstate", geri);
+      // Ekrandaki "Geri" düğmesiyle kapandıysa eklenen geçmiş kaydını geri al
+      if (!geriyleKapandi && window.history.state?.ilanDetay) window.history.back();
+    };
+  }, [acik]);
 
   if (!hazir) return null;
 
