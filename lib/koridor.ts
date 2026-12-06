@@ -16,7 +16,7 @@ export const VARSAYILAN_KORIDOR_ILLER: readonly string[] = [
   "Ankara", "Kırıkkale", "Çankırı", "Kırşehir", "Yozgat", "Aksaray", "Eskişehir",
   "Konya", "Nevşehir", "Kayseri", "Niğde", "Karaman",
   // Batı Karadeniz (Ankara–İstanbul yolu ve yakını)
-  "Bolu", "Düzce", "Zonguldak", "Karabük", "Bartın", "Kastamonu", "Çorum",
+  "Bolu", "Düzce", "Zonguldak", "Karabük", "Kastamonu", "Çorum",
   // Marmara (Trakya ve Çanakkale hariç)
   "İstanbul", "Kocaeli", "Sakarya", "Bilecik", "Bursa", "Yalova", "Balıkesir",
   // Ege
@@ -31,6 +31,7 @@ export const CIKARILAN_KORIDOR_ILLER = [
   "Çanakkale",
   "Malatya",
   "Samsun",
+  "Bartın", // 06.12.2026 kullanıcı isteği
 ] as const;
 
 /** Virgüllü / satırlı ham metinden geçerli il listesi. */
