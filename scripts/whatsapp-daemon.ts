@@ -32,6 +32,7 @@ import { AYAR_ANAHTARLARI, ayarOku } from "@/lib/ayarlar";
 import { telegramGonder } from "@/lib/bildirim/telegram";
 import { nabizYaz, waQrYaz, waYeniKodIstendiMi, type NabizDurum } from "@/lib/kaynaklar/daemonNabiz";
 import { illeriBul } from "@/lib/iller";
+import { koridorIlleriCozumle } from "@/lib/koridor";
 import { telefonlariCikar } from "@/lib/kaynaklar/onDedup";
 import { cepTelefonNormalize, rotaSatirSayisi } from "@/lib/kaynaklar/onFiltre";
 import { FOTO_MAX_BAYT, fotoMetni, fotoOkunabilir, fotoSayac } from "@/lib/kaynaklar/fotoOku";
@@ -646,6 +647,18 @@ async function davetlereGir(sock: WASocket) {
         await davetKapat(aday.id, ad || "WA grup", `${red} — girilmedi`);
         log(`Atlandı (${red}): ${ad || aday.kod}`);
         continue;
+      }
+      // Adında yalnız koridor dışı il geçen grup (ör. "Denizli Nakliye"): günlük hakkı harcamasın
+      if (!aday.elle) {
+        const iller = [...new Set(illeriBul(ad, { sadeceIlAdi: true }))];
+        if (iller.length > 0) {
+          const koridor = new Set(koridorIlleriCozumle(await ayarOku(AYAR_ANAHTARLARI.aiKoridorIller)));
+          if (koridor.size > 0 && !iller.some((il) => koridor.has(il))) {
+            await davetKapat(aday.id, ad, `Koridor dışı il grubu (${iller.join(", ")}) — girilmedi`);
+            log(`Atlandı (koridor dışı il: ${iller.join(", ")}): ${ad}`);
+            continue;
+          }
+        }
       }
       if (!aday.elle && !yukGrubuAdiMi(ad) && !yukGrubuAdiMi(aciklama)) {
         await davetKapat(aday.id, ad || "adsız grup", "Yük grubu değil — girilmedi");

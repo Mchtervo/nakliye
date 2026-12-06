@@ -277,7 +277,7 @@ const KORIDOR_BASLIK_KELIMELER = [
   "dilovasi", "cayirova", "adapazari", "anadolu", "kartal",
   "maltepe", "umraniye", "dudullu",
   "konya", "bursa", "adana", "mersin", "kayseri", "eskisehir",
-  "izmir", "antalya", "afyon", "denizli", "manisa", "corum",
+  "izmir", "afyon", "manisa", "corum",
   "aksaray", "hatay", "iskenderun",
 ];
 
@@ -287,6 +287,7 @@ const KORIDOR_BASLIK_KELIMELER = [
  */
 const KATILIM_DISI_IL_KELIMELER = [
   "sivas", "canakkale", "malatya", "samsun",
+  "bartin", "karabuk", "kastamonu", "yalova", "nevsehir", "denizli", "antalya", "isparta", "burdur",
   "elazig", "diyarbakir", "erzurum", "sanliurfa", "trabzon",
   "mardin", "sirnak", "hakkari",
   "edirne", "kirklareli", "tekirdag",
