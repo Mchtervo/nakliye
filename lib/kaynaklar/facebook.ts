@@ -1073,6 +1073,11 @@ export const FB_KESIF_SORGULARI: readonly string[] = [
   "istanbul çıkışlı tır yük",
   "dilovası şekerpınar tır yük",
   "istanbul ankara tır yük",
+  "ankara istanbul gebze yük",
+  "bolu düzce tır yük",
+  "sakarya hendek akyazı tır yük",
+  "ankara sincan ostim tır yük",
+  "ankara çıkışlı tır yük",
   "türkiye tır yük ilanları",
   "nakliye yük ilanları",
   "tır kamyon yük paylaşım",
@@ -1097,8 +1102,8 @@ export const FB_KESIF_SORGULARI: readonly string[] = [
 ];
 
 /** "42,5 B üye", "12B üye", "1,2 Mn üye", "3.400 üye" → yaklaşık üye sayısı. */
-/** İstanbul Anadolu yakası / Kocaeli grubu mu (dönüş yükü için katılımda öne alınır) */
-export const ANADOLU_YAKASI_ADI = /tuzla|orhanl[ıi]|pendik|kartal|maltepe|dudullu|[üu]mraniye|samand[ıi]ra|sancaktepe|anadolu\s*yaka|kurtk[öo]y|gebze|dilovas[ıi]|[şs]ekerp[ıi]nar|[çc]ay[ıi]rova|dar[ıi]ca|kocaeli|izmit/i;
+/** Ankara–İstanbul hattı grubu mu (Ankara, Bolu, Düzce, Sakarya, Kocaeli, İstanbul Anadolu): katılımda öne alınır */
+export const ANADOLU_YAKASI_ADI = /ankara|sincan|ostim|[ıi]vedik|bolu|d[üu]zce|sakarya|adapazar|hendek|akyaz[ıi]|tuzla|orhanl[ıi]|pendik|kartal|maltepe|dudullu|[üu]mraniye|samand[ıi]ra|sancaktepe|anadolu\s*yaka|kurtk[öo]y|gebze|dilovas[ıi]|[şs]ekerp[ıi]nar|[çc]ay[ıi]rova|dar[ıi]ca|kocaeli|izmit/i;
 
 export function fbUyeSayisiCoz(metin: string): number | null {
   if (!metin) return null;
