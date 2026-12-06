@@ -81,6 +81,8 @@ GUVENLI=/home/yukavci/muhasebbe/deploy/cron/_guvenli.sh
 15 2 * * * /bin/bash $GUVENLI ilham-wiki.sh
 # İlan okuma doğruluk testi: dünkü 25 ilanı güçlü modele baştan okutup karşılaştırır
 45 1 * * * /bin/bash $GUVENLI ilan-dogruluk.sh
+# Eleme denetimi: dün elenen mesajlarda kaçan koridor tır yükü (pazar: haftalık kalıp → Peri)
+20 1 * * * /bin/bash $GUVENLI eleme-denetim.sh
 # Peri nöbetçisi — gündüz 10 dakikada bir X + Threads (kota harcamaz); patlayan paylaşımda hızlı turu hemen başlatır
 3-53/10 8-23 * * * /bin/bash $GUVENLI ilham-nobet.sh
 # İlham Perisi hızlı sosyal tur — her saat (X + Threads son saatler); derin turun olduğu saatlerde atlanır

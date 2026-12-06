@@ -25,6 +25,16 @@ export type DogrulukRaporu = {
   hatalar: { rota: string; alan: string; kayitli: string; dogrusu: string }[];
 };
 
+/** Gece eleme denetimi (scripts/cron-eleme-denetim.ts → AiAnaliz "ELEME"): elenenlerde kaçan koridor yükü. */
+export type ElemeRaporu = {
+  tarih: string;
+  elenen: number;
+  bakilan: number;
+  yanlis: number;
+  sebepler: { ad: string; bakilan: number; yanlis: number }[];
+  yanlislar: { sebep: string; rota: string; metin: string }[];
+};
+
 export type AiVerim = {
   gunler: VerimGunu[];
   toplamMikro: number;
@@ -32,13 +42,15 @@ export type AiVerim = {
   onbellekOrani: number | null;
   onbellekTasarrufMikro: number;
   dogruluk: DogrulukRaporu | null;
+  eleme: ElemeRaporu | null;
+  elemeKalip: string | null;
 };
 
 const gunEtiket = (d: Date) => new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", day: "2-digit", month: "2-digit" }).format(d);
 
 export async function aiVerimi(gunSayisi = 7): Promise<AiVerim> {
   const bas = trGunBaslangici(new Date(Date.now() - (gunSayisi - 1) * 864e5));
-  const [cagrilar, mesajlar, ilanlar, rapor] = await Promise.all([
+  const [cagrilar, mesajlar, ilanlar, rapor, elemeKayit, kalipKayit] = await Promise.all([
     anaPrisma.aiCagri.findMany({
       where: { zaman: { gte: bas }, kaynak: { startsWith: "ilanCozumle" } },
       select: { zaman: true, maliyetMikro: true, girdiToken: true, onbellekOkunan: true, onbellekYazilan: true, model: true },
@@ -46,6 +58,8 @@ export async function aiVerimi(gunSayisi = 7): Promise<AiVerim> {
     anaPrisma.hamMesaj.findMany({ where: { createdAt: { gte: bas } }, select: { createdAt: true } }),
     anaPrisma.yukIlani.findMany({ where: { createdAt: { gte: bas } }, select: { createdAt: true } }),
     anaPrisma.aiAnaliz.findFirst({ where: { tur: "DOGRULUK" }, orderBy: { tarih: "desc" } }),
+    anaPrisma.aiAnaliz.findFirst({ where: { tur: "ELEME" }, orderBy: { tarih: "desc" } }),
+    anaPrisma.aiAnaliz.findFirst({ where: { tur: "ELEME_KALIP" }, orderBy: { tarih: "desc" } }),
   ]);
 
   const harita = new Map<string, VerimGunu & { okunan: number; ham: number }>();
@@ -90,6 +104,14 @@ export async function aiVerimi(gunSayisi = 7): Promise<AiVerim> {
       dogruluk = null;
     }
   }
+  let eleme: ElemeRaporu | null = null;
+  if (elemeKayit?.veriJson) {
+    try {
+      eleme = JSON.parse(elemeKayit.veriJson) as ElemeRaporu;
+    } catch {
+      eleme = null;
+    }
+  }
   return {
     gunler,
     toplamMikro,
@@ -97,5 +119,7 @@ export async function aiVerimi(gunSayisi = 7): Promise<AiVerim> {
     onbellekOrani: tumHam > 0 ? tumOkunan / tumHam : null,
     onbellekTasarrufMikro: Math.round(tasarruf),
     dogruluk,
+    eleme,
+    elemeKalip: kalipKayit?.metin ?? null,
   };
 }

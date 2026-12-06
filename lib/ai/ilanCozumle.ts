@@ -364,6 +364,10 @@ function ilaniNormalize(
   if (skor > 0 && baglam.iller.size === 2 && Boolean(nereden) !== Boolean(nereye) && !yurtDisiMetinMi(baglam.ham)) {
     const kesin = acikYonBul(baglam.ham);
     if (kesin) {
+      // Model "Nevşehir derinkuyu'dan yükler İstanbul Hadımköy"u tümüyle nereden'e yazınca
+      // dolu taraf iki ili birden içeriyor, il çözülemiyor (06.12 eleme denetimi) → kesin yönden al.
+      if (nereden && illeriBul(nereden).length >= 2) nereden = kesin.cikisIl;
+      if (nereye && illeriBul(nereye).length >= 2) nereye = kesin.varisIl;
       nereden = nereden || kesin.cikisIl;
       nereye = nereye || kesin.varisIl;
     } else {

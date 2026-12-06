@@ -86,6 +86,50 @@ export default function AiVerimKarti({ v }: { v: AiVerim }) {
             </>
           )}
         </div>
+
+        <div className="rounded-xl border border-[var(--a-cizgi)] px-3 py-2.5">
+          <p className="text-[13px] font-bold">Yanlış elenen ilanlar</p>
+          {!v.eleme ? (
+            <p className="text-[12.5px] text-[var(--a-ikincil)]">Her gece elenen mesajlardan bir kısmı güçlü modele baştan okutulur; içinde hattımızda tır yükü olan kaçmış mı bakılır. İlk sonuç yarın sabah.</p>
+          ) : (
+            <>
+              <p className="text-[11.5px] text-[var(--a-ikincil)]">
+                {new Date(v.eleme.tarih).toLocaleDateString("tr-TR", { timeZone: "Europe/Istanbul" })} · dün elenen {v.eleme.elenen} mesajdan {v.eleme.bakilan} tanesine bakıldı
+              </p>
+              <p className="mt-1 text-[12.5px]">
+                <b className={renk(v.eleme.bakilan ? 1 - v.eleme.yanlis / v.eleme.bakilan : 1)}>{v.eleme.yanlis}</b> tanesinde hattımızda tır yükü vardı (kaçan)
+              </p>
+              {v.eleme.sebepler.some((s) => s.yanlis > 0) && (
+                <ul className="mt-1 space-y-0.5 text-[12px]">
+                  {v.eleme.sebepler.filter((s) => s.yanlis > 0).map((s) => (
+                    <li key={s.ad} className="flex justify-between gap-2">
+                      <span className="text-[var(--a-ikincil)]">{s.ad}</span>
+                      <b className="tabular-nums">{s.yanlis}/{s.bakilan}</b>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {v.eleme.yanlislar.length > 0 && (
+                <details className="mt-2">
+                  <summary className="cursor-pointer text-[12.5px] font-semibold text-[var(--a-indigo)]">Kaçan ilanlar ({v.eleme.yanlislar.length})</summary>
+                  <ul className="mt-1 space-y-1">
+                    {v.eleme.yanlislar.map((y, i) => (
+                      <li key={i} className="text-[12px]">
+                        <b>{y.rota}</b> · <span className="text-[var(--a-ikincil)]">{y.sebep}</span> — {y.metin}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              {v.elemeKalip && (
+                <details className="mt-2">
+                  <summary className="cursor-pointer text-[12.5px] font-semibold text-[var(--a-indigo)]">Haftalık öğrenilen kalıplar</summary>
+                  <p className="mt-1 whitespace-pre-line text-[12px]">{v.elemeKalip}</p>
+                </details>
+              )}
+            </>
+          )}
+        </div>
       </div>
     </section>
   );
