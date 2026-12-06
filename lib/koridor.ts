@@ -14,11 +14,11 @@ import { ilBul } from "@/lib/iller";
 export const VARSAYILAN_KORIDOR_ILLER: readonly string[] = [
   // İç Anadolu (Sivas hariç)
   "Ankara", "Kırıkkale", "Çankırı", "Kırşehir", "Yozgat", "Aksaray", "Eskişehir",
-  "Konya", "Nevşehir", "Kayseri", "Niğde", "Karaman",
+  "Konya", "Kayseri", "Niğde", "Karaman",
   // Batı Karadeniz (Ankara–İstanbul yolu ve yakını)
   "Bolu", "Düzce", "Zonguldak", "Çorum",
   // Marmara (Trakya ve Çanakkale hariç)
-  "İstanbul", "Kocaeli", "Sakarya", "Bilecik", "Bursa", "Yalova", "Balıkesir",
+  "İstanbul", "Kocaeli", "Sakarya", "Bilecik", "Bursa", "Balıkesir",
   // Ege
   "Afyonkarahisar", "Kütahya", "Uşak", "Denizli", "Manisa", "İzmir", "Aydın", "Muğla",
   // Akdeniz
@@ -34,6 +34,8 @@ export const CIKARILAN_KORIDOR_ILLER = [
   "Bartın", // 06.12.2026 kullanıcı isteği: dönüş yükü çıkmıyor
   "Karabük",
   "Kastamonu",
+  "Yalova", // 06.12.2026: kullanıcı istemiyor (geliş/gidiş)
+  "Nevşehir",
 ] as const;
 
 /** Virgüllü / satırlı ham metinden geçerli il listesi. */
