@@ -1066,6 +1066,13 @@ export type FbBulunanGrup = {
 
 /** 43 illik aktif koridora odaklı dönüşümlü Facebook grup arama sorguları. */
 export const FB_KESIF_SORGULARI: readonly string[] = [
+  // İstanbul Anadolu yakası / Kocaeli: dönüş yükü (06.12 patron isteği)
+  "tuzla orhanlı nakliye yük",
+  "pendik kartal tır yük",
+  "dudullu ümraniye nakliye yük",
+  "istanbul çıkışlı tır yük",
+  "dilovası şekerpınar tır yük",
+  "istanbul ankara tır yük",
   "türkiye tır yük ilanları",
   "nakliye yük ilanları",
   "tır kamyon yük paylaşım",
@@ -1083,7 +1090,6 @@ export const FB_KESIF_SORGULARI: readonly string[] = [
   "açık dorse sal dorse yük ilanları",
   "açık kasa tır yük",
   "komple tır yük ilanları",
-  "antalya ısparta nakliye yük",
   "denizli manisa nakliye yük",
   "çorum zonguldak karabük nakliye",
   "afyon uşak kütahya nakliye",
@@ -1091,6 +1097,9 @@ export const FB_KESIF_SORGULARI: readonly string[] = [
 ];
 
 /** "42,5 B üye", "12B üye", "1,2 Mn üye", "3.400 üye" → yaklaşık üye sayısı. */
+/** İstanbul Anadolu yakası / Kocaeli grubu mu (dönüş yükü için katılımda öne alınır) */
+export const ANADOLU_YAKASI_ADI = /tuzla|orhanl[ıi]|pendik|kartal|maltepe|dudullu|[üu]mraniye|samand[ıi]ra|sancaktepe|anadolu\s*yaka|kurtk[öo]y|gebze|dilovas[ıi]|[şs]ekerp[ıi]nar|[çc]ay[ıi]rova|dar[ıi]ca|kocaeli|izmit/i;
+
 export function fbUyeSayisiCoz(metin: string): number | null {
   if (!metin) return null;
   const kisaltma = metin.match(/(\d+(?:[.,]\d+)?)\s*(Mn|milyon|M|B|bin|K)\s*(?:üye|uye|members?)/i);

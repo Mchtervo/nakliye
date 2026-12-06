@@ -21,6 +21,7 @@ import {
   FACEBOOK_GRUP,
   FACEBOOK_ORTAK_HEDEF,
   FB_KESIF_SORGULARI,
+  ANADOLU_YAKASI_ADI,
   FbOturumHatasi,
   fbGrubaGuvenliKatil,
   fbGruptanCik,
@@ -240,7 +241,7 @@ async function kesifYap(sayfa: Parameters<typeof fbGruplariAra>[0]): Promise<voi
       });
       if (varOlan) continue;
 
-      const oncelik = Math.min(50, Math.max(5, Math.round((g.uyeSayisi ?? 800) / 1000))) + koridorBaslikOnceligi(g.ad) * 10;
+      const oncelik = Math.min(50, Math.max(5, Math.round((g.uyeSayisi ?? 800) / 1000))) + koridorBaslikOnceligi(g.ad) * 10 + (ANADOLU_YAKASI_ADI.test(g.ad) ? 40 : 0);
       const dogrudanOkunur = g.uyeMi || (g.herkeseAcik && aktifAcikSayi < AKTIF_ACIK_TAVAN);
 
       await prisma.ilanKaynagi.create({
