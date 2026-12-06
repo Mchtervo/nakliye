@@ -24,7 +24,7 @@ import {
 let sonBakim = 0;
 let koridorImzaBellek = false;
 const KORIDOR_BAKIM_ANAHTAR = "koridor_temizlik_imza";
-const KORIDOR_BAKIM_IMZA = "2026-12-06-yalova-nevsehir-v8";
+const KORIDOR_BAKIM_IMZA = "2026-12-06-denizli-v9";
 
 async function semadaKoridorAyarTemizle(
   db: Pick<typeof anaPrisma, "ayar">,

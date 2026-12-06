@@ -20,7 +20,7 @@ export const VARSAYILAN_KORIDOR_ILLER: readonly string[] = [
   // Marmara (Trakya ve Çanakkale hariç)
   "İstanbul", "Kocaeli", "Sakarya", "Bilecik", "Bursa", "Balıkesir",
   // Ege
-  "Afyonkarahisar", "Kütahya", "Uşak", "Denizli", "Manisa", "İzmir", "Aydın", "Muğla",
+  "Afyonkarahisar", "Kütahya", "Uşak", "Manisa", "İzmir", "Aydın", "Muğla",
   // Akdeniz
   "Mersin", "Adana", "Osmaniye", "Hatay", "Antalya", "Isparta", "Burdur",
 ] as const;
@@ -36,6 +36,7 @@ export const CIKARILAN_KORIDOR_ILLER = [
   "Kastamonu",
   "Yalova", // 06.12.2026: kullanıcı istemiyor (geliş/gidiş)
   "Nevşehir",
+  "Denizli",
 ] as const;
 
 /** Virgüllü / satırlı ham metinden geçerli il listesi. */

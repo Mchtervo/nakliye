@@ -385,9 +385,9 @@ test("yukGrubuAdiMi, katilimRedSebebi ve hepsiKoridorDisiMi: Sivas, Çanakkale, 
   assert.ok(katilimRedSebebi("Malatya Nakliyeciler Grubu"));
   assert.ok(katilimRedSebebi("Samsun Yük Borsası"));
 
-  // Varsayılan 36 il içinde Sivas, Çanakkale, Malatya, Samsun, Bartın, Karabük, Kastamonu, Yalova, Nevşehir yer almaz
-  assert.equal(VARSAYILAN_KORIDOR_ILLER.length, 36);
-  for (const cikarilan of ["Sivas", "Çanakkale", "Malatya", "Samsun", "Bartın", "Karabük", "Kastamonu", "Yalova", "Nevşehir"]) {
+  // Varsayılan 35 il içinde Sivas, Çanakkale, Malatya, Samsun, Bartın, Karabük, Kastamonu, Yalova, Nevşehir, Denizli yer almaz
+  assert.equal(VARSAYILAN_KORIDOR_ILLER.length, 35);
+  for (const cikarilan of ["Sivas", "Çanakkale", "Malatya", "Samsun", "Bartın", "Karabük", "Kastamonu", "Yalova", "Nevşehir", "Denizli"]) {
     assert.equal(VARSAYILAN_KORIDOR_ILLER.includes(cikarilan), false, `${cikarilan} koridorda olmamalı`);
     assert.equal(koridorKaydaAlinirMi(VARSAYILAN_KORIDOR_ILLER, "Ankara", cikarilan), false);
     assert.equal(koridorKaydaAlinirMi(VARSAYILAN_KORIDOR_ILLER, cikarilan, "Ankara"), false);
