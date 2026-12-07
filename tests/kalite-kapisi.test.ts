@@ -39,3 +39,10 @@ test("normal tek tır ilanı geçer", () => {
   const k = "Yükleme DERİNCE Teslimat ANKARA GÖLBAŞI 2 KAPALI TİR YARIN SABAHTAN YÜKLEME";
   assert.equal(kaliteRedSebebi(ilan("Kocaeli", "Ankara", "Derince", "Gölbaşı", "KAPALI_KASA"), k, null), null);
 });
+
+test("13.60 izni olan listede kısa geçer; '8 M direk' küçük kasa sayılmaz", () => {
+  const m = "MERSİN SERBEST BOLGE YUKLEME13.60 ACİK KAPALİ TIRLARA KİSA DORSELERE OLUR0553 068 01 01\nAfyon - Sandıklı\nKütahya - Merkez";
+  assert.equal(satirAracRedSebebi("Kütahya - Merkez", m), null);
+  assert.equal(satirAracRedSebebi("POLATLI YUKLER GEBZE 8 M 24 TANE DİREK"), null);
+  assert.ok(satirAracRedSebebi("KÖRFEZ—ÇEKMEKÖY 4 METRE 8-10 TON SON ARAÇLAR"));
+});

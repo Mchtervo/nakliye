@@ -17,7 +17,7 @@ const FRIGO_DISI_ALTERNATIF = /(^|\s)(tente\w*|tentel\w*|acik|kapali|sal|kapakli
 /** "tır kısa", "kısa dorse", "kısa araç" — uzun (13.60) alternatifi yoksa. */
 const KISA = /(^|\s)kisa(\s|$)/;
 /** "3 metre kapalı araç", "8 mt" — 13 metreden kısa kasa. */
-const KISA_METRE = /(^|\s)([1-9]|1[0-2])( [0-9]{1,2})? ?(metre|mt|m)(\s|$)/;
+const KISA_METRE = /(^|\s)([1-9]|1[0-2])( [0-9]{1,2})? ?(metre|mt|m) (kapali|acik|arac\w*|kasa|kamyon\w*|\d{1,2}( \d{1,2})? ton)(\s|$)/;
 const KK_AYAK = /(^|\s)k ayak(\s|$)/;
 const SATILIK = /(^|\s)(satilik|satiyorum|kiralik)(\s|$)/;
 const YUK_KELIME = /(^|\s)(yuk\w*|nakliye\w*|sevkiyat\w*|tasima\w*)(\s|$)/;
@@ -32,12 +32,14 @@ function basliklar(hamMetin: string): string {
 }
 
 /** Satır (ya da tek ilanlık kısa metin) tır dışı araç istiyor mu? Sebep döner. */
-export function satirAracRedSebebi(satirHam: string): string | null {
+export function satirAracRedSebebi(satirHam: string, tumMetin?: string | null): string | null {
   const s = sadelestir(satirHam);
   if (!s) return null;
   const tir = TIR_SATIR.test(s);
   if (!tir && (kamyonSinifiMi(s) || KK_AYAK.test(s))) return "kamyon / 10 teker / 40 ayak";
-  if (KISA.test(s) && !/(^|\s)(uzun|13 ?60|1360|14 ?60|1460)(\s|$)/.test(s)) return "kısa dorse";
+  // "13.60 açık kapalı tırlara, kısa dorselere de olur" → uzun kabul; yalnız "TIR KISA" diyen elenir
+  const uzunVar = (t: string) => /(uzun|13 ?60|1360|14 ?60|1460)/.test(t);
+  if (KISA.test(s) && !uzunVar(s) && !uzunVar(sadelestir(tumMetin ?? ""))) return "kısa dorse";
   if (!tir && KISA_METRE.test(s)) return "küçük kasa (metre)";
   if (FRIGO.test(s) && !FRIGO_DISI_ALTERNATIF.test(s.replace(FRIGO, " "))) return "frigo";
   return null;
@@ -74,7 +76,7 @@ export function kaliteRedSebebi(
   // 4) Araç: önce ilanın kendi satırı, tek ilanlık kısa mesajda bütün metin
   const kontrol = ilgiliSatir ?? (!liste && hamMetin.length < 600 ? hamMetin : null);
   if (kontrol) {
-    const red = satirAracRedSebebi(kontrol);
+    const red = satirAracRedSebebi(kontrol, hamMetin);
     if (red) return red;
   }
   // 5) Başlık "FRİGO TIR" diyor, satır başka tip söylemiyorsa frigo listesi
