@@ -7,6 +7,7 @@ import { ilBul, illeriBul, sadelestir } from "@/lib/iller";
 import { yakaKaydaUygunMu } from "@/lib/istanbulYaka";
 import { koridorIlKumesi, koridorKaydaAlinirMi, koridorTipiBelirle } from "@/lib/koridor";
 import { parcaYukMu } from "@/lib/kaynaklar/parcaYuk";
+import { kaliteRedSebebi } from "@/lib/kaynaklar/kaliteKapisi";
 import { rotaSatiriniBul, rotaSatirSayisi } from "@/lib/kaynaklar/rotaDogrula";
 import { ilanYurtDisiMi } from "@/lib/kaynaklar/yurtDisi";
 import { guvenliKirp } from "@/lib/metin";
@@ -405,6 +406,12 @@ export async function ilanlariKaydet(
       (ilan.nereden && ilan.nereye ? rotaSatiriniBul(ilan.nereden, ilan.nereye, hamMetin) : null) ||
       (hamMetin.length < 400 && rotaSatirSayisi(hamMetin) <= 1 ? hamMetin : null);
     if (kucukAracYukuMu(ilan, ilgiliSatir) || parcaYukMu(ilan, hamMetin)) {
+      continue;
+    }
+    // Son kalite kapısı: aynı il, liste karışması, 40 ayak / 10 teker / kısa / frigo (satırın kendisine bakar)
+    const kaliteRed = kaliteRedSebebi(ilan, hamMetin, ilgiliSatir);
+    if (kaliteRed) {
+      console.log(`[kaydet] KALITE_RED (${kaliteRed}) hamMesaj=#${hamMesajId ?? "-"} ${ilan.cikisIl}→${ilan.varisIl}`);
       continue;
     }
     // Merkezi koridor + İstanbul Anadolu yakası kapısı: web/bot/yuklegel dahil hiçbir kanaldan koridor dışı ilan kayda giremez!
