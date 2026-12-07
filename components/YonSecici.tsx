@@ -38,7 +38,7 @@ export default function YonSecici({
     baslat(async () => {
       const kayitli = await yonleriKaydet(yeni);
       if (eklenen && kayitli.length === liste.length) {
-        setHata(`"${eklenen}" tanınmadı ya da zaten listede — il ya da ilçe yaz (örn. Bolu, Gerede).`);
+        setHata(`"${eklenen}" zaten listedeki bir ilin içinde (Adapazarı = Sakarya, Gerede = Bolu, Gebze = Kocaeli) ya da tanınmadı.`);
       } else {
         setYazi("");
       }
