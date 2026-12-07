@@ -118,6 +118,17 @@ async function main() {
       },
     })
   );
+  // İkinci şans ajanı: ücretsiz modelin attığı, telefonlu ve 2 koridor illi mesajları güçlü modelle bir kez daha oku
+  if (!rapor.hata && !rapor.geceErtelendi && process.env.IKINCI_SANS !== "0") {
+    try {
+      const { ikinciSansTur } = await import("@/lib/kaynaklar/ikinciSans");
+      const s = await ikinciSansTur(Number(process.env.IKINCI_SANS_TUR || 12));
+      if (s.denenen > 0) console.log(`[ikinci-sans] denenen=${s.denenen} yeniIlan=${s.yeniIlan}`);
+    } catch (e) {
+      console.warn("[ikinci-sans]", e instanceof Error ? e.message.slice(0, 160) : e);
+    }
+  }
+
   if (rapor.kalan === 0) {
     try {
       await kuyrugaBakim();

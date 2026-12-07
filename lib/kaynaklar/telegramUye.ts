@@ -779,6 +779,8 @@ export type KuyrukSecenek = {
   testModu?: boolean;
   /** Verilirse partiSec atlanır — aynı 10 mesajı yeniden ölçmek için. */
   mesajIdler?: number[];
+  /** Verilirse bu model kullanılır (ikinci şans ajanı: güçlü model). */
+  model?: string;
 };
 
 /**
@@ -1034,7 +1036,7 @@ export async function kuyrugunuCoz(
   const kapsam = koridorIlKumesi(tercih.koridorIller);
   const anaUs = tercih.anaUs || ilBul(tercih.sehir);
   // Prompt ve sunucu filtresi AYNI koridor listesi (iki uç zorunlu).
-  const filtre: CozumFiltre = { filtreIlleri: kapsam, anaUs };
+  const filtre: CozumFiltre = { filtreIlleri: kapsam, anaUs, ...(secenek.model ? { model: secenek.model } : {}) };
   const bitis = Date.now() + COZUM_BUTCE_MS;
 
   const cozum = await bolerekCozumle(
