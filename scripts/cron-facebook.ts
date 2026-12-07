@@ -15,7 +15,7 @@
 import { prisma } from "@/lib/prisma";
 import { aiTercihleriOku } from "@/lib/ayarlar";
 import { gelenKutusunaEkle } from "@/lib/bildirim/gelenKutusu";
-import { katilimRedSebebi, koridorBaslikOnceligi } from "@/lib/bolgeler";
+import { ankaraIstanbulHattiMi, katilimRedSebebi, koridorBaslikOnceligi } from "@/lib/bolgeler";
 import { koridorIlKumesi } from "@/lib/koridor";
 import {
   FACEBOOK_GRUP,
@@ -608,7 +608,7 @@ function agirlikliGruplariSec<
     sonMesajId: number | null;
     createdAt: Date;
   },
->(adaylar: T[], son7GunHarita: Map<number, number>, limit: number): T[] {
+>(adaylar: T[], son7GunHarita: Map<number, number>, limit: number, hatHarita: Map<number, number> = new Map()): T[] {
   const simdi = Date.now();
   const puanlilar = adaylar
     .filter((k) => !k.sonTarama || simdi - k.sonTarama.getTime() >= MIN_TEKRAR_MS)
@@ -616,7 +616,9 @@ function agirlikliGruplariSec<
       const son7 = son7GunHarita.get(k.id) ?? 0;
       let katman: Katman = "NORMAL";
       let hedefMs = NORMAL_ARALIK_MS;
-      if (son7 >= 2 || k.bulunanAdet >= 5) {
+      // Ankara–İstanbul hattı ilanını çok paylaşan grup: en sık okunan katmana
+      const hat = hatHarita.get(k.id) ?? 0;
+      if (hat >= 2 || son7 >= 2 || k.bulunanAdet >= 5) {
         katman = "ALTIN";
         hedefMs = ALTIN_ARALIK_MS;
       } else if (
@@ -629,7 +631,7 @@ function agirlikliGruplariSec<
       }
       const gecenMs = k.sonTarama ? simdi - k.sonTarama.getTime() : hedefMs * 2.2;
       const gecikmeOrani = gecenMs / hedefMs;
-      const bonus = Math.min(0.35, son7 * 0.05 + (k.oncelik || 0) / 500);
+      const bonus = Math.min(0.35, son7 * 0.05 + (k.oncelik || 0) / 500) + Math.min(0.8, hat * 0.08);
       return { k, katman, gecikmeOrani, skor: gecikmeOrani + bonus };
     })
     .sort((a, b) => b.skor - a.skor);
@@ -750,7 +752,28 @@ async function main() {
       son7Uretken.filter((x) => x.kaynakId != null).map((x) => [x.kaynakId!, x._count._all])
     );
 
-    const kaynaklar = agirlikliGruplariSec(tumAktif, son7Map, TUR_BASINA_GRUP);
+    // Son 3 günde Ankara–İstanbul hattı (Gebze/Kocaeli/Sakarya/Düzce/Bolu) mesajı sayısı → okuma önceliği
+    const hatMap = new Map<number, number>();
+    {
+      const ucGunOnce = new Date(Date.now() - 3 * 24 * 3600e3);
+      let imlec = 0;
+      for (let sayfaNo = 0; sayfaNo < 10; sayfaNo += 1) {
+        const parca = await prisma.hamMesaj.findMany({
+          where: { kaynakId: { in: tumAktif.map((k) => k.id) }, createdAt: { gte: ucGunOnce }, id: { gt: imlec } },
+          select: { id: true, kaynakId: true, metin: true },
+          orderBy: { id: "asc" },
+          take: 2000,
+        });
+        if (parca.length === 0) break;
+        imlec = parca[parca.length - 1].id;
+        for (const m of parca) {
+          if (m.kaynakId != null && ankaraIstanbulHattiMi(m.metin)) {
+            hatMap.set(m.kaynakId, (hatMap.get(m.kaynakId) ?? 0) + 1);
+          }
+        }
+      }
+    }
+    const kaynaklar = agirlikliGruplariSec(tumAktif, son7Map, TUR_BASINA_GRUP, hatMap);
     let toplam = ortak.okunan;
     let yeni = ortak.kuyruga;
 

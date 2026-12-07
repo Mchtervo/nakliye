@@ -656,3 +656,13 @@ export function grubuDegerlendir(
   // Şehir adı geçmiyorsa genel yük grubudur; bunlar da takibe değer.
   return { uygun: true, sebep: "Genel yük grubu", bolge: null };
 }
+
+/** Ankara ↔ İstanbul hattı (Gebze, Kocaeli, Sakarya, Düzce, Bolu dahil) — kullanıcının en çok istediği güzergâh. */
+const HAT_IST = /\b(istanbul|ist|gebze|kocaeli|izmit|dilovasi|cayirova|tuzla|pendik|kartal|sakarya|adapazari|duzce|bolu|hendek|kartepe|derince|korfez|darica)\b/;
+const HAT_ANK = /\b(ankara|ostim|sincan|kazan|temelli|esenboga|polatli|ivedik|kirikkale)\b/;
+
+/** Mesajda hem Ankara tarafı hem İstanbul–Bolu tarafı geçiyor mu? (grup önceliği için kaba ölçü) */
+export function ankaraIstanbulHattiMi(metin: string): boolean {
+  const s = sadelestir((metin || "").slice(0, 2500));
+  return HAT_IST.test(s) && HAT_ANK.test(s);
+}
