@@ -26,6 +26,8 @@ export type YukBulVeri = {
   konum: string | null;
   yonler: string[];
   yonCevreleri: Record<string, string[]>;
+  /** Ankara ⇄ İstanbul hat modu (yön konuma göre otomatik) */
+  hatModu?: boolean;
   /** Yeni sekmesi konuma göre süzülüyor mu; link açıp kapatır */
   konumFiltresi: boolean;
   konumLink: string;
@@ -200,7 +202,7 @@ export default function YukBulGorunum({ v }: { v: YukBulVeri }) {
 
             {v.yonSeciciGoster && (
               <section className="ana-yon ana-gir !mt-3" style={{ animationDelay: "120ms" }}>
-                <YonSecici yonler={v.yonler} iller={ILLER} cevreler={v.yonCevreleri} tema="acik" />
+                <YonSecici yonler={v.yonler} iller={ILLER} cevreler={v.yonCevreleri} tema="acik" hatModu={v.hatModu} konum={v.konum} />
               </section>
             )}
 

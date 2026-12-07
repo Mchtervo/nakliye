@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { donusTalebiKapat, eveDondum, konumuKaldir } from "@/app/ai-actions";
 import { aiTercihleriOku } from "@/lib/ayarlar";
-import { aracKonumu, aracYonleri } from "@/lib/konum";
+import { aracHatModu, aracKonumu, aracYonleri } from "@/lib/konum";
 import YonSecici from "@/components/YonSecici";
 import AksiyonButonu from "@/components/AksiyonButonu";
 import YolculukFormu from "@/components/YolculukFormu";
@@ -34,15 +34,16 @@ function Pin({ renk }: { renk: string }) {
  */
 export default async function YolculukKarti() {
   const simdi = new Date();
-  const [yolculuklar, konum, tercih, yonler] = await Promise.all([
+  const [yolculuklar, konum, tercih, yonler, hatModu] = await Promise.all([
     aktifYolculuklar().catch(() => []),
     aracKonumu().catch(() => null),
     aiTercihleriOku(),
     aracYonleri().catch(() => []),
+    aracHatModu().catch(() => false),
   ]);
   const ev = tercih.anaUs || "Ankara";
   const evde = konum === ev && yolculuklar.length === 0;
-  return <YolculukGorunum yolculuklar={yolculuklar} konum={konum} evde={evde} yonler={yonler} simdi={simdi} />;
+  return <YolculukGorunum yolculuklar={yolculuklar} konum={konum} evde={evde} yonler={yonler} simdi={simdi} hatModu={hatModu} />;
 }
 
 export type Yolculuk = Awaited<ReturnType<typeof aktifYolculuklar>>[number];
@@ -54,12 +55,14 @@ export function YolculukGorunum({
   evde,
   yonler,
   simdi,
+  hatModu = false,
 }: {
   yolculuklar: Yolculuk[];
   konum: string | null;
   evde: boolean;
   yonler: string[];
   simdi: Date;
+  hatModu?: boolean;
 }) {
   const yonCevreleri = Object.fromEntries(yonler.map((il) => [il, yakinIller(il).slice(1)]));
 
@@ -179,7 +182,7 @@ export function YolculukGorunum({
       </section>
 
       <section className="ana-yon ana-gir" style={{ animationDelay: "270ms" }}>
-        <YonSecici yonler={yonler} iller={ILLER} cevreler={yonCevreleri} tema="acik" />
+        <YonSecici yonler={yonler} iller={ILLER} cevreler={yonCevreleri} tema="acik" hatModu={hatModu} konum={konum} />
         <div className="mt-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
           {yolculuklar.map((y) => (
             <YolculukFormu

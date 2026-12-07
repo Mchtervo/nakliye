@@ -11,6 +11,33 @@ import { yakinIller } from "@/lib/donus";
 
 const ANAHTAR = "arac_konum";
 const YON_ANAHTAR = "arac_yon_iller";
+const HAT_ANAHTAR = "arac_hat_modu";
+
+/**
+ * Ankara ⇄ İstanbul hattı (Gerede = Bolu, Gebze = Kocaeli). Hat modu açıkken yön elle
+ * seçilmez: araç neredeyse hattaki ÖBÜR şehirlere giden yükler gelir
+ * (Ankara'da → Bolu/Düzce/Sakarya/Kocaeli/İstanbul; İstanbul'da → Kocaeli…Ankara).
+ */
+export const HAT_ILLER = ["Ankara", "Kırıkkale", "Bolu", "Düzce", "Sakarya", "Kocaeli", "İstanbul"] as const;
+
+export async function aracHatModu(): Promise<boolean> {
+  const k = await prisma.ayar.findUnique({ where: { anahtar: HAT_ANAHTAR } });
+  return k?.deger === "1";
+}
+
+export async function aracHatModuYaz(acik: boolean): Promise<void> {
+  const deger = acik ? "1" : "0";
+  await prisma.ayar.upsert({
+    where: { anahtar: HAT_ANAHTAR },
+    update: { deger },
+    create: { anahtar: HAT_ANAHTAR, deger },
+  });
+}
+
+/** Hat modunda konuma göre yönler: konumun kendisi hariç hattaki iller. */
+export function hatYonleri(konum: string | null): string[] {
+  return HAT_ILLER.filter((il) => il !== konum);
+}
 
 /** Kullanıcı bilerek "tüm bölge" seçti (Kaldır). */
 const TUM = "TUM";
@@ -47,6 +74,7 @@ export async function aracKonumuYaz(il: string | null): Promise<void> {
 
 /** "Ne tarafa yük arıyoruz" — seçilen varış illeri (il adı, tekrarsız). */
 export async function aracYonleri(): Promise<string[]> {
+  if (await aracHatModu()) return hatYonleri(await aracKonumu());
   const k = await prisma.ayar.findUnique({ where: { anahtar: YON_ANAHTAR } });
   try {
     const j = JSON.parse(k?.deger || "[]") as unknown;

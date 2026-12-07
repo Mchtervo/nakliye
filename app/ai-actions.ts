@@ -1045,6 +1045,14 @@ export async function yonleriKaydet(yerler: string[]): Promise<string[]> {
   return iller;
 }
 
+/** Ankara ⇄ İstanbul hat modu: yön konuma göre otomatik (yük ekranı + bildirim). */
+export async function hatModuAyarla(acik: boolean): Promise<void> {
+  const { aracHatModuYaz } = await import("@/lib/konum");
+  await aracHatModuYaz(Boolean(acik));
+  revalidatePath("/");
+  revalidatePath("/ai/yukler");
+}
+
 /** Konum filtresini kaldır: yük ekranı ve bildirimler tüm bölge. */
 export async function konumuKaldir(): Promise<void> {
   const { aracKonumuYaz } = await import("@/lib/konum");

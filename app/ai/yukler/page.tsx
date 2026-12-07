@@ -33,7 +33,7 @@ import { daemonSorunlari, eslemeKodu } from "@/lib/kaynaklar/daemonNabiz";
 import { whatsappYeniKodIste } from "@/app/ai-actions";
 import WaQr from "@/components/yuk/WaQr";
 import type { Prisma } from "@prisma/client";
-import { aracKonumu, aracYonleri, konumKosulu } from "@/lib/konum";
+import { aracHatModu, aracKonumu, aracYonleri, konumKosulu } from "@/lib/konum";
 import { yakaKaydaUygunMu } from "@/lib/istanbulYaka";
 import { yakinCevredeMi, yakinlikYazisi, yuklemeYakinligi } from "@/lib/yakinlik";
 
@@ -329,7 +329,7 @@ export default async function AiYuklerSayfasi({
   };
   // Araç konumu: varsayılan TÜM bölge (yakın çevre en üstte). Yalnız çevreyi görmek için "çevreye süz" (?yakin=1).
   // 23.11: varsayılan çevre süzgeciyken 99 uygun ilanın yalnız 3'ü görünüyordu ("panelde yük yok").
-  const [konum, yonler, bakilanlar] = await Promise.all([aracKonumu(), aracYonleri(), import("@/lib/bakilanIlan").then((m) => m.bakilanIlanlar())]);
+  const [konum, yonler, bakilanlar, hatModu] = await Promise.all([aracKonumu(), aracYonleri(), import("@/lib/bakilanIlan").then((m) => m.bakilanIlanlar()), aracHatModu()]);
   const yonCevreleri = Object.fromEntries(yonler.map((il) => [il, yakinIller(il).slice(1)]));
   // Varsayılan: TÜM koridor ilanları görünür (yakın olanlar en üstte sıralanır).
   // Yalnız kullanıcı bilerek «çevreye süz» (?yakin=1) dediğinde daraltılır; kimse farkında olmadan ilan kaçırmaz.
@@ -670,6 +670,7 @@ export default async function AiYuklerSayfasi({
         konum,
         yonler,
         yonCevreleri,
+        hatModu,
         konumFiltresi,
         konumLink: konumFiltresi ? "/ai/yukler?her=1" : "/ai/yukler?yakin=1",
         aracFiltreYazi,

@@ -3,7 +3,7 @@
 import { AnimatePresence, m } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { yonleriKaydet } from "@/app/ai-actions";
+import { hatModuAyarla, yonleriKaydet } from "@/app/ai-actions";
 
 /**
  * "Ne tarafa yük arıyoruz" — istediğin kadar il/ilçe. Gerede yazılırsa
@@ -14,7 +14,12 @@ export default function YonSecici({
   iller,
   cevreler,
   tema = "koyu",
+  hatModu = false,
+  konum = null,
 }: {
+  /** Ankara ⇄ İstanbul hat modu açık mı (yön konuma göre otomatik) */
+  hatModu?: boolean;
+  konum?: string | null;
   /** "acik": ana sayfanın açık tasarımı (çipler + yuvarlak ekle düğmesi) */
   tema?: "koyu" | "acik";
   yonler: string[];
@@ -57,9 +62,51 @@ export default function YonSecici({
 
   const cevre = liste.flatMap((il) => cevreler[il] ?? []).filter((x) => !liste.includes(x));
 
+  function hatDegistir(acik: boolean) {
+    setHata(null);
+    baslat(async () => {
+      await hatModuAyarla(acik);
+      router.refresh();
+    });
+  }
+
+  const hatKutusu = (
+    <div className={tema === "acik" ? "mb-3 rounded-2xl border border-[#c7cffd]/40 p-3" : "mb-2 rounded-xl border border-white/12 p-3"}>
+      <div className="flex items-center justify-between gap-2">
+        <p className={tema === "acik" ? "text-[14px] font-extrabold" : "text-sm font-semibold text-paper"}>
+          🛣️ Ankara ⇄ İstanbul hattı
+        </p>
+        <button
+          type="button"
+          disabled={bekliyor}
+          onClick={() => hatDegistir(!hatModu)}
+          aria-pressed={hatModu}
+          className={hatModu ? "ana-cip !bg-[#16a34a] !text-white" : "ana-cip"}
+        >
+          {bekliyor ? "…" : hatModu ? "Açık" : "Kapalı"}
+        </button>
+      </div>
+      <p className={tema === "acik" ? "mt-1 text-[11.5px] leading-snug text-[var(--a-ikincil)]" : "mt-1 text-xs text-fog"}>
+        {hatModu
+          ? `${konum ?? "Bulunduğun yer"} çıkışlı, hattaki şu şehirlere giden yükler gelir: ${yonler.join(", ")}. Konumunu değiştirince yön kendiliğinden döner.`
+          : "Açınca bulunduğun şehirden Ankara–Bolu (Gerede)–Düzce–Sakarya–Gebze–İstanbul hattındaki öbür şehirlere giden yükler gelir; yön seçmene gerek kalmaz."}
+      </p>
+    </div>
+  );
+
+  if (hatModu) {
+    return (
+      <div>
+        {hatKutusu}
+        {hata && <p role="alert" className="mt-2 text-sm font-semibold text-[#dc2626]">{hata}</p>}
+      </div>
+    );
+  }
+
   if (tema === "acik") {
     return (
       <div>
+        {hatKutusu}
         <p className="text-[15.5px] font-extrabold tracking-[-0.01em]">Ne tarafa yük arıyorsun?</p>
         <form
           onSubmit={(e) => {
@@ -137,6 +184,7 @@ export default function YonSecici({
 
   return (
     <div className="space-y-2">
+      {hatKutusu}
       <p className="text-sm font-semibold text-paper">Ne tarafa yük arıyorsun?</p>
       {liste.length > 0 && (
         <div className="flex flex-wrap gap-1.5">

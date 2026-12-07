@@ -297,7 +297,7 @@ export async function katilimHakkiKullan(tip: WhatsappLinkTip = "grup"): Promise
 export const ELLE_ONCELIK = 100;
 
 export async function siradakiDavet(): Promise<{ id: number; kod: string; elle: boolean } | null> {
-  const aday = await prisma.ilanKaynagi.findFirst({
+  const adaylar = await prisma.ilanKaynagi.findMany({
     where: {
       tur: WHATSAPP_GRUP,
       durum: "ADAY",
@@ -305,13 +305,20 @@ export async function siradakiDavet(): Promise<{ id: number; kod: string; elle: 
       NOT: { hedef: { startsWith: "https://chat.whatsapp.com/0029" } },
     },
     orderBy: [{ oncelik: "desc" }, { id: "asc" }],
-    select: { id: true, hedef: true, oncelik: true },
+    select: { id: true, hedef: true, oncelik: true, ad: true },
+    take: 40,
   });
+  // Elle eklenen önce; sonra adında Ankara–İstanbul hattı (Ankara, Bolu, Gerede, Düzce, Sakarya, Gebze, Kocaeli, İstanbul) geçen gruplar öne
+  const puan = (a: { oncelik: number; ad: string }) =>
+    (a.oncelik ?? 0) >= ELLE_ONCELIK ? 1000 + a.oncelik : (a.oncelik ?? 0) + (HAT_GRUP_ADI.test(sadelestir(a.ad)) ? 40 : 0);
+  const aday = adaylar.sort((x, y) => puan(y) - puan(x))[0];
   if (!aday) return null;
   const kod = aday.hedef.replace(/\/+$/, "").split("/").pop()?.split("?")[0] || "";
   if (!kod) return null;
   return { id: aday.id, kod, elle: (aday.oncelik ?? 0) >= ELLE_ONCELIK };
 }
+
+const HAT_GRUP_ADI = /(^|\s)(ankara|ostim|sincan|kirikkale|bolu|gerede|duzce|sakarya|adapazari|hendek|gebze|kocaeli|izmit|dilovasi|tuzla|pendik|istanbul|anadolu yakasi)(\s|$)/;
 
 export async function siradakiKanalDavet(): Promise<{ id: number; kod: string; elle: boolean } | null> {
   const aday = await prisma.ilanKaynagi.findFirst({
