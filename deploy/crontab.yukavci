@@ -87,3 +87,7 @@ GUVENLI=/home/yukavci/muhasebbe/deploy/cron/_guvenli.sh
 3-53/10 8-23 * * * /bin/bash $GUVENLI ilham-nobet.sh
 # İlham Perisi hızlı sosyal tur — her saat (X + Threads son saatler); derin turun olduğu saatlerde atlanır
 10,40 9-23 * * * /bin/bash $GUVENLI ilham-hizli.sh
+# Peri Gelişim Radarı — her sabah 05:10 sıradaki alan (rakip site/reklam, panel, yapay zekâ, görsel, müşteri sesi, büyüme)
+10 5 * * * /bin/bash $GUVENLI ilham-radar-gunluk.sh
+# Radar "Şimdi tara" kuyruğu — 5 dakikada bir (kuyruk boşsa hemen çıkar)
+*/5 * * * * /bin/bash $GUVENLI ilham-radar.sh

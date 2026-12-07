@@ -43,3 +43,30 @@ export async function periyeSor(konu: string): Promise<{ ok: boolean; hata?: str
   revalidatePath("/peri");
   return { ok: true };
 }
+
+/** Radar maddesine patronun kararı: Yapalım / Bizde var / Gerek yok (aynı tuş tekrar = geri al). */
+export async function radarKarar(proje: string, id: string, karar: "yap" | "var" | "gerekyok"): Promise<string | null> {
+  const b = await aktifBaglam().catch(() => null);
+  if (b?.rol !== "admin") return null;
+  if (!/^[a-z0-9-]{2,30}$/.test(proje) || typeof id !== "string" || id.length > 60 || !["yap", "var", "gerekyok"].includes(karar)) return null;
+  const { radarAyar, radarKararVer } = await import("@/lib/ilhamRadar");
+  if (!radarAyar()[proje]) return null;
+  const r = radarKararVer(proje, id, karar);
+  revalidatePath("/peri");
+  return r;
+}
+
+/** Radar "Şimdi tara": alan kuyruğa girer, 5 dk içinde araştırma başlar (~20-40 dk sürer). */
+export async function radarTara(proje: string, alan: string): Promise<{ ok: boolean; hata?: string }> {
+  const b = await aktifBaglam().catch(() => null);
+  if (b?.rol !== "admin") return { ok: false, hata: "Yetki yok." };
+  const { radarAyar, radarKuyruk, radarKuyrukYaz } = await import("@/lib/ilhamRadar");
+  const p = radarAyar()[proje];
+  if (!p || !p.alanlar.some((a) => a.kod === alan)) return { ok: false, hata: "Böyle bir alan yok." };
+  const l = radarKuyruk();
+  if (l.some((x) => x.proje === proje && x.alan === alan)) return { ok: false, hata: "Bu alan zaten sırada." };
+  if (l.length >= 3) return { ok: false, hata: "Sırada zaten 3 tarama var, biraz bekle." };
+  radarKuyrukYaz([{ proje, alan, tarih: new Date().toISOString() }, ...l]);
+  revalidatePath("/peri");
+  return { ok: true };
+}

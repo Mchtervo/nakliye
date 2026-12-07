@@ -9,6 +9,8 @@ import PeriyeSor from "@/components/peri/PeriyeSor";
 import PeriBildirim from "@/components/peri/PeriBildirim";
 import ProjeDosyasiIste from "@/components/peri/ProjeDosyasiIste";
 import WikiMetin from "@/components/peri/WikiMetin";
+import { RadarKarar, RadarTara } from "@/components/peri/RadarIslemleri";
+import { BIZDE_YAZI, NEREYE_YAZI, radarAyar, radarDurum, radarKuyruk, radarVeri, type RadarMadde } from "@/lib/ilhamRadar";
 import { pushAcikAnahtar } from "@/lib/bildirim/push";
 import {
   fikirProjeleri,
@@ -55,6 +57,7 @@ const KAT: Record<IlhamKategori, { ad: string; ikon: string }> = {
 
 const SEKMELER = [
   { kod: "akis", ad: "Akış", ikon: "💡" },
+  { kod: "radar", ad: "Radar", ikon: "📡" },
   { kod: "konu", ad: "Konular", ikon: "📚" },
   { kod: "firsat", ad: "Fırsatlar", ikon: "⭐" },
   { kod: "proje", ad: "Projeler", ikon: "🗂️" },
@@ -100,7 +103,7 @@ function tazeRapor(r?: { tarih: string; metin: string }) {
 const bombaMi = (f: IlhamFikir) => Boolean(f.firsat) || (f.etiketler ?? []).some((e) => /bomba/i.test(e));
 const cevherMi = (f: IlhamFikir) => (f.etiketler ?? []).some((e) => /gizli/i.test(e));
 
-type Sp = { c?: string; s?: string; p?: string; k?: string; f?: string; o?: string; q?: string; ara?: string; sayfa?: string; d?: string; t?: string; g?: string; m?: string; w?: string; v?: string };
+type Sp = { a?: string; b?: string; c?: string; s?: string; p?: string; k?: string; f?: string; o?: string; q?: string; ara?: string; sayfa?: string; d?: string; t?: string; g?: string; m?: string; w?: string; v?: string };
 
 /* ---------- Küçük parçalar (panel-tasarim: tek vurgu, nötr yüzey, çizgi ikon) ---------- */
 
@@ -120,6 +123,12 @@ const IKON: Record<string, React.ReactNode> = {
     <>
       <circle cx="11" cy="11" r="6.5" />
       <path d="M20 20l-4.2-4.2" />
+    </>
+  ),
+  radar: (
+    <>
+      <circle cx="12" cy="12" r="2" />
+      <path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2" />
     </>
   ),
   geri: <path d="M15 18l-6-6 6-6" />,
@@ -201,13 +210,32 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
   const firsatTuru = sp.t === "cevher" ? "cevher" : sp.t === "yap" ? "yap" : "bomba";
   const model = MODELLER.find((x) => x.kod === sp.m) ?? null;
 
+  // Gelişim Radarı (rakip / panel / site / yapay zekâ / görsel / müşteri / büyüme araştırması)
+  const rAyar = sekme === "radar" ? radarAyar() : {};
+  const rKod = sp.p && rAyar[sp.p] ? sp.p : Object.keys(rAyar)[0];
+  const rProje = rKod ? rAyar[rKod] : null;
+  const rVeri = rProje ? radarVeri(rKod) : null;
+  const rDurum = rProje ? radarDurum(rKod) : {};
+  const rKuyruk = rProje ? radarKuyruk().filter((x) => x.proje === rKod) : [];
+  const rAlan = rProje?.alanlar.find((x) => x.kod === sp.a) ?? null;
+  const rFiltre = ["yok", "zayif", "yap", "acik", "ses"].includes(sp.b ?? "") ? sp.b! : "";
+  const rTum = (rVeri?.maddeler ?? []).filter((m) => rDurum[m.id] !== "gerekyok" && rDurum[m.id] !== "var");
+  const rListe = rTum
+    .filter((m) => !rAlan || m.alan === rAlan.kod)
+    .filter((m) => (rFiltre === "yok" ? m.bizde === "yok" : rFiltre === "zayif" ? m.bizde === "zayif" : rFiltre === "yap" ? rDurum[m.id] === "yap" : rFiltre === "acik" ? !rDurum[m.id] : rFiltre === "ses" ? m.ses_getirir : true))
+    .sort((a, c) => (sp.o === "iyi" ? c.fayda - a.fayda || a.zorluk - c.zorluk : 0));
+  const rSayfa = Math.min(Math.max(1, Math.ceil(rListe.length / SAYFA_BOYU)), Math.max(1, Number(sp.sayfa) || 1));
+  const rSonTur = rAlan ? rVeri?.turlar.find((t) => t.alan === rAlan.kod) : rVeri?.turlar[0];
+  const rIsEmri = (m: RadarMadde) =>
+    `${rProje?.ad ?? ""} için şu iyileştirmeyi yap (Peri Radar bulgusu):\n\n${m.baslik}\nKaynak: ${m.kim} — ${m.url}\nOnlar ne yapmış: ${m.ne}${m.kanit ? `\nKanıt: ${m.kanit}` : ""}\nBizde: ${BIZDE_YAZI[m.bizde]} · Nereye: ${NEREYE_YAZI[m.nereye] ?? m.nereye}\nÖneri: ${m.oneri}${m.nasil.length ? `\nAdımlar:\n${m.nasil.map((x, i) => `${i + 1}. ${x}`).join("\n")}` : ""}\n\nÖnce mevcut kodu incele, sonra uygula ve gerçek akışla test et.`;
+
   /** İnsanların yapay zekâyla yaptığı gerçek işler (patron isteği) */
   const vitrinMi = (f: IlhamFikir) => f.etiketler.some((e) => /vitrin/i.test(e));
   let liste = gorunen;
   if (sekme === "akis")
     liste = liste.filter((f) => (!tema || f.tema === tema.kod) && (!proje || fikirProjeleri(f).includes(proje.anahtar)) && (!kat || f.kategori === kat) && (!model || modelUyar(model, f)) && (sp.v !== "1" || vitrinMi(f)));
   if (sekme === "firsat") liste = gorunen.filter((f) => (firsatTuru === "yap" ? f.oy === "yap" : firsatTuru === "cevher" ? cevherMi(f) : bombaMi(f)));
-  if (sekme === "konu") liste = [];
+  if (sekme === "konu" || sekme === "radar") liste = [];
   if (sekme === "sor")
     liste =
       ara || konuSecili
@@ -608,6 +636,138 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
                   })}
               </ul>
             </>
+          ) : sekme === "radar" ? (
+            !rProje || !rVeri ? (
+              <p className="peri-kart p-5 text-[14px]">Radar ayarı bulunamadı (deploy/ilham/radar.json).</p>
+            ) : (
+              <>
+                <h1 className="text-[22px] font-extrabold tracking-[-0.01em]">Radar · {rProje.ad}</h1>
+                <p className="mt-1 text-[13.5px] text-[var(--p-soluk)]">
+                  Rakipler ve dünyada başkaları ne yapmış; kanıtlı olanlar ve bizde eksik olanlar. Her sabah bir alan taranır, 7 alan haftada bir baştan döner.
+                </p>
+                {Object.keys(rAyar).length > 1 &&
+                  sira(
+                    "Proje",
+                    Object.entries(rAyar).map(([k, p]) => cip(k === rKod, bag({ s: "radar", p: k }), p.ad))
+                  )}
+                {sira(
+                  "Alan",
+                  <>
+                    {cip(!rAlan, bag({ s: "radar", p: rKod, b: rFiltre || undefined }), "Hepsi", rTum.length)}
+                    {rProje.alanlar.map((a) => cip(rAlan?.kod === a.kod, bag({ s: "radar", p: rKod, a: a.kod, b: rFiltre || undefined }), `${a.ikon} ${a.ad}`, rTum.filter((m) => m.alan === a.kod).length))}
+                  </>
+                )}
+                {sira(
+                  "Göster",
+                  <>
+                    {cip(!rFiltre, bag({ s: "radar", p: rKod, a: rAlan?.kod }), "Hepsi")}
+                    {cip(rFiltre === "yok", bag({ s: "radar", p: rKod, a: rAlan?.kod, b: "yok" }), "Bizde yok")}
+                    {cip(rFiltre === "zayif", bag({ s: "radar", p: rKod, a: rAlan?.kod, b: "zayif" }), "Bizde zayıf")}
+                    {cip(rFiltre === "ses", bag({ s: "radar", p: rKod, a: rAlan?.kod, b: "ses" }), "Ses getirir")}
+                    {cip(rFiltre === "acik", bag({ s: "radar", p: rKod, a: rAlan?.kod, b: "acik" }), "Karar bekleyen")}
+                    {cip(rFiltre === "yap", bag({ s: "radar", p: rKod, a: rAlan?.kod, b: "yap" }), "Yapalım dediklerim")}
+                    {cip(sp.o === "iyi", bag({ s: "radar", p: rKod, a: rAlan?.kod, b: rFiltre || undefined, o: sp.o === "iyi" ? undefined : "iyi" }), "En kazandıran önce")}
+                  </>
+                )}
+                {rSonTur && (
+                  <section className="peri-kart mt-4 p-4">
+                    <p className="peri-etiket">
+                      Son tarama · {rProje.alanlar.find((a) => a.kod === rSonTur.alan)?.ad ?? rSonTur.alan} · {tarihYaz(rSonTur.tarih)}
+                      {rSonTur.hata ? " · olmadı" : ` · ${rSonTur.adet} yeni`}
+                    </p>
+                    {rSonTur.ozet && <p className="mt-1.5 whitespace-pre-wrap text-[14px] leading-relaxed">{rSonTur.ozet}</p>}
+                  </section>
+                )}
+                {rAlan && (
+                  <div className="mt-3">
+                    <RadarTara proje={rKod} alan={rAlan.kod} ad={rAlan.ad} sirada={rKuyruk.some((x) => x.alan === rAlan.kod)} />
+                  </div>
+                )}
+                {rListe.length === 0 ? (
+                  <div className="peri-kart mt-4 p-6 text-center">
+                    <p className="text-[15px] font-bold">{rVeri.maddeler.length ? "Bu seçimde madde yok" : "Radar henüz ilk taramasını yapmadı"}</p>
+                    <p className="mt-1 text-[13px] text-[var(--p-soluk)]">
+                      {rVeri.maddeler.length ? "Başka bir alan ya da filtre seç." : "Her sabah 05:10'da bir alan taranır. Beklemek istemezsen yukarıdan bir alan seçip “şimdi tara”ya bas."}
+                    </p>
+                  </div>
+                ) : (
+                  <ul className="mt-4 space-y-3">
+                    {rListe.slice((rSayfa - 1) * SAYFA_BOYU, rSayfa * SAYFA_BOYU).map((m) => {
+                      const alan = rProje.alanlar.find((a) => a.kod === m.alan);
+                      return (
+                        <li key={m.id} className="peri-kart p-4 sm:p-5">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-bold">
+                            <span
+                              className="rounded-md px-1.5 py-0.5"
+                              style={m.bizde === "yok" ? { background: "#fef2f2", color: "#b91c1c" } : m.bizde === "zayif" ? { background: "#fffbeb", color: "#b45309" } : { background: "#ecfdf3", color: "#15803d" }}
+                            >
+                              {BIZDE_YAZI[m.bizde]}
+                            </span>
+                            <span className="rounded-md bg-[var(--p-yuzey2)] px-1.5 py-0.5 text-[var(--p-soluk)]">{NEREYE_YAZI[m.nereye] ?? m.nereye}</span>
+                            {alan && <span className="rounded-md bg-[var(--p-yuzey2)] px-1.5 py-0.5 text-[var(--p-soluk)]">{alan.ikon} {alan.ad}</span>}
+                            {m.ses_getirir && <span className="rounded-md bg-[var(--p-vurgu-acik)] px-1.5 py-0.5 text-[var(--p-vurgu)]">Ses getirir</span>}
+                          </div>
+                          <h2 className="mt-2 text-[16px] font-extrabold leading-snug">{m.baslik}</h2>
+                          <p className="mt-0.5 text-[12.5px] font-semibold text-[var(--p-soluk)]">
+                            <a href={m.url} target="_blank" rel="noopener noreferrer" className="underline decoration-[var(--p-cizgi)] underline-offset-2 hover:text-[var(--p-vurgu)]">
+                              {m.kim}
+                            </a>{" "}
+                            · {tarihYaz(m.tarih)}
+                          </p>
+                          <p className="mt-2 text-[14px] leading-relaxed">{m.ne}</p>
+                          {m.kanit && (
+                            <p className="mt-2 rounded-lg bg-[var(--p-yuzey2)] px-3 py-2 text-[13px] leading-relaxed">
+                              <span className="font-bold">Kanıt: </span>
+                              {m.kanit}
+                            </p>
+                          )}
+                          <p className="mt-2 text-[14px] leading-relaxed">
+                            <span className="font-bold">Bizde ne yapalım: </span>
+                            {m.oneri}
+                          </p>
+                          {m.nasil.length > 0 && (
+                            <ol className="mt-2 list-decimal space-y-0.5 pl-5 text-[13.5px] leading-relaxed text-[var(--p-soluk)]">
+                              {m.nasil.map((x, i) => (
+                                <li key={i}>{x}</li>
+                              ))}
+                            </ol>
+                          )}
+                          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px] font-semibold text-[var(--p-soluk)]">
+                            <span className="flex items-center gap-1.5">Fayda <Puan n={m.fayda} renk="#16a34a" /></span>
+                            <span className="flex items-center gap-1.5">Zorluk <Puan n={m.zorluk} renk="#f59e0b" /></span>
+                            {m.sure && <span>{m.sure}</span>}
+                            {m.maliyet && <span>{m.maliyet}</span>}
+                          </div>
+                          <RadarKarar proje={rKod} id={m.id} karar={(rDurum[m.id] as "yap" | "var" | "gerekyok" | undefined) ?? null} isEmri={rIsEmri(m)} />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {rListe.length > SAYFA_BOYU && (
+                  <nav className="mt-5 flex flex-wrap items-center justify-center gap-2" aria-label="Sayfalar">
+                    {rSayfa > 1 && (
+                      <Link href={bag({ ...sp, sayfa: String(rSayfa - 1) })} className="peri-dugme peri-dugme-ikincil !px-3" aria-label="Önceki sayfa">
+                        <Ikon ad="geri" boyut={18} />
+                      </Link>
+                    )}
+                    <span className="text-[12.5px] text-[var(--p-soluk)]">
+                      {rListe.length} madde · sayfa {rSayfa} / {Math.ceil(rListe.length / SAYFA_BOYU)}
+                    </span>
+                    {rSayfa < Math.ceil(rListe.length / SAYFA_BOYU) && (
+                      <Link href={bag({ ...sp, sayfa: String(rSayfa + 1) })} className="peri-dugme peri-dugme-ikincil !px-3" aria-label="Sonraki sayfa">
+                        <span className="rotate-180">
+                          <Ikon ad="geri" boyut={18} />
+                        </span>
+                      </Link>
+                    )}
+                  </nav>
+                )}
+                {rVeri.maddeler.length > rTum.length && (
+                  <p className="mt-4 text-center text-[12px] text-[var(--p-soluk)]">“Bizde var” ve “Gerek yok” dediğin {rVeri.maddeler.length - rTum.length} madde gizlendi.</p>
+                )}
+              </>
+            )
           ) : sekme === "firsat" ? (
             <>
               <h1 className="text-[22px] font-extrabold tracking-[-0.01em]">Fırsatlar</h1>

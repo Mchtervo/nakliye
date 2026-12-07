@@ -1,0 +1,86 @@
+{
+  "mertcanfilo": {
+    "ad": "Mertcan Filo",
+    "site": "https://www.mertcanfilo.com",
+    "is": "Ankara'da aylık / uzun dönem araç kiralama (bireysel + şirket). Küçük ekip; site + yönetim paneli + yapay zekâ satış asistanını kendimiz yazıyoruz (PHP, Claude API, ElevenLabs, WhatsApp köprüsü).",
+    "bizde": {
+      "site": [
+        "Araç listesi ve araç sayfaları (fiyat = model + yıl)",
+        "Fotoğraflı + PDF teklif linki, teklif onay sayfası",
+        "Randevu sayfası (saat seçme)",
+        "Online sözleşme sayfası, müşteri hesabım sayfası",
+        "WhatsApp ve telefon butonları, iletişim formu"
+      ],
+      "panel": [
+        "Bugün ekranı / yapılacaklar, talepler, satış hunisi",
+        "Müşteriler (cari), ödemeler, cezalar, kârlılık, raporlar, satış raporu",
+        "Filo, doluluk takvimi, teslim tutanağı, operasyon fotoğrafı, yolculuklar",
+        "Teklifler, randevular, kampanyalar, fiyatlar",
+        "Konuşmalar (WhatsApp sohbet ekranı), arayanlar",
+        "Başarı raporu (yapay zekâ önce / sonra, sunum modu), yapay zekâ maliyet kartı",
+        "Facebook Marketplace araç avı (satılık uygun araç bulma)",
+        "İlan paylaş (Facebook grupları + Marketplace'e otomatik ilan)"
+      ],
+      "otomasyon": [
+        "Yapay zekâ WhatsApp satış asistanı (otomatik cevap, takip zinciri, randevu kaydırma, terk takibi)",
+        "Sesli telefon asistanı (ElevenLabs; giden + gelen arama, günlük sınırlı)",
+        "Sıcak müşteri puanı + Telegram bildirimi, denetçi (cevapsız kalan müşteriyi yakalar)",
+        "Gece yedekleme, nöbetçi izleme"
+      ],
+      "reklam": [
+        "Google Ads (Ankara, mobil, aramaya odaklı) — yeni başladı",
+        "Facebook grup + Marketplace ilanları",
+        "Meta reklam hesabı var"
+      ]
+    },
+    "rakipler": {
+      "tr": ["Garenta", "Yolcu360", "Avis Türkiye", "Budget Türkiye", "Enterprise Türkiye", "Sixt Türkiye", "Europcar Türkiye", "Hertz Türkiye", "Rent Go", "Ayvens (ALD + LeasePlan)", "Arval", "Garanti Filo", "Pamfleet", "Otokoç Filo", "Google'da 'Ankara aylık araç kiralama' aramasında öne çıkan yerel firmalar"],
+      "dunya": ["Turo", "Getaround", "FINN (araç aboneliği)", "Onto", "Sixt+ abonelik", "Enterprise Car Subscription", "Hertz", "Autonomy", "Carvolution", "Kinto"],
+      "yazilim": ["HQ Rental Software", "Rent Centric", "Navotar", "Renteon", "Wheelbase", "TSD Rental", "RentSyst", "Booqable", "Fleetio", "UpFleet", "Record360", "UVeye", "Ravin AI", "ProovStation"]
+    },
+    "alanlar": [
+      {
+        "kod": "site",
+        "ad": "Rakip siteler",
+        "ikon": "🌐",
+        "gorev": "Rakiplerin web sitelerini TARAYICIYLA AÇ ve gez (önce mertcanfilo.com'u aç, bizimkini tanı). Teklif / rezervasyon akışı kaç adım, fiyat nasıl gösteriliyor (aylık, km paketi, depozito), filtreler, araç sayfası (360°, video, karşılaştırma), güven unsurları (yorum, sertifika, sigorta anlatımı), kurumsal sayfa, kampanya / indirim kurgusu, SEO açılış sayfaları (ilçe, araç modeli, 'aylık kiralık araç ankara'), hız ve mobil kullanım. Bizde olmayan ya da onlarda çok daha iyi olan her şeyi madde yap."
+      },
+      {
+        "kod": "reklam",
+        "ad": "Rakip reklam ve sosyal medya",
+        "ikon": "📣",
+        "gorev": "Rakiplerin şu an yayında olan reklamları ve sosyal medyası: Meta Reklam Kütüphanesi (https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=TR&q=araç%20kiralama gibi aramalar, girişsiz açılır), Google'da 'ankara aylık araç kiralama' gibi aramalarda çıkan reklam metinleri, Instagram / TikTok / YouTube'da en çok izlenen araç kiralama içerikleri. Hangi teklif, hangi kanca, hangi görsel / video tarzı, ne kadar süredir yayında (uzun süren reklam = işe yarıyor demektir). Bize uygun olanları kopyalanabilir şekilde anlat."
+      },
+      {
+        "kod": "panel",
+        "ad": "Yönetim paneli özellikleri",
+        "ikon": "🧰",
+        "gorev": "Araç kiralama / filo yazılımlarının (HQ Rental, Rent Centric, Navotar, Renteon, Wheelbase, TSD, RentSyst, Fleetio, Record360 vb.) özellik sayfalarını ve yeni sürüm notlarını oku; büyük firmaların iç süreçlerini anlatan yazılara bak. Hasar kontrolü, sözleşme, ödeme / depozito, otomatik fatura, bakım ve muayene hatırlatma, HGS / ceza takibi, dinamik fiyat, doluluk (utilization), araç başı kârlılık, GPS / telematik, müşteri risk puanı, yenileme. Bizde olmayan ve küçük bir filoya gerçekten zaman / para kazandıranları seç."
+      },
+      {
+        "kod": "yapayzeka",
+        "ad": "Yapay zekâ ve otomasyonlar",
+        "ikon": "🤖",
+        "gorev": "Araç kiralama, filo kiralama, galeri ve oto bayilerinde KANITLI (rakamlı) yapay zekâ kullanımları: sesli arama asistanları, WhatsApp / Instagram botları, hasar tespiti (fotoğraftan), dinamik fiyat, lead puanlama, otomatik takip, belge okuma (ehliyet / ruhsat), yorum toplama. Vaka çalışmaları, X / LinkedIn / Reddit / YouTube'da paylaşılan çalışan akışlar, GitHub projeleri. Her birinde: kim yapmış, sonuç rakamı, hangi araçla, biz kendi sistemimizde nasıl kurarız."
+      },
+      {
+        "kod": "gorsel",
+        "ad": "Görsel ve video işleri",
+        "ikon": "🎬",
+        "gorev": "Araç kiralama ve otomotiv sektöründe yapay zekâyla üretilmiş ses getiren görseller ve videolar: reklam filmleri, Reels / TikTok / Shorts, araç fotoğrafı iyileştirme ve arka plan değiştirme, 360° sanal tur, ürün görseli şablonları, teklif PDF'i tasarımları, sitede animasyonlar. Hangi araçla yapıldığı (Nano Banana, Seedance, Veo, Kling, Higgsfield, Remotion…), maliyeti, ne kadar izlendiği. Bizim araç fotoğraflarımız ve ilanlarımız için uygulanabilir olanları seç; bunlara 'vitrin' etiketi ver."
+      },
+      {
+        "kod": "musteri",
+        "ad": "Müşteri sesi ve şikâyetler",
+        "ikon": "💬",
+        "gorev": "Türkiye'de araç kiralama müşterileri neden şikâyet ediyor, neyi övüyor: Şikayetvar (araç kiralama firmaları), Google yorumları, Ekşi Sözlük, Reddit, Donanımhaber, Facebook grupları. En sık 10 dert (depozito iadesi, gizli ücret, hasar tartışması, km sınırı, araç değişimi…) ve bunları ÇÖZEN firma örnekleri. Her dert için bizim sitede / panelde / asistanda yapılacak somut değişiklik (ör. 'teklif sayfasına depozito iade süresi garantisi')."
+      },
+      {
+        "kod": "buyume",
+        "ad": "Kanıtlı büyüme taktikleri",
+        "ikon": "📈",
+        "gorev": "Araç kiralama ve küçük hizmet işletmelerinin KANITLI (rakamlı) büyüme taktikleri: yerel SEO ve Google İşletme Profili, yorum toplama otomasyonu, referans programı, kurumsal (şirket) müşteri bulma (LinkedIn, ihale, OSB'ler), araç aboneliği modeli, yenileme / sadakat, boş aracı doldurma kampanyaları, Google Ads ve Meta reklam kurguları, WhatsApp kanalı. Vaka çalışmaları, rakamlar, Türkiye'de uygulanabilirlik."
+      }
+    ]
+  }
+}
