@@ -6,7 +6,7 @@
  * ezmesin diye kararı önce ilanın KENDİ satırına bakarak veririz.
  */
 import { kamyonSinifiMi } from "@/lib/arac";
-import { sadelestir } from "@/lib/iller";
+import { illeriBul, sadelestir } from "@/lib/iller";
 import { rotaAyniSatirdaMi, rotaSatirSayisi } from "@/lib/kaynaklar/rotaDogrula";
 
 /** Satırın kendisinde tır işareti (AI'ın aracTipi değil). */
@@ -22,14 +22,36 @@ const KK_AYAK = /(^|\s)k ayak(\s|$)/;
 const SATILIK = /(^|\s)(satilik|satiyorum|kiralik)(\s|$)/;
 const YUK_KELIME = /(^|\s)(yuk\w*|nakliye\w*|sevkiyat\w*|tasima\w*)(\s|$)/;
 
-function basliklar(hamMetin: string): string {
+function satirlar(hamMetin: string): string[] {
   return hamMetin
     .split(/\n+/)
     .map((s) => s.trim())
-    .filter(Boolean)
-    .slice(0, 2)
-    .join(" ");
+    .filter(Boolean);
 }
+
+/** Liste başlığı: ilanın satırından önceki (en çok 5) satır; satır bilinmiyorsa ilk 4 satır. */
+function baslikMetni(hamMetin: string, ilgiliSatir: string | null): string {
+  const l = satirlar(hamMetin);
+  const i = ilgiliSatir ? l.findIndex((x) => x.includes(ilgiliSatir.trim())) : -1;
+  const ust = i > 0 ? l.slice(0, i) : l.slice(0, 4);
+  return ust.slice(0, 5).join(" ");
+}
+
+/** Rota satırının altındaki ayrıntı satırları ("1 palet 500kg", "3 metre kapalı araca") — il geçen satıra kadar, en çok 3. */
+export function detaySatirlari(hamMetin: string, ilgiliSatir: string | null): string {
+  if (!ilgiliSatir) return "";
+  const l = satirlar(hamMetin);
+  const i = l.findIndex((x) => x.includes(ilgiliSatir.trim()));
+  if (i < 0) return "";
+  const out: string[] = [];
+  for (let k = i + 1; k < l.length && out.length < 3; k++) {
+    if (illeriBul(l[k]).length > 0) break;
+    out.push(l[k]);
+  }
+  return out.join(" ");
+}
+
+const PARCA_DETAY = /(^|\s)(([1-9]|1[0-5]) (adet )?(palet\w*|plt)|koli\w*|parca|parsiyel|\d{2,4} ?kg)(\s|$)/;
 
 /** Satır (ya da tek ilanlık kısa metin) tır dışı araç istiyor mu? Sebep döner. */
 export function satirAracRedSebebi(satirHam: string, tumMetin?: string | null): string | null {
@@ -74,13 +96,20 @@ export function kaliteRedSebebi(
   }
 
   // 4) Araç: önce ilanın kendi satırı, tek ilanlık kısa mesajda bütün metin
-  const kontrol = ilgiliSatir ?? (!liste && hamMetin.length < 600 ? hamMetin : null);
+  const detay = detaySatirlari(hamMetin, ilgiliSatir);
+  const kontrol = ilgiliSatir
+    ? `${ilgiliSatir} ${detay}`.trim()
+    : !liste && hamMetin.length < 600
+      ? hamMetin
+      : null;
   if (kontrol) {
     const red = satirAracRedSebebi(kontrol, hamMetin);
     if (red) return red;
   }
+  // Liste ilanının alt satırı "1 palet 500kg / koli" → parça yük
+  if (liste && detay && PARCA_DETAY.test(sadelestir(detay))) return "parça (alt satır)";
   // 5) Başlık "FRİGO TIR" diyor, satır başka tip söylemiyorsa frigo listesi
-  const baslik = sadelestir(basliklar(hamMetin));
+  const baslik = sadelestir(baslikMetni(hamMetin, ilgiliSatir));
   if (FRIGO.test(baslik) && !FRIGO_DISI_ALTERNATIF.test(baslik.replace(FRIGO, " "))) {
     const satirSade = sadelestir(ilgiliSatir ?? "");
     if (!FRIGO_DISI_ALTERNATIF.test(satirSade)) return "frigo listesi";

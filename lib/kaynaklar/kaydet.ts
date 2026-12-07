@@ -327,8 +327,9 @@ export function batchRotaTekrariMi(
   const rotaKey = `${ilce}|${ilan.telefon || ""}|${ilan.cikisIl || ""}|${ilan.varisIl || "_"}`;
   if (batchRota.has(rotaKey)) return true;
 
+  // Aynı mesajda aynı il çifti tek ilan: "Mersin → Kütahya Gediz / Aslanapa / Hisarcık" 5 ayrı kayıt olmasın
   const mesajRotaKey =
-    hamMesajId != null ? `${ilce}|m${hamMesajId}|${ilan.cikisIl || ""}|${ilan.varisIl || "_"}` : null;
+    hamMesajId != null ? `m${hamMesajId}|${ilan.cikisIl || ""}|${ilan.varisIl || "_"}` : null;
   if (mesajRotaKey && batchRota.has(mesajRotaKey)) return true;
 
   if (!ilan.telefon && hamMesajId == null && ilan.varisIl) {

@@ -46,3 +46,12 @@ test("13.60 izni olan listede kısa geçer; '8 M direk' küçük kasa sayılmaz"
   assert.equal(satirAracRedSebebi("POLATLI YUKLER GEBZE 8 M 24 TANE DİREK"), null);
   assert.ok(satirAracRedSebebi("KÖRFEZ—ÇEKMEKÖY 4 METRE 8-10 TON SON ARAÇLAR"));
 });
+
+test("liste: alt satırda palet/kg olan parça yük ve frigo başlıklı liste elenir", () => {
+  const m = "Çorlu --》Muş (merkez)\n3 ton çuvalı kumaş\nİzmir (menderes) -》Bayburt (merkez)\n1 koli 450x30x25  60kg\nMersin (kargıpınarı) --》 Çekmeköy\n1 palet 500kg\n0551 847 48 05";
+  assert.ok(kaliteRedSebebi(ilan("Mersin", "İstanbul", "Mersin", "Çekmeköy"), m, "Mersin (kargıpınarı) --》 Çekmeköy"));
+  const f = "# 8.12.2026 #\nBugün  Balıkesir Susurluk Yüklemeli\n+ 4 Derece\nFRİGO TIR\n1 tır - Avrupa\n1 tır - Bursa\n1 tır - Ankara + Çankırı\nBerkun : 0539 409 90 08";
+  assert.ok(kaliteRedSebebi(ilan("Balıkesir", "Ankara", "Susurluk", "Ankara"), f, "1 tır - Ankara + Çankırı"));
+  const t = "Tuzla—Ankara saray\n3 metre kapalı araca Hemen yükler\nAnkara.sincan—Van erçiş 10 teker\n0530 572 84 78";
+  assert.ok(kaliteRedSebebi(ilan("İstanbul", "Ankara", "Tuzla", "Ankara"), t, "Tuzla—Ankara saray"));
+});
