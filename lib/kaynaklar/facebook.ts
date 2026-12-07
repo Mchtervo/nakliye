@@ -1066,6 +1066,19 @@ export type FbBulunanGrup = {
 
 /** 43 illik aktif koridora odaklı dönüşümlü Facebook grup arama sorguları. */
 export const FB_KESIF_SORGULARI: readonly string[] = [
+  // 07.12 patron isteği: "X nakliyecileri" grupları en verimli — Ankara–İstanbul yolu üstündeki iller
+  "ankara nakliyeciler",
+  "istanbul nakliyeciler",
+  "gebze nakliyeciler",
+  "kocaeli nakliyeciler",
+  "sakarya adapazarı nakliyeciler",
+  "düzce nakliyeciler",
+  "bolu nakliyeciler",
+  "bursa nakliyeciler",
+  "eskişehir nakliyeciler",
+  "kırıkkale nakliyeciler",
+  "ankara yük borsası",
+  "istanbul yük borsası",
   // İstanbul Anadolu yakası / Kocaeli: dönüş yükü (06.12 patron isteği)
   "tuzla orhanlı nakliye yük",
   "pendik kartal tır yük",
@@ -1095,15 +1108,15 @@ export const FB_KESIF_SORGULARI: readonly string[] = [
   "açık dorse sal dorse yük ilanları",
   "açık kasa tır yük",
   "komple tır yük ilanları",
-  "denizli manisa nakliye yük",
-  "çorum zonguldak karabük nakliye",
+  "manisa nakliye yük",
+  "çorum zonguldak nakliye",
   "afyon uşak kütahya nakliye",
   "tır garajı yük ilanları",
 ];
 
 /** "42,5 B üye", "12B üye", "1,2 Mn üye", "3.400 üye" → yaklaşık üye sayısı. */
 /** Ankara–İstanbul hattı grubu mu (Ankara, Bolu, Düzce, Sakarya, Kocaeli, İstanbul Anadolu): katılımda öne alınır */
-export const ANADOLU_YAKASI_ADI = /ankara|sincan|ostim|[ıi]vedik|bolu|d[üu]zce|sakarya|adapazar|hendek|akyaz[ıi]|tuzla|orhanl[ıi]|pendik|kartal|maltepe|dudullu|[üu]mraniye|samand[ıi]ra|sancaktepe|anadolu\s*yaka|kurtk[öo]y|gebze|dilovas[ıi]|[şs]ekerp[ıi]nar|[çc]ay[ıi]rova|dar[ıi]ca|kocaeli|izmit/i;
+export const ANADOLU_YAKASI_ADI = /ankara|bursa|eski[şs]ehir|bilecik|k[ıi]r[ıi]kkale|sincan|ostim|[ıi]vedik|bolu|d[üu]zce|sakarya|adapazar|hendek|akyaz[ıi]|tuzla|orhanl[ıi]|pendik|kartal|maltepe|dudullu|[üu]mraniye|samand[ıi]ra|sancaktepe|anadolu\s*yaka|kurtk[öo]y|gebze|dilovas[ıi]|[şs]ekerp[ıi]nar|[çc]ay[ıi]rova|dar[ıi]ca|kocaeli|izmit/i;
 
 export function fbUyeSayisiCoz(metin: string): number | null {
   if (!metin) return null;
