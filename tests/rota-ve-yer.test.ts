@@ -715,3 +715,13 @@ test("acikYonBul: 'X yükleme' satırı alt satırdaki şehre kaymaz (04.12.2026
   assert.ok(sile === null || sile.cikisIl === "İstanbul", JSON.stringify(sile));
   assert.deepEqual(acikYonBul("Kırşehir mucurdan Bursa\n13.60 tır seri yükleme"), { cikisIl: "Kırşehir", varisIl: "Bursa" });
 });
+
+test("damper / frigo / parça grubuna girilmez, tır seçeneği yazan karışık gruba girilir", async () => {
+  const { girilmeyecekGrupAdiMi } = await import("../lib/kaynaklar/whatsapp.ts");
+  assert.ok(girilmeyecekGrupAdiMi("EROLLAR LOJISTIK DAMPER 6🚨"));
+  assert.ok(girilmeyecekGrupAdiMi("❄FRİGO İŞ PAYLAŞIM ❄"));
+  assert.ok(girilmeyecekGrupAdiMi("🚩İstanbul Çıkısli Parça Yük 🚩"));
+  assert.equal(girilmeyecekGrupAdiMi("FRİGO&TENTE TAŞIMACILIĞI"), null);
+  assert.equal(girilmeyecekGrupAdiMi("Türkiye Geneli Her Yöne 7/24 Süreli Yük4"), null);
+  assert.equal(girilmeyecekGrupAdiMi("Türkiye Nakliye Birliği Ege Bölgesi 3"), null);
+});
