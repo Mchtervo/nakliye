@@ -1113,7 +1113,8 @@ export async function kuyrugunuCoz(
   const parcaMesaj = new Set<number>();
   const bolgeMesaj = new Set<number>();
   const cikisMesaj = new Set<number>();
-  const istiap = tercih.maliyet.tonaj;
+  // Ayardaki azami tonaj (28) — maliyet tonajı (26) değil; 27 tonluk tır yükü elenmesin
+  const istiap = Math.max(tercih.maxTonaj ?? 0, tercih.maliyet.tonaj);
   for (const { anahtar, ilan } of cozulenler) {
     const hamMetin = hamTam.get(anahtar) ?? metinler.get(anahtar) ?? "";
     // ÖNCE KORİDOR + YAKA KONTROLÜ: Sivas/Çanakkale/Malatya/Samsun vb. koridor dışı ilanlar

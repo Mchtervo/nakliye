@@ -55,3 +55,33 @@ test("liste: alt satırda palet/kg olan parça yük ve frigo başlıklı liste e
   const t = "Tuzla—Ankara saray\n3 metre kapalı araca Hemen yükler\nAnkara.sincan—Van erçiş 10 teker\n0530 572 84 78";
   assert.ok(kaliteRedSebebi(ilan("İstanbul", "Ankara", "Tuzla", "Ankara"), t, "Tuzla—Ankara saray"));
 });
+
+test("09.12 denetimi: damper/dökme, hafif tonaj başlığı, 40ayak, '9 METRE', yer ilanı elenir", () => {
+  const d = "SÖKE BIÇAKÇILAR➜MERSİN ÇİMSA\nDökme Maden • Sınırsız Damper\n0532 000 00 00";
+  assert.ok(kaliteRedSebebi(ilan("Aydın", "Mersin", "Söke", "Mersin"), d, "SÖKE BIÇAKÇILAR➜MERSİN ÇİMSA"));
+  const k = "13.60 YÜKLER\nKayseri Çorum\nSungurlu\nDamperli\n0532 000 00 00";
+  assert.ok(kaliteRedSebebi(ilan("Kayseri", "Çorum", "Kayseri", "Sungurlu"), k, "Kayseri Çorum"));
+  const h = "HAFİF TONAJ 0-2 TON, TENTE-FRİGO FARKETMEZ\nTarsus - Ankara\nTarsus - Çorum\n0532 000 00 00";
+  assert.ok(kaliteRedSebebi(ilan("Mersin", "Ankara", "Tarsus", "Ankara"), h, "Tarsus - Ankara"));
+  assert.ok(satirAracRedSebebi("Salihli den torbalı 40ayak"));
+  assert.ok(satirAracRedSebebi("KAYSERİ >>>> TARSUS + MUT 9 METRE"));
+  assert.ok(satirAracRedSebebi("Ankara İstanbul arası iki euro palet yerim var"));
+  // tenteli tır için damper yazısı olmayan normal ilan geçer
+  assert.equal(satirAracRedSebebi("Gebze - Ankara 13.60 tenteli 25 ton"), null);
+  assert.equal(satirAracRedSebebi("Kocaeli Dilovası - Ankara tır dökme değil paletli, tenteli"), null);
+});
+
+test("yön ters ve Avrupa yakası alt satırı elenir", () => {
+  const m = "Aydın Çine çıkışlı Afyon Bolvadin için 13.60 tır 0532 000 00 00";
+  assert.ok(kaliteRedSebebi(ilan("Afyonkarahisar", "Aydın", "Bolvadin", "Çine"), m, null));
+  assert.equal(kaliteRedSebebi(ilan("Aydın", "Afyonkarahisar", "Çine", "Bolvadin"), m, null), null);
+  const a = "Kırşehir İstanbul\nEsenler\n13.60 tır\n0532 000 00 00";
+  assert.ok(kaliteRedSebebi(ilan("Kırşehir", "İstanbul", "Kırşehir", "İstanbul"), a, "Kırşehir İstanbul"));
+});
+
+test("AI'ın bölemediği oksuz güzergâh kodla bölünür", async () => {
+  const { ikiIlliSatiriBol } = await import("@/lib/ai/ilanCozumle");
+  assert.deepEqual(ikiIlliSatiriBol("Sakarya hendek Hatay 13,60 açık")?.varisIl, "Hatay");
+  assert.equal(ikiIlliSatiriBol("Ankara'ya Gebze'den yük")?.cikisIl, "Kocaeli");
+  assert.equal(ikiIlliSatiriBol("Ankara tır"), null);
+});

@@ -186,6 +186,8 @@ const lidTelHaritasi = new Map<string, string>();
 const okunanFotolar = new Map<string, string | null>();
 
 let sonKayipSayisi = -1;
+/** Aynı kayıp grup sayısı art arda kaç eşitlemede görüldü (toplu kopuş değil, gerçek üyelik yok). */
+let sabitKayipTur = 0;
 async function gruplariEsitle(sock: WASocket) {
   try {
     const hepsi = await sock.groupFetchAllParticipating();
@@ -223,10 +225,12 @@ async function gruplariEsitle(sock: WASocket) {
       const kayip = [...gruplar.keys()].filter((j) => j.endsWith("@g.us") && !uye.has(j));
       if (kayip.length !== sonKayipSayisi) {
         sonKayipSayisi = kayip.length;
+        sabitKayipTur = 1;
         log(`Üyeliği biten grup: ${kayip.length} — ${kayip.slice(0, 400).join(",")}`);
-      }
-      // Toplu kopuşta (grup listesi yarım geldi) yanlışlıkla kapatmasın: en çok 20 grup
-      if (kayip.length > 0 && kayip.length <= 20) {
+      } else sabitKayipTur++;
+      // Toplu kopuşta (grup listesi yarım geldi) yanlışlıkla kapatmasın: en çok 20 grup;
+      // 20'den fazlası ancak liste 3 eşitlemede aynı kaldıysa (numara değişince eski gruplar): gerçekten üye değiliz
+      if (kayip.length > 0 && (kayip.length <= 20 || sabitKayipTur >= 3)) {
         const kapanan = await uyelikBitenleriKapat(kayip);
         if (kapanan > 0) {
           for (const j of kayip) gruplar.delete(j);

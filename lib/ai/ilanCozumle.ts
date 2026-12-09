@@ -37,7 +37,7 @@ import {
   yuklemeIfadesiVarMi,
 } from "@/lib/kaynaklar/onFiltre";
 import { rotaAyniSatirdaMi } from "@/lib/kaynaklar/rotaDogrula";
-import { acikYonBul, hamRotalariCikar, irtibatTelefonuBul, telefonlariCikar } from "@/lib/kaynaklar/onDedup";
+import { acikYonBul, hamRotalariCikar, irtibatTelefonuBul, satirYonuSec, telefonlariCikar } from "@/lib/kaynaklar/onDedup";
 import { ilanYurtDisiMi, tamamiYurtDisiMi, yurtDisiMetinMi } from "@/lib/kaynaklar/yurtDisi";
 import { guvenliKirp } from "@/lib/metin";
 import { FIYAT_AKIL } from "@/lib/fiyatAkil";
@@ -601,6 +601,34 @@ function kullanilabilirMi(i: CozulmusIlan): boolean {
   return false;
 }
 
+/** "Sakarya hendek Hatay 13,60" → Sakarya→Hatay. Satırda sırayla tam 2 farklı il yoksa null. */
+export function ikiIlliSatiriBol(
+  satir: string
+): { cikisIl: string; varisIl: string; nereden: string; nereye: string } | null {
+  const kelimeler = sadelestir(satir).split(" ").filter(Boolean);
+  if (kelimeler.length < 2 || kelimeler.length > 14) return null;
+  const sira: { il: string; i: number }[] = [];
+  for (let i = 0; i < kelimeler.length; i++) {
+    const bul = illeriBul(kelimeler[i]);
+    if (bul.length !== 1) continue;
+    if (!sira.some((x) => x.il === bul[0])) sira.push({ il: bul[0], i });
+  }
+  if (sira.length !== 2) return null;
+  const yon = satirYonuSec(satir, sira[0].il, sira[1].il);
+  const [a, b] = yon.cikisIl === sira[0].il ? [sira[0], sira[1]] : [sira[1], sira[0]];
+  // il + aynı ile çözülen bir ilçe kelimesi ("sakarya hendek"); "13 60 acik" gibi kuyruk alınmaz
+  const yer = (x: { il: string; i: number }) => {
+    const sonraki = kelimeler[x.i + 1];
+    return sonraki && illeriBul(sonraki)[0] === x.il ? `${kelimeler[x.i]} ${sonraki}` : kelimeler[x.i];
+  };
+  return {
+    cikisIl: yon.cikisIl,
+    varisIl: yon.varisIl,
+    nereden: yer(a),
+    nereye: yer(b),
+  };
+}
+
 function kullanilamazSebebi(
   i: CozulmusIlan
 ): "rotaYok" | "guvenDusuk" | "telefonYok" | null {
@@ -880,6 +908,15 @@ async function tekParcaCozumle(
     if (!ilan.telefon) ilan.telefon = irtibatTelefonuBul(parca);
 
     let sebep = kullanilamazSebebi(ilan);
+    if (sebep === "rotaYok") {
+      // AI tüm satırı "nereden"e yazıp varışı boş bıraktı ("Sakarya hendek Hatay 13,60"): satırda tam 2 il varsa kodla böl
+      const bolunmus = ikiIlliSatiriBol(ilan.nereden || "");
+      if (bolunmus) {
+        ilan = { ...ilan, ...bolunmus };
+        sebep = kullanilamazSebebi(ilan);
+        if (!sebep) console.log(`[ilanCozumle] ROTA_BOL ${ilan.cikisIl}→${ilan.varisIl}`);
+      }
+    }
     if (sebep === "rotaYok") {
       const kurtar = yuklemeOlarakKurtar(ilan, parca, filtreSet);
       if (kurtar) {

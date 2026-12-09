@@ -8,6 +8,7 @@
 import { kamyonSinifiMi } from "@/lib/arac";
 import { illeriBul, sadelestir } from "@/lib/iller";
 import { rotaAyniSatirdaMi, rotaSatirSayisi } from "@/lib/kaynaklar/rotaDogrula";
+import { istanbulYakaBul } from "@/lib/istanbulYaka";
 
 /** Satırın kendisinde tır işareti (AI'ın aracTipi değil). */
 const TIR_SATIR = /(^|\s)(tir|tira|tirlar\w*|dorse\w*|cekici\w*|treyler\w*|13 ?60|1360|14 ?60|1460|uzun)(\s|$)/;
@@ -18,7 +19,18 @@ const FRIGO_DISI_ALTERNATIF = /(^|\s)(tente\w*|tentel\w*|acik|kapali|sal|kapakli
 const KISA = /(^|\s)kisa(\s|$)/;
 /** "3 metre kapalı araç", "8 mt" — 13 metreden kısa kasa. */
 const KISA_METRE = /(^|\s)([1-9]|1[0-2])( [0-9]{1,2})? ?(metre|mt|m) (kapali|acik|arac\w*|kasa|kamyon\w*|\d{1,2}( \d{1,2})? ton)(\s|$)/;
-const KK_AYAK = /(^|\s)k ayak(\s|$)/;
+const KK_AYAK = /(^|\s)(k ayak|40 ?ayak|kirk ?ayak)(\s|$)/;
+/** Satır sonunda "9 METRE" — kasa boyu (yük boyu değil; "8 metre boru" satır sonunda değil). */
+const KISA_METRE_SON = /(^|\s)([1-9]|1[0-2]) ?(metre|mt)\s*$/;
+/** Dökme / damper işi — tenteli tıra uymaz (09.12 denetimi: çöpün %57'si). */
+/** "dökme" tek başına değil (dökme mısır 4 sıra çuval çevrilir = tenteli iş); dökme maden/kömür/taş/kum/pancar = damper. */
+const DAMPER = /(^|\s)(damper\w*|danper\w*|dokme (maden\w*|komur\w*|kum\w*|cakil\w*|micir\w*|tas\w*|klinker\w*|kul\w*|curuf\w*|pancar\w*|seker pancar\w*|toprak\w*))(\s|$)/;
+const MADEN_SINIRSIZ = /(maden|komur|klinker|pancar|kum|cakil|micir)\w* .*(sinirsiz|tonaj basar|tonaj serbest)|(sinirsiz|tonaj basar)\w* .*(maden|komur|klinker|kum|cakil|micir)/;
+const TENTE_ALT = /(^|\s)(tente\w*|tentel\w*|acik|kapali|13 ?60|1360|sal|kapakli)(\s|$)/;
+/** Boş araç / yer ilanı: yük değil, araç sahibi yer arıyor. */
+const YER_VAR = /(^|\s)(palet )?yer(im|imiz)? var(\s|$)/;
+/** Başlıkta hafif / parça işareti ("HAFİF TONAJ 0-2 TON"). */
+const BASLIK_PARCA = /(hafif tonaj|(^|\s)0 [1-8] ton(\s|$))/;
 const SATILIK = /(^|\s)(satilik|satiyorum|kiralik)(\s|$)/;
 const YUK_KELIME = /(^|\s)(yuk\w*|nakliye\w*|sevkiyat\w*|tasima\w*)(\s|$)/;
 
@@ -38,14 +50,20 @@ function baslikMetni(hamMetin: string, ilgiliSatir: string | null): string {
 }
 
 /** Rota satırının altındaki ayrıntı satırları ("1 palet 500kg", "3 metre kapalı araca") — il geçen satıra kadar, en çok 3. */
-export function detaySatirlari(hamMetin: string, ilgiliSatir: string | null): string {
+export function detaySatirlari(
+  hamMetin: string,
+  ilgiliSatir: string | null,
+  rotaIller: (string | null | undefined)[] = []
+): string {
   if (!ilgiliSatir) return "";
   const l = satirlar(hamMetin);
   const i = l.findIndex((x) => x.includes(ilgiliSatir.trim()));
   if (i < 0) return "";
   const out: string[] = [];
   for (let k = i + 1; k < l.length && out.length < 3; k++) {
-    if (illeriBul(l[k]).length > 0) break;
+    // Yalnız aynı ilanın illerini (ör. varış ilçesi "Sungurlu") yazan satır devam satırıdır
+    const satirIller = illeriBul(l[k]);
+    if (satirIller.length > 0 && !satirIller.every((il) => rotaIller.includes(il))) break;
     out.push(l[k]);
   }
   return out.join(" ");
@@ -63,6 +81,9 @@ export function satirAracRedSebebi(satirHam: string, tumMetin?: string | null): 
   const uzunVar = (t: string) => /(uzun|13 ?60|1360|14 ?60|1460)/.test(t);
   if (KISA.test(s) && !uzunVar(s) && !uzunVar(sadelestir(tumMetin ?? ""))) return "kısa dorse";
   if (!tir && KISA_METRE.test(s)) return "küçük kasa (metre)";
+  if (!tir && satirHam.split(/\n+/).some((x) => KISA_METRE_SON.test(sadelestir(x)))) return "küçük kasa (metre)";
+  if ((DAMPER.test(s) || MADEN_SINIRSIZ.test(s)) && !TENTE_ALT.test(s.replace(DAMPER, " "))) return "damper / dökme";
+  if (YER_VAR.test(s)) return "boş araç / yer ilanı";
   if (FRIGO.test(s) && !FRIGO_DISI_ALTERNATIF.test(s.replace(FRIGO, " "))) return "frigo";
   return null;
 }
@@ -96,7 +117,7 @@ export function kaliteRedSebebi(
   }
 
   // 4) Araç: önce ilanın kendi satırı, tek ilanlık kısa mesajda bütün metin
-  const detay = detaySatirlari(hamMetin, ilgiliSatir);
+  const detay = detaySatirlari(hamMetin, ilgiliSatir, [ilan.cikisIl, ilan.varisIl]);
   const kontrol = ilgiliSatir
     ? `${ilgiliSatir} ${detay}`.trim()
     : !liste && hamMetin.length < 600
@@ -106,10 +127,25 @@ export function kaliteRedSebebi(
     const red = satirAracRedSebebi(kontrol, hamMetin);
     if (red) return red;
   }
-  // Liste ilanının alt satırı "1 palet 500kg / koli" → parça yük
-  if (liste && detay && PARCA_DETAY.test(sadelestir(detay))) return "parça (alt satır)";
+  // İlanın alt satırı "1 palet 500kg / koli" → parça yük (tek ilanlık mesajda da)
+  if (detay && PARCA_DETAY.test(sadelestir(detay))) return "parça (alt satır)";
+  // Yön ters: "Aydın Çine çıkışlı Afyon için" ama ilan Afyon→Aydın
+  const yon = yonTersMi(ilan.cikisIl, ilan.varisIl, ilgiliSatir ?? (hamMetin.length < 600 ? hamMetin : ""));
+  if (yon) return yon;
+  // Avrupa yakası: rota satırı ya da alt satırları Avrupa semti söylüyorsa (AI'ın semtine güvenme)
+  if (ilan.cikisIl === "İstanbul" || ilan.varisIl === "İstanbul") {
+    for (const parca of [ilgiliSatir ?? "", detay]) {
+      if (parca && istanbulYakaBul(parca) === "AVRUPA" && !/anadolu/i.test(sadelestir(parca))) return "İstanbul Avrupa yakası";
+    }
+  }
   // 5) Başlık "FRİGO TIR" diyor, satır başka tip söylemiyorsa frigo listesi
   const baslik = sadelestir(baslikMetni(hamMetin, ilgiliSatir));
+  if (BASLIK_PARCA.test(baslik)) return "parça / hafif tonaj (başlık)";
+  const satirSadeB = sadelestir(ilgiliSatir ?? "");
+  // "DAMPERLİ SEVKİYATLARI" başlığı altında "KAYSERİ >>>> BURSA TIR" satırı tır işidir
+  if ((DAMPER.test(baslik) || MADEN_SINIRSIZ.test(baslik)) && !TIR_SATIR.test(satirSadeB) && !TENTE_ALT.test(`${baslik.replace(DAMPER, " ")} ${satirSadeB}`)) {
+    return "damper / dökme (başlık)";
+  }
   if (FRIGO.test(baslik) && !FRIGO_DISI_ALTERNATIF.test(baslik.replace(FRIGO, " "))) {
     const satirSade = sadelestir(ilgiliSatir ?? "");
     if (!FRIGO_DISI_ALTERNATIF.test(satirSade)) return "frigo listesi";
@@ -117,6 +153,29 @@ export function kaliteRedSebebi(
   if (ilan.aracTipiKod === "FRIGO") {
     const satirSade = sadelestir(kontrol ?? "");
     if (!FRIGO_DISI_ALTERNATIF.test(satirSade.replace(FRIGO, " "))) return "frigo";
+  }
+  return null;
+}
+
+/**
+ * Güçlü yön işaretlerine bakar: "<yer> çıkışlı" çıkıştır, "<yer> için / teslim" varıştır.
+ * İşaretli yer ilanın ters ucuna çözülüyorsa sebep döner.
+ */
+export function yonTersMi(
+  cikisIl: string | null | undefined,
+  varisIl: string | null | undefined,
+  metin: string
+): string | null {
+  if (!cikisIl || !varisIl || cikisIl === varisIl || !metin) return null;
+  const sade = sadelestir(metin);
+  // "aydin cine cikisli" → işaretten önceki en çok 2 kelime
+  for (const m of sade.matchAll(/((?:\S+ ){1,2})cikisli/g)) {
+    const iller = illeriBul(m[1]);
+    if (iller.includes(varisIl) && !iller.includes(cikisIl)) return "yön ters (çıkışlı)";
+  }
+  for (const m of sade.matchAll(/((?:\S+ ){1,2})(icin|teslim)(\s|$)/g)) {
+    const iller = illeriBul(m[1]);
+    if (iller.includes(cikisIl) && !iller.includes(varisIl)) return "yön ters (için)";
   }
   return null;
 }
