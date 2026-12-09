@@ -45,6 +45,18 @@ export type WhatsappGrubu = { jid: string; ad: string; uyeSayisi: number | null 
  * grubun durumunu ezmez. Dönüş: kaydedilen yük grubu adedi.
  */
 export async function whatsappGruplariniEsitle(gruplar: WhatsappGrubu[]): Promise<number> {
+  // Yeniden girilen eski grup: kaydı "Üyelik bitti" ile PASIF kalmışsa okunmaz — tekrar aç.
+  if (gruplar.length > 0) {
+    await prisma.ilanKaynagi.updateMany({
+      where: {
+        tur: WHATSAPP_GRUP,
+        hedef: { in: gruplar.map((g) => g.jid) },
+        durum: "PASIF",
+        sonHata: { startsWith: "Üyelik bitti" },
+      },
+      data: { aktif: true, durum: "AKTIF", sonHata: "Yeniden üye olundu" },
+    });
+  }
   let adet = 0;
   for (const g of gruplar) {
     const ad = g.ad.trim();
@@ -914,13 +926,19 @@ export async function waGirmeIsaretle(aday: WaCikisAdayi): Promise<void> {
   });
 }
 
-/** Davetteki grup daha önce çıkılmış (pasif) bir grup mu? */
+/** "Üyelik bitti" kaydı: biz çıkmadık (eski numaradan kalma ya da çıkarıldık) — yeniden girilebilir. */
+export const UYELIK_BITTI = "Üyelik bitti";
+
+/**
+ * Davetteki grup bizim bilerek çıktığımız / girmeme kararı verdiğimiz bir grup mu?
+ * Eski numaradan kalma ("Üyelik bitti") gruplar engel değildir: en verimli eski gruplar bunlar.
+ */
 export async function waPasifGrupMu(jid: string): Promise<boolean> {
   const k = await prisma.ilanKaynagi.findUnique({
     where: { tur_hedef: { tur: WHATSAPP_GRUP, hedef: jid } },
-    select: { durum: true },
+    select: { durum: true, sonHata: true },
   });
-  return k?.durum === "PASIF";
+  return k?.durum === "PASIF" && !(k.sonHata ?? "").startsWith(UYELIK_BITTI);
 }
 
 /** Kanal önceliği: son 3 günde ilana dönüşen mesaj sayısı (kaynakId → adet). Verimli kanal her turda okunur. */
