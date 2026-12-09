@@ -381,7 +381,10 @@ test("yukGrubuAdiMi, katilimRedSebebi ve hepsiKoridorDisiMi: Sivas, Çanakkale, 
   assert.equal(katilimRedSebebi("Ankara - Trabzon Tır Yük İlanları"), null);
   assert.equal(katilimRedSebebi("Karadeniz Yıldızı Lojistik"), null);
   assert.ok(katilimRedSebebi("Sivas Yük ve Nakliye İlanları"));
-  assert.ok(katilimRedSebebi("Çanakkale Tır Garajı"));
+  // Patron 09.12: Doğu/Karadeniz dışındaki il grupları girilir (İst/Ank yükü de paylaşıyorlar)
+  assert.equal(katilimRedSebebi("Çanakkale Tır Garajı"), null);
+  assert.equal(katilimRedSebebi("Denizli Nakliye Grubu"), null);
+  assert.equal(katilimRedSebebi("İzmir Tır Yükleri"), null);
   assert.ok(katilimRedSebebi("Malatya Nakliyeciler Grubu"));
   assert.ok(katilimRedSebebi("Samsun Yük Borsası"));
 

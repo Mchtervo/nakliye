@@ -32,6 +32,7 @@ import { AYAR_ANAHTARLARI, ayarOku } from "@/lib/ayarlar";
 import { telegramGonder } from "@/lib/bildirim/telegram";
 import { nabizYaz, waQrYaz, waYeniKodIstendiMi, type NabizDurum } from "@/lib/kaynaklar/daemonNabiz";
 import { illeriBul } from "@/lib/iller";
+import { ilinBolgesi } from "@/lib/bolgeler";
 import { koridorIlleriCozumle } from "@/lib/koridor";
 import { telefonlariCikar } from "@/lib/kaynaklar/onDedup";
 import { cepTelefonNormalize, rotaSatirSayisi } from "@/lib/kaynaklar/onFiltre";
@@ -648,14 +649,16 @@ async function davetlereGir(sock: WASocket) {
         log(`Atlandı (${red}): ${ad || aday.kod}`);
         continue;
       }
-      // Adında yalnız koridor dışı il geçen grup (ör. "Denizli Nakliye"): günlük hakkı harcamasın
+      // Adında yalnız Doğu / Güneydoğu / Karadeniz ili geçen grup (koridor ili yoksa): günlük hakkı harcamasın.
+      // İzmir, Bursa, Konya gibi diğer bölge grupları girilir — İstanbul/Ankara yükü de paylaşıyorlar.
       if (!aday.elle) {
         const iller = [...new Set(illeriBul(ad, { sadeceIlAdi: true }))];
         if (iller.length > 0) {
           const koridor = new Set(koridorIlleriCozumle(await ayarOku(AYAR_ANAHTARLARI.aiKoridorIller)));
-          if (koridor.size > 0 && !iller.some((il) => koridor.has(il))) {
-            await davetKapat(aday.id, ad, `Koridor dışı il grubu (${iller.join(", ")}) — girilmedi`);
-            log(`Atlandı (koridor dışı il: ${iller.join(", ")}): ${ad}`);
+          const uzak = (il: string) => ["KARADENIZ", "DOGU_ANADOLU", "GUNEYDOGU"].includes(ilinBolgesi(il) ?? "");
+          if (!iller.some((il) => koridor.has(il)) && iller.every(uzak)) {
+            await davetKapat(aday.id, ad, `Doğu/Karadeniz grubu (${iller.join(", ")}) — girilmedi`);
+            log(`Atlandı (Doğu/Karadeniz: ${iller.join(", ")}): ${ad}`);
             continue;
           }
         }

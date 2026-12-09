@@ -286,8 +286,9 @@ const KORIDOR_BASLIK_KELIMELER = [
  * Konya, Bursa, Adana, Kayseri, Eskişehir, İzmir, Antalya koridor içindedir — reddedilmez.
  */
 const KATILIM_DISI_IL_KELIMELER = [
-  "sivas", "canakkale", "malatya", "samsun",
-  "bartin", "karabuk", "kastamonu", "yalova", "nevsehir", "denizli", "antalya", "isparta", "burdur",
+  // Yalnız Doğu / Güneydoğu / Karadeniz / Trakya yerel grupları (patron 09.12: İzmir, Denizli vb. gruplar İst/Ank yükü de paylaşır, girilir)
+  "sivas", "malatya", "samsun",
+  "bartin", "karabuk", "kastamonu",
   "elazig", "diyarbakir", "erzurum", "sanliurfa", "trabzon",
   "mardin", "sirnak", "hakkari",
   "edirne", "kirklareli", "tekirdag",
