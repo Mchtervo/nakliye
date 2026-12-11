@@ -181,14 +181,9 @@ export const ARAC_ELENDI_ONEK = "[araç tipi] ";
  * ortak ilanı yöneticinin tırına uymadığı için elenmiş olabilir, üyenin aracına uyar.
  * (Üye listesinde üyenin kendi araç süzgeci ayrıca uygulanır.)
  */
-export function gorunurDurumKosulu(uye: boolean) {
-  if (!uye) return { durum: { notIn: ["ARSIV", "ELENDI"] } };
-  return {
-    OR: [
-      { durum: { notIn: ["ARSIV", "ELENDI"] } },
-      { durum: "ELENDI", hamMetin: { startsWith: ARAC_ELENDI_ONEK } },
-    ],
-  };
+/** Tek havuz (patron 11.12): üye ve yönetici aynı ilanları görür; elenen ilan kimseye çıkmaz. */
+export function gorunurDurumKosulu(_uye: boolean) {
+  return { durum: { notIn: ["ARSIV", "ELENDI"] } };
 }
 
 /** Araç tipi süzgeci (belirsiz / kodsuz / düz tır ilan geçer). Seçim yoksa koşul yok. */

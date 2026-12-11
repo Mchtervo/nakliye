@@ -346,7 +346,12 @@ export async function aiTercihleriOku(): Promise<AiTercihleri> {
       .findMany({
         where: {
           anahtar: {
-            in: [AYAR_ANAHTARLARI.aiKoridorIller, AYAR_ANAHTARLARI.aiMaxTonaj],
+            in: [
+              AYAR_ANAHTARLARI.aiKoridorIller,
+              AYAR_ANAHTARLARI.aiMaxTonaj,
+              AYAR_ANAHTARLARI.aiAracTipleri,
+              AYAR_ANAHTARLARI.aiAracYalniz,
+            ],
           },
         },
       })
@@ -354,6 +359,9 @@ export async function aiTercihleriOku(): Promise<AiTercihleri> {
     for (const k of ortakAyarlar) {
       if (k.anahtar === AYAR_ANAHTARLARI.aiKoridorIller && k.deger.trim()) {
         koridorHam = k.deger;
+      } else if (k.anahtar === AYAR_ANAHTARLARI.aiAracTipleri || k.anahtar === AYAR_ANAHTARLARI.aiAracYalniz) {
+        // Tek havuz (patron 11.12): üye listesi yöneticinin araç süzgeciyle birebir aynı
+        a[k.anahtar] = k.deger;
       } else if (k.anahtar === AYAR_ANAHTARLARI.aiMaxTonaj) {
         const n = Number(k.deger);
         if (Number.isFinite(n) && n > 0) ortakMaxTonaj = Math.round(n);
