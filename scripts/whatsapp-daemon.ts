@@ -669,7 +669,10 @@ async function davetlereGir(sock: WASocket) {
       }
       // Adı yük grubu demeyen ama kalabalık (100+) gruplarda da ilan paylaşılıyor (patron 08.12):
       // gir, 7 gün içinde yük çıkmazsa verimsiz çıkış zaten gruptan çıkarır.
-      if (!aday.elle && !yukGrubuAdiMi(ad) && !yukGrubuAdiMi(aciklama) && (bilgi.size ?? 0) < 100) {
+      // 11.12: kalabalık istisnası yalnız adında il geçen gruplara (Taktikal Kıyafet, Denizcilik,
+      // Arazi Finansmanı gibi alakasız kalabalık gruplar günlük 12 hakkı yiyordu).
+      const adindaIl = illeriBul(ad, { sadeceIlAdi: true }).length > 0;
+      if (!aday.elle && !yukGrubuAdiMi(ad) && !yukGrubuAdiMi(aciklama) && ((bilgi.size ?? 0) < 100 || !adindaIl)) {
         await davetKapat(aday.id, ad || "adsız grup", "Yük grubu değil — girilmedi");
         log(`Atlandı (yük grubu değil): ${ad || aday.kod}`);
         continue;
