@@ -337,9 +337,9 @@ export default async function AiYuklerSayfasi({
     (konum || yonler.length > 0) &&
       sekme === "YENI" &&
       !rotaFiltresiVar &&
-      // 01.12: kullanıcı isteği — uzak yüke gitmek yakıt yakıyor; varsayılan yalnız konum çevresi (YAKIN_CEVRE_KM).
-      // Uzakları görmek için «tümünü göster» (?her=1).
-      sp.her !== "1"
+      // 11.12 patron: "panele çok az yük geliyor" — İstanbul çevresi süzgeci 401 ilanın 23'ünü gösteriyordu.
+      // Varsayılan tüm liste (yakın çevre en üstte); yalnız «çevreye süz» (?yakin=1) daraltır.
+      sp.yakin === "1"
   );
   const filtre: Prisma.YukIlaniWhereInput = {
     AND: [
