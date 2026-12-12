@@ -246,7 +246,14 @@ export async function numaraIsinmasi(): Promise<{ bekle: boolean; grup: number; 
   } catch {
     bas = 0;
   }
-  if (!bas) return { bekle: false, grup: 99, kanal: 99, araMs: 0 };
+  // Kısıt (403) sonrası yeniden ısınma: 72 saat hiç katılım yok, sonraki 4 gün günde 3, 3 saat arayla
+  const kisit = await sonKisitZamani();
+  if (kisit) {
+    const kSaat = (Date.now() - kisit) / 3600000;
+    if (kSaat < 72) return { bekle: true, grup: 0, kanal: 0, araMs: 0 };
+    if (kSaat < 168) return { bekle: false, grup: 3, kanal: 2, araMs: 180 * 60000 };
+  }
+  if (!bas) return { bekle: false, grup: 8, kanal: 5, araMs: 40 * 60000 };
   const saat = (Date.now() - bas) / 3600000;
   if (saat < 6) return { bekle: true, grup: 0, kanal: 0, araMs: 0 };
   if (saat < 24) return { bekle: false, grup: 3, kanal: 3, araMs: 75 * 60000 };
@@ -254,7 +261,18 @@ export async function numaraIsinmasi(): Promise<{ bekle: boolean; grup: number; 
   if (saat < 72) return { bekle: false, grup: 12, kanal: 10, araMs: 20 * 60000 };
   if (saat < 168) return { bekle: false, grup: 12, kanal: 15, araMs: 15 * 60000 };
   // 12.12: ısınma bitince sınır tamamen kalkıyordu → 2 saatte 7 giriş, numara kısıtlandı (403). Kalıcı sınır.
-  return { bekle: false, grup: 8, kanal: 15, araMs: 40 * 60000 };
+  return { bekle: false, grup: 8, kanal: 5, araMs: 40 * 60000 };
+}
+
+/** WhatsApp numarayı kısıtladığında (403) zamanı tutulur; ısınma buna göre yeniden başlar. */
+export const WA_SON_KISIT = "wa_son_kisit";
+export async function sonKisitZamani(): Promise<number> {
+  const k = await prisma.ayar.findUnique({ where: { anahtar: WA_SON_KISIT } });
+  return k ? Number(k.deger) || 0 : 0;
+}
+export async function kisitKaydet(): Promise<void> {
+  const deger = String(Date.now());
+  await prisma.ayar.upsert({ where: { anahtar: WA_SON_KISIT }, update: { deger }, create: { anahtar: WA_SON_KISIT, deger } });
 }
 
 /** Numara son 14 günde değiştiyse true (DB'deki "takipte" kayıtları eski numaraya ait olabilir). */

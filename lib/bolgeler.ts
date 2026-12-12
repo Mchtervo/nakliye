@@ -1,4 +1,5 @@
 import { ILLER, ilBul, sadelestir } from "@/lib/iller";
+import { AVRUPA_YAKASI_ACIK } from "@/lib/istanbulYaka";
 
 export type BolgeKodu =
   | "MARMARA"
@@ -376,7 +377,7 @@ export function katilimRedSebebi(baslik: string): string | null {
     "avrupa yakasi", "avrupa yakası", "hadimkoy", "hadımkoy",
     "ikitelli", "esenyurt", "ambarli", "beylikduzu", "silivri",
   ].some((k) => baslikTerimVarMi(sade, k));
-  if (avrupaIm) {
+  if (avrupaIm && !AVRUPA_YAKASI_ACIK) {
     const hatIm = [
       "anadolu", "gebze", "kocaeli", "ankara", "bolu", "tuzla",
       "pendik", "dilovasi", "cayirova", "sakarya", "duzce",

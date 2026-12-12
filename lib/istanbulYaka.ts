@@ -9,6 +9,12 @@ import { rotaSatiriniBul, rotaSatirSayisi } from "@/lib/kaynaklar/rotaDogrula";
 
 export type IstanbulYaka = "ANADOLU" | "AVRUPA" | "BILINMIYOR";
 
+/**
+ * 12.12.2026 patron kararı: "İstanbul yükleri bize lazım" → Avrupa yakası (Hadımköy, Esenyurt,
+ * İkitelli...) artık ELENMEZ, çıkış da varış da kayda düşer. Eski davranış için false yap.
+ */
+export const AVRUPA_YAKASI_ACIK = true;
+
 /** Anadolu yakası + Gebze hattına yakın semtler (İstanbul iline bağlı). */
 const ANADOLU_SEMTLER = [
   "tuzla", "orhanli", "tepeoren", "akfirat", "aydinli", "esenyali", "guzelyali",
@@ -96,6 +102,7 @@ export function kopruGecisliMi(
   koridor?: Iterable<string> | null
 ): boolean {
   void koridor;
+  if (AVRUPA_YAKASI_ACIK) return false;
   const cikisIst = args.cikisIl === "İstanbul";
   const varisIst = args.varisIl === "İstanbul";
   if (!cikisIst && !varisIst) return false;

@@ -71,12 +71,12 @@ test("09.12 denetimi: damper/dökme, hafif tonaj başlığı, 40ayak, '9 METRE',
   assert.equal(satirAracRedSebebi("Kocaeli Dilovası - Ankara tır dökme değil paletli, tenteli"), null);
 });
 
-test("yön ters ve Avrupa yakası alt satırı elenir", () => {
+test("yön ters elenir; Avrupa yakası artık kalır (12.12 karar)", () => {
   const m = "Aydın Çine çıkışlı Afyon Bolvadin için 13.60 tır 0532 000 00 00";
   assert.ok(kaliteRedSebebi(ilan("Afyonkarahisar", "Aydın", "Bolvadin", "Çine"), m, null));
   assert.equal(kaliteRedSebebi(ilan("Aydın", "Afyonkarahisar", "Çine", "Bolvadin"), m, null), null);
   const a = "Kırşehir İstanbul\nEsenler\n13.60 tır\n0532 000 00 00";
-  assert.ok(kaliteRedSebebi(ilan("Kırşehir", "İstanbul", "Kırşehir", "İstanbul"), a, "Kırşehir İstanbul"));
+  assert.equal(kaliteRedSebebi(ilan("Kırşehir", "İstanbul", "Kırşehir", "İstanbul"), a, "Kırşehir İstanbul"), null);
 });
 
 test("AI'ın bölemediği oksuz güzergâh kodla bölünür", async () => {

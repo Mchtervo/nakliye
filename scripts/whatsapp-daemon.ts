@@ -47,6 +47,7 @@ import {
   katilimHakkiVarMi,
   hizSiniriHatasiMi,
   katilimiBugunDurdur,
+  kisitKaydet,
   siradakiDavet,
   siradakiKanalDavet,
   whatsappDavetleriniHasatEt,
@@ -92,7 +93,8 @@ const TELEFON = (process.env.WHATSAPP_TELEFON || "").replace(/\D/g, "");
 /** Numara verilmemişse QR ile eşleşir (yük ekranında QR çıkar). */
 const QR_MODU = !/^\d{10,15}$/.test(TELEFON);
 const GRUP_ESITLEME_MS = 30 * 60 * 1000;
-const KANAL_TARAMA_MS = 5 * 60 * 1000;
+// 12.12 kısıt sonrası: 5 dk → 15 dk (her turda 30 kanal sorgusu fazla trafik)
+const KANAL_TARAMA_MS = 15 * 60 * 1000;
 const KANAL_CEK_ADET = 30;
 /** Tur başına kanal: 160+ kanal ~30 dk'da bir dolaşılır (eskiden 25 → ~66 dk, çok paylaşan kanalda ilan kaçıyordu). */
 const KANAL_TARAMA_TAVAN = 30;
@@ -100,7 +102,7 @@ const KANAL_TARAMA_TAVAN = 30;
 const KANAL_VERIMLI_HER_TUR = 20;
 /** Cevapsız kanal sorgusu 60 sn beklemesin; tur 10 dk'yı aşmasın. */
 const KANAL_SORGU_MS = 15_000;
-const KANAL_PARALEL = 6;
+const KANAL_PARALEL = 2;
 /** Kanal adresine doğrudan sorgu (sunucu boş dönerse yedek). */
 const KANAL_DOGRUDAN_DENE = process.env.WA_KANAL_DOGRUDAN !== "0";
 const KANAL_DOGRUDAN_MS = 10_000;
@@ -420,6 +422,8 @@ async function kanalMesajlariniCek(
 }
 
 let kanalTaramasiSuruyor = false;
+/** Bu bağlantıda canlı güncellemesine abone olunan kanallar (bağlanınca sıfırlanır). */
+const kanalAbone = new Set<string>();
 /** Kanal taramasında sıradaki başlangıç (tavan aşılınca dönüşümlü) */
 let kanalSira = 0;
 
@@ -495,7 +499,11 @@ async function kanallariTaraTur(sock: WASocket): Promise<void> {
   let cekilen = 0;
   const kanalCek = async (jid: string) => {
     try {
-      await sock.subscribeNewsletterUpdates(jid).catch(() => null);
+      // Abonelik bağlantı başına bir kez yeter; her turda tekrarlamak gereksiz trafik
+      if (!kanalAbone.has(jid)) {
+        await sock.subscribeNewsletterUpdates(jid).catch(() => null);
+        kanalAbone.add(jid);
+      }
       const mesajlar = await kanalMesajlariniCek(sock, jid, KANAL_CEK_ADET);
       if (mesajlar.length === 0) return;
       cekilen += mesajlar.length;
@@ -993,6 +1001,7 @@ const cozulemeyenler = new Map<string, number>();
 /** Son grup mesajının geldiği an: uzun süre sessizlik = canlı akış durmuş, bağlantı yenilenir. */
 let sonGrupMesaji = Date.now();
 let kisitBildirildi = false;
+let kisitDenemesi = 0;
 const SESSIZLIK_MS = Number(process.env.WA_SESSIZLIK_DK || 10) * 60 * 1000;
 /** Çoklu fotoğraf albümünde 1. mesajdaki telefonu 2 dk boyunca aynı gönderenin numarasız 2./3. görseline miras ver. */
 const sonGonderenTel = new Map<string, { tel: string; ms: number }>();
@@ -1383,6 +1392,8 @@ Yük ekranını aç, QR'ı telefondan okut.`).catch(() => null);
     if (u.connection === "open") {
       eslemeKoduSayisi = 0;
       kisitBildirildi = false;
+      kisitDenemesi = 0;
+      kanalAbone.clear();
       await waQrYaz(null);
       log("Bağlandı.");
       durumAyarla("BAGLI", "Bağlı");
@@ -1478,13 +1489,18 @@ Yük ekranını aç, QR'ı telefondan okut.`).catch(() => null);
         return;
       } else if (kod === 403) {
         // 403 = WhatsApp numarayı geçici kısıtladı ("1 saat bekleyin"). Sık denemek süreyi uzatır.
-        uyari("WhatsApp numarayı kısıtladı (403) → 20 dk bekleniyor.");
-        durumAyarla("KOPTU", "WhatsApp numarayı geçici kısıtladı — 20 dk sonra yeniden denenecek");
+        // Kısıt süresince sık denemek süreyi uzatabilir: 20 → 40 → 60 → … en çok 2 saat arayla dene
+        kisitDenemesi += 1;
+        const dk = Math.min(120, 20 * kisitDenemesi);
+        uyari(`WhatsApp numarayı kısıtladı (403) → ${dk} dk bekleniyor.`);
+        durumAyarla("KOPTU", `WhatsApp numarayı geçici kısıtladı — ${dk} dk sonra yeniden denenecek`);
         if (!kisitBildirildi) {
           kisitBildirildi = true;
-          await bildir(`<b>Yük Avcısı — WhatsApp numarayı geçici kısıtladı</b>\n20 dakikada bir yeniden denenecek.`);
+          // Kısıt sonrası grup/kanal katılımı 72 saat durur, sonra 4 gün yavaş ısınma
+          await kisitKaydet().catch(() => null);
+          await bildir(`<b>Yük Avcısı — WhatsApp numarayı geçici kısıtladı</b>\nYeniden deneme aralıklı. Grup katılımı 3 gün durdu.`).catch(() => null);
         }
-        setTimeout(() => void baglan(), 20 * 60 * 1000);
+        setTimeout(() => void baglan(), dk * 60 * 1000);
         return;
       } else {
         log(`Bağlantı kapandı (kod=${kod ?? "-"}); yeniden bağlanılıyor.`);

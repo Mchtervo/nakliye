@@ -1117,10 +1117,9 @@ KAPSAM (KORİDOR — HEM ÇIKIŞ HEM VARIŞ LİSTEDE OLMALI):
 - YALNIZ hem yükleme (çıkış) hem boşaltma (varış) yeri aşağıdaki Türkiye içi il listesindeyse YAZ (Ankara→İzmir, Konya→Kocaeli, Denizli→Gebze, Kayseri→Mersin, Zonguldak→Bursa, Hatay→Ankara).
 - Çıkışı VEYA varışı liste dışındaysa ya da YURT DIŞINDAYSA (Romanya, Bulgaristan, Rusya, Gürcistan, Irak, Avrupa vb.) ASLA YAZMA; varışı silip nereye=null uydurma!
 - Varışı belli olmayan tek taraflı mesajları ASLA YAZMA; hem nereden hem nereye dolu olmak zorundadır.
-- İstanbul'da yalnız köprünün bu tarafı (Anadolu): Pendik, Tuzla, Kartal,
-  Kurtköy, Ataşehir, Ümraniye, Sancaktepe, Sultanbeyli, Çekmeköy, Gebze. Bunları YAZ.
-- Köprünün ilerisi YAZMA: İkitelli, Bağcılar, Esenyurt, Hadımköy,
-  Yenibosna, Avcılar, Beylikdüzü.
+- İstanbul'un İKİ YAKASI da YAZILIR: Anadolu (Pendik, Tuzla, Kartal, Ümraniye, Sancaktepe…) ve
+  Avrupa (Hadımköy, Esenyurt, İkitelli, Bağcılar, Avcılar, Beylikdüzü, Silivri, Çatalca…) = İstanbul.
+  Semti nereden/nereye alanına yaz ("İstanbul Esenyurt"). Trakya illeri (Tekirdağ/Çorlu, Kırklareli, Edirne) liste dışıdır.
 - İlçe/mahalle/OSB adını bağlı ile yaz; il adı yazmasa da bil (Beypazarı=Ankara,
   Gerede=Bolu, Gebze=Kocaeli, Pendik=İstanbul, Nilüfer=Bursa, Aliağa=İzmir,
   Tosçelik=Osmaniye, Hendek=Sakarya, Kemalpaşa=İzmir, M.Kemalpaşa=Bursa, Muradiye OSB=Manisa,

@@ -8,7 +8,7 @@
 import { kamyonSinifiMi } from "@/lib/arac";
 import { illeriBul, sadelestir } from "@/lib/iller";
 import { rotaAyniSatirdaMi, rotaSatirSayisi } from "@/lib/kaynaklar/rotaDogrula";
-import { istanbulYakaBul } from "@/lib/istanbulYaka";
+import { AVRUPA_YAKASI_ACIK, istanbulYakaBul } from "@/lib/istanbulYaka";
 
 /** Satırın kendisinde tır işareti (AI'ın aracTipi değil). */
 const TIR_SATIR = /(^|\s)(tir|tira|tirlar\w*|dorse\w*|cekici\w*|treyler\w*|13 ?60|1360|14 ?60|1460|uzun)(\s|$)/;
@@ -133,7 +133,7 @@ export function kaliteRedSebebi(
   const yon = yonTersMi(ilan.cikisIl, ilan.varisIl, ilgiliSatir ?? (hamMetin.length < 600 ? hamMetin : ""));
   if (yon) return yon;
   // Avrupa yakası: rota satırı ya da alt satırları Avrupa semti söylüyorsa (AI'ın semtine güvenme)
-  if (ilan.cikisIl === "İstanbul" || ilan.varisIl === "İstanbul") {
+  if (!AVRUPA_YAKASI_ACIK && (ilan.cikisIl === "İstanbul" || ilan.varisIl === "İstanbul")) {
     for (const parca of [ilgiliSatir ?? "", detay]) {
       if (parca && istanbulYakaBul(parca) === "AVRUPA" && !/anadolu/i.test(sadelestir(parca))) return "İstanbul Avrupa yakası";
     }
