@@ -54,7 +54,8 @@ import {
 } from "@/lib/kaynaklar/whatsapp";
 
 // Tur başına 14 grup: 72+ grubun her biri ~2 saatte bir yerine ~75 dakikada bir okunur (tur ~8 dk sürer)
-const TUR_BASINA_GRUP = Number(process.env.FB_TUR_GRUP) || 6; // 2026-12-03: yeni hesap 15 dk / 12 grup temposunda saatler içinde doğrulamaya düştü → 30 dk / 6 grup
+// 2026-12-12: hesap 9+ günlük, 4 gündür doğrulama yok → patron isteğiyle 6 → 10 (gece turu FB_TUR_GRUP=4)
+const TUR_BASINA_GRUP = Number(process.env.FB_TUR_GRUP) || 10; // 2026-12-03: yeni hesap 15 dk / 12 grup temposunda saatler içinde doğrulamaya düştü → 30 dk / 6 grup
 const LISTE_YENILE_MS = 2 * 60 * 60 * 1000;
 const KESIF_ARA_MS = 3 * 3600e3;
 const AKTIF_ACIK_TAVAN = 30;
@@ -200,6 +201,9 @@ async function kesifYap(sayfa: Parameters<typeof fbGruplariAra>[0]): Promise<voi
     where: { tur: FACEBOOK_GRUP, durum: { in: ["AKTIF", "ADAY"] }, NOT: { hedef: FACEBOOK_ORTAK_HEDEF } },
   });
   const sonKesif = await prisma.ayar.findUnique({ where: { anahtar: KESIF_ZAMAN_ANAHTAR } });
+  // Gece hafif turunda (FB_TUR_GRUP küçük) arama/keşif yapma; yalnız okuma
+  const geceTuru = Number(process.env.FB_TUR_GRUP) > 0 && Number(process.env.FB_TUR_GRUP) < 6;
+  if (geceTuru && mevcutSayi >= 12) return;
   if (
     mevcutSayi >= 12 &&
     sonKesif &&
