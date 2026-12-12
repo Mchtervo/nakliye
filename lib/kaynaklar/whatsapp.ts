@@ -188,7 +188,7 @@ export function hizSiniriHatasiMi(mesaj: string): boolean {
 /** Hız sınırında katılım 8 saat durur (önce bütün TR günü duruyordu: gece 00:04'te gelen tek uyarı
  * ertesi günü de kapatıyor, iki gün hiç gruba girilmiyordu). Günün sayacı korunur. */
 const HIZ_SINIRI_MOLA_MS = 8 * 3600e3;
-export async function katilimiBugunDurdur(tip: WhatsappLinkTip = "grup"): Promise<void> {
+export async function katilimiBugunDurdur(tip: WhatsappLinkTip = "grup", molaMs = HIZ_SINIRI_MOLA_MS): Promise<void> {
   const { anahtar } = KATILIM[tip];
   const kayit = await prisma.ayar.findUnique({ where: { anahtar } });
   let adet = 0;
@@ -198,7 +198,7 @@ export async function katilimiBugunDurdur(tip: WhatsappLinkTip = "grup"): Promis
   } catch {
     /* boş */
   }
-  const deger = JSON.stringify({ gun: bugunTr(), adet, molaBitis: Date.now() + HIZ_SINIRI_MOLA_MS });
+  const deger = JSON.stringify({ gun: bugunTr(), adet, molaBitis: Date.now() + molaMs });
   await prisma.ayar.upsert({ where: { anahtar }, update: { deger }, create: { anahtar, deger } });
 }
 
@@ -253,7 +253,8 @@ export async function numaraIsinmasi(): Promise<{ bekle: boolean; grup: number; 
   // 05.12: kullanıcı isteği — elle katılım yerine program girsin, daha hızlı (hız sınırı gelirse o gün durur)
   if (saat < 72) return { bekle: false, grup: 12, kanal: 10, araMs: 20 * 60000 };
   if (saat < 168) return { bekle: false, grup: 12, kanal: 15, araMs: 15 * 60000 };
-  return { bekle: false, grup: 99, kanal: 99, araMs: 0 };
+  // 12.12: ısınma bitince sınır tamamen kalkıyordu → 2 saatte 7 giriş, numara kısıtlandı (403). Kalıcı sınır.
+  return { bekle: false, grup: 8, kanal: 15, araMs: 40 * 60000 };
 }
 
 /** Numara son 14 günde değiştiyse true (DB'deki "takipte" kayıtları eski numaraya ait olabilir). */

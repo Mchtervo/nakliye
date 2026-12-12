@@ -621,7 +621,7 @@ async function gruplardanCik(sock: WASocket) {
 /** Tur başına en çok 2 yük grubuna girer; bozuk davet gelirse sıradakine geçer. */
 async function davetlereGir(sock: WASocket) {
   let girilen = 0;
-  for (let deneme = 0; deneme < 8 && girilen < 2; deneme += 1) {
+  for (let deneme = 0; deneme < 8 && girilen < 1; deneme += 1) {
     if (!(await katilimHakkiVarMi())) return;
     const aday = await siradakiDavet();
     if (!aday) return;
