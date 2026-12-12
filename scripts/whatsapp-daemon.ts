@@ -519,10 +519,10 @@ async function kanallariTaraTur(sock: WASocket): Promise<void> {
   log(`Kanal taraması: hesapta=${bulunan} yük=${yukKanali} mesaj=${cekilen}`);
 }
 
-/** Hasattan gelen kanal linkine tur başına en çok 3 kanal takip eder; bozuk/zaten takipteki linkleri geçer. */
+/** Hasattan gelen kanal linkine tur başına en çok 1 kanal takip eder; bozuk/zaten takipteki linkleri geçer. */
 async function kanallaraGir(sock: WASocket): Promise<void> {
   let takipEdilen = 0;
-  for (let deneme = 0; deneme < 6 && takipEdilen < 3; deneme += 1) {
+  for (let deneme = 0; deneme < 6 && takipEdilen < 1; deneme += 1) {
     if (!(await katilimHakkiVarMi("kanal"))) return;
     const aday = await siradakiKanalDavet();
     if (!aday) return;

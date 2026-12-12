@@ -308,15 +308,18 @@ export async function katilimHakkiKullan(tip: WhatsappLinkTip = "grup"): Promise
   const gun = bugunTr();
   const kayit = await prisma.ayar.findUnique({ where: { anahtar: KATILIM_ANAHTAR } });
   let adet = 0;
+  let molaBitis: number | undefined;
   if (kayit) {
     try {
-      const j = JSON.parse(kayit.deger) as { gun?: string; adet?: number };
+      const j = JSON.parse(kayit.deger) as { gun?: string; adet?: number; molaBitis?: number };
       if (j.gun === gun) adet = j.adet ?? 0;
+      // Hız sınırı molası katılım sayılırken silinmesin
+      if (j.molaBitis && j.molaBitis > Date.now()) molaBitis = j.molaBitis;
     } catch {
       adet = 0;
     }
   }
-  const deger = JSON.stringify({ gun, adet: adet + 1, son: Date.now() });
+  const deger = JSON.stringify({ gun, adet: adet + 1, son: Date.now(), ...(molaBitis ? { molaBitis } : {}) });
   await prisma.ayar.upsert({
     where: { anahtar: KATILIM_ANAHTAR },
     update: { deger },
