@@ -55,6 +55,8 @@ export type IlhamFikir = {
   paylasim?: string;
   /** Patronun oyu — ekip bir sonraki turda buna göre ayar çeker */
   oy?: IlhamOy;
+  /** Eskidi: sayfalardan gizlenir, arşivde kalır, aramada çıkar (gece ayıklayıcı işaretler; durum.json'da) */
+  eskidi?: IlhamEskidi;
   /** "Peri'ye sor" ile gelen özel araştırmanın konusu */
   konu?: string;
   /** Ana konu (lib/ilhamTema TEMALAR) */
@@ -95,7 +97,8 @@ const ARSIV = () => path.join(ILHAM_DIR, "arsiv");
 const DURUM = () => path.join(ILHAM_DIR, "durum.json");
 const ayDosyasi = (ay: string) => path.join(ARSIV(), `${ay}.json`);
 const ayOf = (iso: string) => (/^\d{4}-\d{2}/.test(iso) ? iso.slice(0, 7) : new Date().toISOString().slice(0, 7));
-type Durum = Record<string, { oy?: IlhamOy }>;
+export type IlhamEskidi = { t: string; neden: string; yerine?: string };
+type Durum = Record<string, { oy?: IlhamOy; eskidi?: IlhamEskidi }>;
 
 async function arsivGoc() {
   if (existsSync(ARSIV())) return;
@@ -142,6 +145,7 @@ export async function ilhamFikirleri(): Promise<IlhamFikir[]> {
   liste.sort((a, b) => b.tarih.localeCompare(a.tarih));
   for (const f of liste) {
     f.oy = durum[f.id]?.oy;
+    f.eskidi = durum[f.id]?.eskidi;
     if (!f.tema || !TEMA_KODLARI.includes(f.tema)) f.tema = temaBul(f);
   }
   onbellek = { imza, liste };
@@ -343,10 +347,30 @@ export async function ilhamOyla(id: string, oy: IlhamOy): Promise<IlhamOy | null
   if (!(await ilhamFikirleri()).some((x) => x.id === id)) return null;
   const durum = await jsonOku<Durum>(DURUM(), {});
   const yeni = durum[id]?.oy === oy ? undefined : oy;
-  if (yeni) durum[id] = { ...durum[id], oy: yeni };
+  const d = { ...durum[id], oy: yeni };
+  // Patron "yap" / "beğen" dediyse artık eski sayılmaz
+  if (yeni === "yap" || yeni === "begen") delete d.eskidi;
+  if (!d.oy) delete d.oy;
+  if (Object.keys(d).length) durum[id] = d;
   else delete durum[id];
   await jsonYaz(DURUM(), durum);
   return yeni ?? null;
+}
+
+/** Gece ayıklayıcısı: fikirleri "eskidi" diye işaretler (silmez). Patronun yap/beğen dediklerine dokunmaz. */
+export async function ilhamEskit(l: { id: string; neden: string; yerine?: string }[]): Promise<number> {
+  if (!l.length) return 0;
+  const durum = await jsonOku<Durum>(DURUM(), {});
+  const t = new Date().toISOString();
+  let n = 0;
+  for (const x of l) {
+    const d = durum[x.id] ?? {};
+    if (d.oy === "yap" || d.oy === "begen" || d.eskidi) continue;
+    durum[x.id] = { ...d, eskidi: { t, neden: x.neden.slice(0, 200), ...(x.yerine ? { yerine: x.yerine } : {}) } };
+    n++;
+  }
+  if (n) await jsonYaz(DURUM(), durum);
+  return n;
 }
 
 /** "Peri'ye sor" kuyruğu: panelden yazılan konular dosyada bekler, cron sırayla araştırır. */

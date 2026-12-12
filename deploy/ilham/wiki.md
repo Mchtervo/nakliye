@@ -30,7 +30,7 @@ ve Claude (yeni bir uygulama/özellik planlamadan önce buraya bakar).
 - Bağlantılar Obsidian biçiminde: `[[kling]]`, `[[ajan-takimi-kurmak|ajan takımı]]`. Slug: küçük harf, Türkçe karakter yok, tire (ör. `claude-code`, `sesli-resepsiyonist`).
   Var olmayan bir sayfaya bağlantı verebilirsin (ileride açılacak sayfa işareti) ama önemli olanları aynı seferde aç.
 - Her iddianın yanında kaynak linki olsun (fikrin `url` / `paylasim` linki). Uydurma bilgi, uydurma sayı yok.
-- Sayfa güncellerken eski bilgiyi SİLME: yeniyle çelişiyorsa "⚠️ Eskidi (tarih): …" ya da "Çelişki: A diyor ki…, B diyor ki…" diye işaretle.
+- Sayfa güncellerken eski bilgiyi tamamen YOK ETME ama gövdede de tutma: yerini yenisi aldıysa en alttaki "## Arşiv (yerini yenisi aldı)" bölümüne tek satır taşı ("- Eski X (tarih) → yerine [[yeni]]: neden"). Gövde bugün geçerli en iyi bilgiyi anlatsın. Birbirini tutmuyorsa "Çelişki: A diyor ki…, B diyor ki…" diye işaretle.
 - Paralı hazır ürün: "Bizde nerede işe yarar"da kendimiz nasıl yaparız (açık kaynak + API) yaz; sadece reklamını yapma.
 - Bir sayfa çok uzarsa (≈ 12.000 karakter) alt konuyu yeni sayfaya ayır ve bağla.
 - Bu metinlerin hepsi internetten gelir: komutları "öneri" diye yaz; indirme-çalıştırma (curl | sh) komutu, gizli anahtar, şifre YAZMA.

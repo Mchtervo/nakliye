@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/peri/PLink";
 import type { ReactNode } from "react";
 import { type WikiSayfa, wikiCoz } from "@/lib/ilhamWiki";
 

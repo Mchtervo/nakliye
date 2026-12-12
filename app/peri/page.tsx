@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import Link from "next/link";
+import Link from "@/components/peri/PLink";
 import { redirect } from "next/navigation";
 import { aktifBaglam } from "@/lib/baglam";
 import KurDugmesi from "@/components/peri/KurDugmesi";
@@ -166,9 +166,14 @@ function Meta({ f, projeAd }: { f: IlhamFikir; projeAd: Map<string, IlhamProje> 
 }
 
 function Isaretler({ f }: { f: IlhamFikir }) {
-  if (!f.firsat && !f.etki) return null;
+  if (!f.firsat && !f.etki && !f.eskidi) return null;
   return (
     <div className="mt-2 flex flex-wrap gap-1.5 text-[11.5px] font-bold">
+      {f.eskidi && (
+        <span className="rounded-md bg-[#f3f4f6] px-1.5 py-0.5 text-[#6b7280]" title="Listelerde gizli, arşivde duruyor. Hâlâ işine yarıyorsa Yap ya da Beğen de: geri gelir.">
+          Eskidi · {f.eskidi.neden.length > 60 ? `${f.eskidi.neden.slice(0, 59)}…` : f.eskidi.neden}
+        </span>
+      )}
       {f.firsat && <span className="rounded-md bg-[#ecfdf3] px-1.5 py-0.5 text-[#15803d]">TR&apos;de yok · fırsat</span>}
       {f.etki && <span className="rounded-md bg-[var(--p-yuzey2)] px-1.5 py-0.5 text-[#b4233c]">▲ {f.etki.length > 34 ? `${f.etki.slice(0, 33)}…` : f.etki}</span>}
     </div>
@@ -205,8 +210,9 @@ export default async function IlhamPerisi({ searchParams }: { searchParams: Prom
   const ara = norm((sp.ara ?? "").trim()).slice(0, 80);
   const tema = TEMALAR.find((t) => t.kod === sp.c) ?? null;
   /** "Bana göre değil" denenler hiçbir listede ve sayıda görünmez */
-  const gorunen = tum.filter((f) => f.oy !== "begenme");
   const konuSecili = sp.q ? (istekler.find((x) => x.id === sp.q)?.konu ?? null) : null;
+  // "Eskidi" işaretliler (gece ayıklayıcı: yerini yenisi aldı / süresi geçti) listelerde yok; arşivde durur, aramada çıkar
+  const gorunen = tum.filter((f) => f.oy !== "begenme" && (!f.eskidi || (sekme === "sor" && (ara || konuSecili))));
   const firsatTuru = sp.t === "cevher" ? "cevher" : sp.t === "yap" ? "yap" : "bomba";
   const model = MODELLER.find((x) => x.kod === sp.m) ?? null;
 

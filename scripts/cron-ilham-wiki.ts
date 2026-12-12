@@ -149,13 +149,24 @@ function uygula(cikti: string, verilen: Set<string>, sayfalar: WikiSayfa[]): Son
       continue;
     }
     const ob = onBilgi(md);
-    if (!ob.baslik || !ob.ozet || md.length < 300) {
+    if (!ob.baslik || !ob.ozet || md.length < (/^##\s*Arşiv/m.test(md) ? 150 : 300)) {
       ret("başlık / özet yok ya da çok kısa");
       continue;
     }
-    if (eski && md.length < eski.length * 0.6) {
-      ret("%40'tan fazla kısaldı");
+    const arsivli = /^##\s*Arşiv/m.test(md);
+    // Ayıklanan sayfa kısalabilir (eskiyen gövdeden Arşiv bölümüne iner) ama hiçbir şey kaybolmamalı
+    if (eski && md.length < eski.length * (arsivli ? 0.25 : 0.6)) {
+      ret(arsivli ? "%75'ten fazla kısaldı" : "%40'tan fazla kısaldı");
       continue;
+    }
+    if (eski) {
+      const iz = (t: string) => new Set([...t.matchAll(/\[\[([^\]|#]+)/g)].map((x) => x[1].trim()).concat([...t.matchAll(/https?:\/\/[^\s)\]>"']+/g)].map((x) => x[0].replace(/[.,;]+$/, ""))));
+      const yeniIz = iz(md);
+      const kayip = [...iz(eski)].filter((x) => !yeniIz.has(x));
+      if (kayip.length) {
+        ret(`${kayip.length} bağlantı/kaynak kayboldu, Arşiv'e taşınmadı (${kayip.slice(0, 2).join(", ")})`);
+        continue;
+      }
     }
     md = md.replace(/^guncel:.*$/m, `guncel: ${BUGUN}`);
     const tehlike = tehlikeTara(md);
@@ -226,7 +237,7 @@ function projeIskeletleri() {
 async function isle(k: string, tum: IlhamFikir[]) {
   projeIskeletleri();
   const durum: Durum = existsSync(DURUM) ? JSON.parse(readFileSync(DURUM, "utf8")) : { son: "1970-01-01T00:00:00.000Z" };
-  const bekleyen = tum.filter((f) => f.tarih > durum.son && f.oy !== "begenme").sort((a, b) => a.tarih.localeCompare(b.tarih));
+  const bekleyen = tum.filter((f) => f.tarih > durum.son && f.oy !== "begenme" && !f.eskidi).sort((a, b) => a.tarih.localeCompare(b.tarih));
   let gelen = gelenOku();
   const toplam: Sonuc = { yazilan: [], reddedilen: [], supheli: [], ozet: "" };
   for (let i = 0; i < AZAMI_PARTI && (bekleyen.length || gelen.length); i++) {
@@ -271,23 +282,41 @@ async function kontrol(k: string, tum: IlhamFikir[]) {
   for (const s of sayfalar)
     for (const b of wikiBaglantilari(wikiSayfaOku(s.yol) ?? "")) if (!wikiCoz(b, sayfalar) && b !== "KURALLAR" && b !== "index") kirik.set(b, (kirik.get(b) ?? 0) + 1);
   const enKirik = [...kirik.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
-  const eskiler = [...sayfalar].sort((a, b) => a.guncel.localeCompare(b.guncel)).slice(0, 8);
-  const kaynak = enKirik
+  // Gece ayıklayıcısının (cron-ilham-eskit) son 3 günde eskittiği fikirler: wikide de yerini yenisine bıraksın
+  const sinir = new Date(Date.now() - 3 * 86400000).toISOString();
+  const yeniEskiyen = tum.filter((f) => f.eskidi && f.eskidi.t > sinir).slice(0, 40);
+  const adiGecen = yeniEskiyen.length
+    ? sayfalar.filter((s) => {
+        const md = norm(wikiSayfaOku(s.yol) ?? "");
+        return yeniEskiyen.some((f) => md.includes(norm(f.baslik.split(/[:—–(]/)[0].trim()).slice(0, 40)));
+      })
+    : [];
+  const eskiler = [...new Set([...adiGecen.slice(0, 6), ...[...sayfalar].sort((a, b) => a.guncel.localeCompare(b.guncel)).slice(0, 8)])].slice(0, 12);
+  const eskiyenMetni = yeniEskiyen.length
+    ? `## Eskidiği belirlenen fikirler (yerini yenisi aldı / tekrar)\n${yeniEskiyen.map((f) => `- ${f.baslik} — ${f.eskidi!.neden}${f.eskidi!.yerine ? ` → yerine: ${tum.find((x) => x.id === f.eskidi!.yerine)?.baslik ?? "?"}` : ""}`).join("\n")}\n\n`
+    : "";
+  const kaynak = eskiyenMetni + enKirik
     .map(([ad, n]) => {
       const kelimeler = ad.split("-").filter((x) => x.length >= 3);
       const ilgili = tum.filter((f) => kelimeler.every((w) => kelimeVar(norm(`${f.baslik} ${f.ne_yapmislar}`), w))).slice(0, 6);
       return `## [[${ad}]] (${n} sayfa bağlantı vermiş, sayfası yok)\n${ilgili.length ? ilgili.map(fikirMetni).join("\n\n") : "(ilgili fikir bulunamadı)"}`;
     })
     .join("\n\n");
-  const gorev = `Haftalık bakım:
-1. Tam içeriğini verdiğim en eski ${eskiler.length} sayfayı gözden geçir: tekrarları birleştir, birbirini tutmayan bilgileri "Çelişki" diye işaretle, artık geçerli olmayabilecek bilgileri "⚠️ Eskidi olabilir" diye işaretle, eksik bağlantıları ekle. Hiçbir şey değişmiyorsa o sayfayı yazma.
+  const gorev = `Gece bakımı (ayıklama):
+1. Tam içeriğini verdiğim ${eskiler.length} sayfayı ayıkla (patron isteği: sayfalar güncel ve temiz kalsın, eskiyen yer kaplamasın):
+   - Aynı işi yapan daha yeni / daha iyi araç, sürüm ya da yöntem geldiyse ESKİSİNİ sayfanın gövdesinden çıkar, en alttaki "## Arşiv (yerini yenisi aldı)" bölümüne TEK satır olarak taşı: "- Eski X (tarih) → yerine [[yeni]]: kısa neden". Gövde yalnız bugün geçerli olan en iyi bilgiyi anlatsın.
+   - "Eskidiği belirlenen fikirler" listesinde geçenleri de aynı şekilde arşive taşı.
+   - Tekrarları birleştir, birbirini tutmayan bilgileri "Çelişki" diye işaretle, eksik bağlantıları ekle.
+   - Sayfanın tamamı geçerliliğini yitirdiyse gövdeyi 2-3 satıra indir: "Bu konuda artık [[yeni-sayfa]] kullanılıyor" + Arşiv bölümü.
+   - DİKKAT: gövdeden çıkardığın her [[bağlantı]] ve her kaynak linki (URL) Arşiv satırında AYNEN kalmalı; kaybolursa sayfa reddedilir.
+   - Hiçbir şey değişmiyorsa o sayfayı yazma.
 2. Aşağıdaki kırık bağlantılardan ilgili fikri olanlar için yeni sayfa aç (fikir yoksa açma).
 3. Projeler sayfalarının "Sıradaki en iyi 3-5 adım" bölümünü wikideki en güncel bilgiye göre düzelt (içeriği verilmişse).`;
   const verilen = [...eskiler, ...sayfalar.filter((s) => s.tur === "projeler" && !eskiler.includes(s))].slice(0, 14);
   const cikti = await claude(istemYaz(gorev, sayfalar, verilen, kaynak || "(kırık bağlantı yok)"), k);
   const r = uygula(cikti, new Set(verilen.map((s) => s.yol)), sayfalar);
   console.log(`Wiki bakım: ${r.yazilan.length} sayfa${r.reddedilen.length ? ` · reddedilen: ${r.reddedilen.join("; ")}` : ""}`);
-  if (r.yazilan.length) wikiLogEkle(`Haftalık bakım: ${r.ozet || "eski sayfalar gözden geçirildi"} (${r.yazilan.join(", ")})`);
+  if (r.yazilan.length) wikiLogEkle(`Gece bakımı: ${r.ozet || "eski sayfalar gözden geçirildi"} (${r.yazilan.join(", ")})`);
   return r;
 }
 
