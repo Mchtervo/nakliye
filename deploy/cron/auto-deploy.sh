@@ -277,19 +277,21 @@ pm2 save >>"$LOG" 2>&1
 if [ "$DAEMON_RESTART" -eq 1 ]; then
   sudo -n /bin/systemctl restart yukavci-telegram >>"$LOG" 2>&1 || log "yukavci-telegram restart yetkisi yok (sudoers)"
 fi
-# WhatsApp okuyucu kuruluysa: aynı kuyruk kodu veya kendi dosyaları değişince
-if systemctl is-enabled yukavci-whatsapp >/dev/null 2>&1; then
-  # Her yeniden bağlanış telefonda "senkronizasyon tamamlandı" bildirimi çıkarır:
-  # yalnız okuyucunun kendi kodu / kuyruk yazımı / şema / paket değişince.
-  if git diff --name-only "$OLD_SHA" HEAD | grep -E \
-    '^(scripts/whatsapp-daemon\.ts|scripts/ts-kayit\.mjs|scripts/ts-cozucu\.mjs|lib/ai/|lib/kaynaklar/|lib/(iller|ilceler|bolgeler|koridor|arac|ayarlar|prisma|prismaAna|baglam|istanbulYaka|ilanTazelik)\.ts|prisma/|package(-lock)?\.json|deploy/yukavci-whatsapp\.service)' >/dev/null; then
+# WhatsApp okuyucular: aynı kuyruk kodu veya kendi dosyaları değişince.
+# Her yeniden bağlanış telefonda "senkronizasyon tamamlandı" bildirimi çıkarır:
+# yalnız okuyucunun kendi kodu / kuyruk yazımı / şema / paket değişince.
+if git diff --name-only "$OLD_SHA" HEAD | grep -E \
+  '^(scripts/whatsapp-daemon\.ts|scripts/ts-kayit\.mjs|scripts/ts-cozucu\.mjs|lib/ai/|lib/kaynaklar/|lib/(iller|ilceler|bolgeler|koridor|arac|ayarlar|prisma|prismaAna|baglam|istanbulYaka|ilanTazelik)\.ts|prisma/|package(-lock)?\.json|deploy/yukavci-whatsapp@?\.service)' >/dev/null; then
+  # Ana numara (13.12'den beri devre dışı: WhatsApp oturumu kapattı) yalnız etkinse
+  if systemctl is-enabled yukavci-whatsapp >/dev/null 2>&1; then
     log "whatsapp daemon kodu değişti → yukavci-whatsapp restart"
     sudo -n /bin/systemctl restart yukavci-whatsapp >>"$LOG" 2>&1 || log "yukavci-whatsapp restart yetkisi yok (sudoers)"
-    # Ek okuyucu numaralar (yukavci-whatsapp@2, @3 …)
-    for hat in $(systemctl list-units --type=service --all --no-legend --plain 'yukavci-whatsapp@*' 2>/dev/null | awk '{print $1}' | sed -n 's/^yukavci-whatsapp@\(.*\)\.service$/\1/p'); do
-      sudo -n /bin/systemctl restart "yukavci-whatsapp@$hat" >>"$LOG" 2>&1 || log "yukavci-whatsapp@$hat restart yetkisi yok"
-    done
   fi
+  # Ek okuyucu numaralar (yukavci-whatsapp@2, @3 …)
+  for hat in $(systemctl list-units --type=service --all --no-legend --plain 'yukavci-whatsapp@*' 2>/dev/null | awk '{print $1}' | sed -n 's/^yukavci-whatsapp@\(.*\)\.service$/\1/p'); do
+    log "whatsapp daemon kodu değişti → yukavci-whatsapp@$hat restart"
+    sudo -n /bin/systemctl restart "yukavci-whatsapp@$hat" >>"$LOG" 2>&1 || log "yukavci-whatsapp@$hat restart yetkisi yok"
+  done
 fi
 
 sleep 3
