@@ -302,11 +302,20 @@ const YUK_SADE = YUK_TERIMLERI.map((t) => sadelestir(t));
 /**
  * Kelime BAŞINDA nakliye terimi ("yukleri", "nakliyeci" ekli hâl dahil).
  * Kelime içi arama "yüksek lisans", "batırma", "filozof" yakalıyordu.
+ * "yuk" ardından s/a gelemez: "yüksek", "YUKA Wholesale", "yukarı" yük terimi değil
+ * ("yükü/yükler/yükleme" korunur). "tir" ardından aj/at/e/s/y gelemez: "tiraj", "tirat",
+ * "tire", "tiryaki" ("tırlar/tırcı/tırın" korunur).
  */
 const YUK_KELIME = new RegExp(
   `(^|\\s)(${[...new Set(YUK_SADE)]
     .map((t) =>
-      t === "yuk" ? "yuk(?!s)" : t === "filo" ? "filo(?!zof)" : t.replace(/ /g, "\\s")
+      t === "yuk"
+        ? "yuk(?!s|a)"
+        : t === "tir"
+          ? "tir(?!aj|at|e|s|y)"
+          : t === "filo"
+            ? "filo(?!zof)"
+            : t.replace(/ /g, "\\s")
     )
     .join("|")})`
 );

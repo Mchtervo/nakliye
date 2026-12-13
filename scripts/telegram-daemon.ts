@@ -1,5 +1,7 @@
 /**
- * Sürekli GramJS okuyucu — olay tabanlı (NewMessage), polling yok.
+ * Sürekli GramJS okuyucu — olay tabanlı (NewMessage) + 2 dk'da bir yoklama.
+ * GramJS kaçan güncellemeleri (getChannelDifference) geri çekmiyor; büyük
+ * süpergruplarda canlı olay hiç gelmeyebiliyor → yoklama boşluğu kapatır.
  * Ön filtre / satır hash: mesajlariKuyrugaAl (OpenAI çağırmaz).
  *
  * Çalıştırma (VPS):
@@ -8,7 +10,7 @@
  */
 import { TelegramClient, utils, Api, errors } from "telegram";
 import { StringSession } from "telegram/sessions/index.js";
-import { NewMessage, type NewMessageEvent } from "telegram/events/index.js";
+import { NewMessage, Raw, type NewMessageEvent } from "telegram/events/index.js";
 import { prisma } from "@/lib/prisma";
 import { AYAR_ANAHTARLARI, ayarOku } from "@/lib/ayarlar";
 import { telegramGonder } from "@/lib/bildirim/telegram";
@@ -27,6 +29,12 @@ const SAGLIK_ESIK_MS = 30 * 60 * 1000;
 const SAGLIK_KONTROL_MS = 60 * 1000;
 const KAYNAK_YENILE_MS = 5 * 60 * 1000;
 const UYARI_SOGUK_MS = 30 * 60 * 1000;
+/** Uyarı kanalı 403 (bot engellendi) verince yeniden deneme aralığı. */
+const UYARI_KANALI_OLU_SOGUK_MS = 6 * 60 * 60 * 1000;
+/** Art arda bu kadar getMe hatası → uyarı. */
+const HEARTBEAT_HATA_ESIK = 3;
+/** Bağlantı bu süreden uzun kopuksa → uyarı. */
+const KOPUK_ESIK_MS = 5 * 60 * 1000;
 
 type Kaynak = {
   id: number;
@@ -36,8 +44,11 @@ type Kaynak = {
   ad: string;
 };
 
+/** Son başarılı okuma: canlı olay, açılış toplaması ya da başarılı yoklama turu. */
 let sonAktivite = Date.now();
 let sonUyari = 0;
+/** Uyarı kanalı kalıcı hata verdiyse (403 bot engelli) metni; panele nabız notuyla yazılır. */
+let uyariKanaliHata: string | null = null;
 let istemci: TelegramClient | null = null;
 /** peerId string → kaynak */
 const kaynaklar = new Map<string, Kaynak>();
@@ -302,8 +313,17 @@ async function saglikUyarisiGonder(sebep: string) {
     return;
   }
   const sonuc = await telegramGonder(chatId, metin);
-  if (!sonuc.basarili) uyari("Sağlık uyarısı gönderilemedi:", sonuc.hata);
-  else log("Sağlık uyarısı gönderildi.");
+  if (!sonuc.basarili) {
+    uyari("Sağlık uyarısı gönderilemedi:", sonuc.hata);
+    if (/\b403\b|blocked|forbidden/i.test(String(sonuc.hata || ""))) {
+      // Bot engelli: her 30 dk log seli olmasın; 6 saatte bir dene, panele kalıcı not düş.
+      uyariKanaliHata = `Uyarı kanalı ölü (403): ${String(sonuc.hata).slice(0, 120)}`;
+      sonUyari = simdi - UYARI_SOGUK_MS + UYARI_KANALI_OLU_SOGUK_MS;
+    }
+  } else {
+    uyariKanaliHata = null;
+    log("Sağlık uyarısı gönderildi.");
+  }
 }
 
 async function entityBul(client: TelegramClient, k: Kaynak) {
@@ -321,16 +341,187 @@ async function entityBul(client: TelegramClient, k: Kaynak) {
   }
 }
 
-/** Açılışta sonMesajId'den bu yana kaçan mesajları bir kez çeker.
- *  reverse+minId ile eskiden yeniye sayfalar — limit=80 tek pencerede
- *  ortadaki mesajları atlamaz. sonMesajId her zaman Math.max ile ilerler.
+type Varlik = Awaited<ReturnType<TelegramClient["getEntity"]>>;
+
+/** Başarılı getEntity sonuçları (kaynak id → varlık). Her yoklamada getEntity çağrılmasın. */
+const varlikOnbellek = new Map<number, Varlik>();
+/** Bulunamayan grup: bu süre boyunca yeniden aranmaz. */
+const varlikYok = new Map<number, number>();
+const VARLIK_YOK_BEKLE_MS = 30 * 60 * 1000;
+
+async function varlikGetir(client: TelegramClient, k: Kaynak): Promise<Varlik | null> {
+  const onbellek = varlikOnbellek.get(k.id);
+  if (onbellek) return onbellek;
+  const yokMs = varlikYok.get(k.id);
+  if (yokMs && Date.now() - yokMs < VARLIK_YOK_BEKLE_MS) return null;
+  const v = await entityBul(client, k);
+  if (v) {
+    varlikOnbellek.set(k.id, v);
+    varlikYok.delete(k.id);
+  } else {
+    varlikYok.set(k.id, Date.now());
+  }
+  return v;
+}
+
+/**
+ * Mesaj sahiplenme: canlı olay ile yoklama aynı mesajı aynı anda işlemesin
+ * (OCR / link hasadı iki kez çalışmasın). Kontrol+ekleme senkron → atomik.
  */
-async function kacanlariYakala(client: TelegramClient) {
-  log(`Catch-up başlıyor (${kaynaklar.size} grup)...`);
-  for (const k of kaynaklar.values()) {
-    try {
-      const varlik = await entityBul(client, k);
-      if (!varlik) {
+const islenenMesajlar = new Map<string, number>();
+const ISLENEN_MAX = 50_000;
+
+function mesajSahiplen(kaynakId: number, mesajId: number): boolean {
+  const anahtar = `${kaynakId}:${mesajId}`;
+  if (islenenMesajlar.has(anahtar)) return false;
+  islenenMesajlar.set(anahtar, Date.now());
+  if (islenenMesajlar.size > ISLENEN_MAX) {
+    // Map ekleme sırasını korur: en eski %10'u at
+    let sil = Math.floor(ISLENEN_MAX / 10);
+    for (const a of islenenMesajlar.keys()) {
+      islenenMesajlar.delete(a);
+      if (--sil <= 0) break;
+    }
+  }
+  return true;
+}
+
+/** Grup başına tek iş (açılış toplaması / yoklama / ilk okuma çakışmasın). */
+const mesgulGruplar = new Set<number>();
+/** Yoklama imleci: canlı olayın ilerlettiği sonMesajId'den bağımsız, boşlukları maskelemez. */
+const yoklamaImleci = new Map<number, number>();
+
+const YOKLAMA_ARA_MS = 2 * 60 * 1000;
+const YOKLAMA_MAX_SAYFA = 5;
+const ACILIS_MAX_SAYFA = 40; // güvenlik: ~4000 mesaj
+const SAYFA = 100;
+/** İmleçten sonraki ilk mesaj bundan eskiyse yığın çekilmez, yalnız son N mesaj okunur. */
+const BAYAT_SINIR_SN = 24 * 3600;
+/** Yoklamada bulunup canlı olayda görülmemiş, bundan eski mesaj = kaçak. */
+const KACAK_GECIKME_SN = 30;
+
+type YoklamaSonuc = {
+  mesaj: number;
+  kuyruk: number;
+  kacak: number;
+  ilkOkuma: boolean;
+  bayat: boolean;
+};
+
+/** Mesaj listesini sahiplenip zenginleştirir, hasat eder, kuyruğa alır. */
+async function mesajlariIsle(
+  client: TelegramClient,
+  k: Kaynak,
+  ham: Api.Message[],
+  secenek: { ocrLimit: number; sadeceTazeOcr: boolean; kacakSay: boolean; etiket: string },
+  sonMesajId: number | null
+): Promise<{ mesaj: number; kuyruk: number; kacak: number }> {
+  const metinler: {
+    mesajId: number;
+    metin: string;
+    zaman: Date | null;
+    entities: unknown[] | null;
+    gonderenUserId: string | null;
+  }[] = [];
+  let ocrSayac = 0;
+  let kacak = 0;
+  const simdiSn = Math.floor(Date.now() / 1000);
+  for (const m of ham) {
+    if (!mesajSahiplen(k.id, m.id)) continue;
+    if (secenek.kacakSay && m.date && simdiSn - m.date >= KACAK_GECIKME_SN) kacak += 1;
+    const tazeMi = !m.date || simdiSn - m.date <= 4 * 3600;
+    const oncekiOcrBoyut = tgOkunanFotolar.size;
+    const zMetin = await zenginTelegramMetni(
+      client,
+      m,
+      k.ad,
+      (!secenek.sadeceTazeOcr || tazeMi) && ocrSayac < secenek.ocrLimit
+    );
+    if (tgOkunanFotolar.size > oncekiOcrBoyut) ocrSayac += 1;
+    if (!zMetin) continue;
+    metinler.push({
+      mesajId: m.id,
+      metin: zMetin,
+      zaman: m.date ? new Date(m.date * 1000) : null,
+      entities: (m.entities as unknown[]) ?? null,
+      gonderenUserId: gonderenUserIdBul(m),
+    });
+  }
+
+  try {
+    const { mesajdanHasatEt } = await import("@/lib/kaynaklar/linkHasat");
+    let hasatYeni = 0;
+    for (const m of metinler) {
+      const h = await mesajdanHasatEt(m.metin, { id: k.id, ad: k.ad }, m.entities, istemci);
+      hasatYeni += h.yeni;
+      if (h.kisiBot > 0 || h.cozulemedi > 0) {
+        log(
+          `${secenek.etiket} hasat filtre #${k.id}: grup=${h.grup} kisiBot=${h.kisiBot} cozulemedi=${h.cozulemedi}`
+        );
+      }
+    }
+    if (hasatYeni > 0) log(`${secenek.etiket} hasat #${k.id}: +${hasatYeni}`);
+  } catch (e) {
+    uyari(`${secenek.etiket} hasat`, e instanceof Error ? e.message : e);
+  }
+
+  const rapor = await mesajlariKuyrugaAl([
+    {
+      id: k.id,
+      sonMesajId,
+      mesajlar: metinler.map(({ mesajId, metin, gonderenUserId, zaman }) => ({
+        mesajId,
+        metin,
+        gonderenUserId,
+        zaman,
+      })),
+    },
+  ]);
+  return { mesaj: metinler.length, kuyruk: rapor.kuyruga, kacak };
+}
+
+/** İlk okuma: en son ILK_OKUMA_ADEDI mesaj (yeniden eskiye). */
+async function ilkOku(
+  client: TelegramClient,
+  k: Kaynak,
+  varlik: Varlik,
+  ocrLimit: number,
+  etiket: string
+): Promise<YoklamaSonuc> {
+  const mesajlar = await client.getMessages(varlik, { limit: ILK_OKUMA_ADEDI });
+  const ham = mesajlar.filter((m) => m instanceof Api.Message) as Api.Message[];
+  const enBuyuk = mesajlar.reduce((s, m) => (m.id > s ? m.id : s), 0);
+  const r = await mesajlariIsle(
+    client,
+    k,
+    ham,
+    { ocrLimit, sadeceTazeOcr: false, kacakSay: false, etiket },
+    enBuyuk > 0 ? enBuyuk : k.sonMesajId
+  );
+  if (enBuyuk > 0) {
+    k.sonMesajId = Math.max(k.sonMesajId ?? 0, enBuyuk);
+    yoklamaImleci.set(k.id, Math.max(yoklamaImleci.get(k.id) ?? 0, enBuyuk));
+  }
+  return { ...r, ilkOkuma: true, bayat: false };
+}
+
+/**
+ * Bir grubu yoklar: imleçten (minId) itibaren eskiden yeniye sayfalar.
+ * İmleç yoksa ilk okuma; imleçten sonraki ilk mesaj 24 saatten eskiyse
+ * (uzun kesinti / yeniden katılınan eski grup) yığın çekilmez, yalnız son N mesaj okunur.
+ * Çift işleme: mesajSahiplen + mesajlariKuyrugaAl (kaynakId, mesajId) dedup.
+ */
+async function grupYokla(
+  client: TelegramClient,
+  k: Kaynak,
+  secenek: { maxSayfa: number; kacakSay: boolean; hataYaz: boolean; etiket: string }
+): Promise<YoklamaSonuc | null> {
+  if (mesgulGruplar.has(k.id)) return null;
+  mesgulGruplar.add(k.id);
+  try {
+    const varlik = secenek.hataYaz ? await entityBul(client, k) : await varlikGetir(client, k);
+    if (!varlik) {
+      if (secenek.hataYaz) {
         await mesajlariKuyrugaAl([
           {
             id: k.id,
@@ -339,196 +530,146 @@ async function kacanlariYakala(client: TelegramClient) {
             hata: "Could not find the input entity (dialogda yok)",
           },
         ]);
-        continue;
       }
-      if (varlik instanceof Api.Channel && varlik.left === true) {
+      return null;
+    }
+    if (varlik instanceof Api.Channel && varlik.left === true) {
+      varlikOnbellek.delete(k.id);
+      if (secenek.hataYaz) {
         await mesajlariKuyrugaAl([
-          {
-            id: k.id,
-            sonMesajId: k.sonMesajId,
-            mesajlar: [],
-            hata: "Gruptan ayrılmış (left=true)",
-          },
+          { id: k.id, sonMesajId: k.sonMesajId, mesajlar: [], hata: "Gruptan ayrılmış (left=true)" },
         ]);
-        continue;
       }
+      return null;
+    }
+    varlikOnbellek.set(k.id, varlik);
 
-      const SAYFA = 100;
-      const MAX_SAYFA = 40; // güvenlik: ~4000 mesaj
-      let cursor = k.sonMesajId ?? 0;
-      let toplamMesaj = 0;
-      let toplamKuyruk = 0;
+    let cursor = yoklamaImleci.get(k.id) ?? k.sonMesajId ?? 0;
+    if (!cursor) {
+      return await ilkOku(client, k, varlik, 3, secenek.etiket);
+    }
 
-      if (!k.sonMesajId) {
-        // İlk okuma: en son N mesaj (yeniden eskiye)
-        const mesajlar = await client.getMessages(varlik, {
-          limit: ILK_OKUMA_ADEDI,
-        });
-        const hamGelen = mesajlar.filter((m) => m instanceof Api.Message) as Api.Message[];
-        const metinler: {
-          mesajId: number;
-          metin: string;
-          zaman: Date | null;
-          entities: unknown[] | null;
-          gonderenUserId: string | null;
-        }[] = [];
-        let ilkOcrSayac = 0;
-        for (const m of hamGelen) {
-          const zMetin = await zenginTelegramMetni(client, m, k.ad, ilkOcrSayac < 3);
-          if (gorselMedyaVarMi(m)) ilkOcrSayac += 1;
-          if (!zMetin) continue;
-          metinler.push({
-            mesajId: m.id,
-            metin: zMetin,
-            zaman: m.date ? new Date(m.date * 1000) : null,
-            entities: (m.entities as unknown[]) ?? null,
-            gonderenUserId: gonderenUserIdBul(m),
-          });
-        }
-        const enBuyuk = mesajlar.reduce((s, m) => (m.id > s ? m.id : s), 0);
+    let toplamMesaj = 0;
+    let toplamKuyruk = 0;
+    let toplamKacak = 0;
+    for (let sayfa = 0; sayfa < secenek.maxSayfa; sayfa++) {
+      const mesajlar = await client.getMessages(varlik, {
+        limit: SAYFA,
+        minId: cursor,
+        reverse: true,
+      });
+      if (mesajlar.length === 0) break;
 
-        try {
-          const { mesajdanHasatEt } = await import("@/lib/kaynaklar/linkHasat");
-          let hasatYeni = 0;
-          for (const m of metinler) {
-            const h = await mesajdanHasatEt(
-              m.metin,
-              { id: k.id, ad: k.ad },
-              m.entities,
-              istemci
-            );
-            hasatYeni += h.yeni;
-            if (h.kisiBot > 0 || h.cozulemedi > 0) {
-              log(
-                `catch-up hasat filtre #${k.id}: grup=${h.grup} kisiBot=${h.kisiBot} cozulemedi=${h.cozulemedi}`
-              );
-            }
-          }
-          if (hasatYeni > 0) log(`catch-up hasat #${k.id}: +${hasatYeni}`);
-        } catch (e) {
-          uyari("catch-up hasat", e instanceof Error ? e.message : e);
-        }
-
-        const rapor = await mesajlariKuyrugaAl([
-          {
-            id: k.id,
-            sonMesajId: enBuyuk > 0 ? enBuyuk : k.sonMesajId,
-            mesajlar: metinler.map(({ mesajId, metin, gonderenUserId, zaman }) => ({
-              mesajId,
-              metin,
-              gonderenUserId,
-              zaman,
-            })),
-          },
-        ]);
-        if (enBuyuk > 0) k.sonMesajId = Math.max(k.sonMesajId ?? 0, enBuyuk);
-        toplamMesaj = metinler.length;
-        toplamKuyruk = rapor.kuyruga;
-      } else {
-        // Restart gap: minId'den itibaren eskiden yeniye sayfala
-        for (let sayfa = 0; sayfa < MAX_SAYFA; sayfa++) {
-          const mesajlar = await client.getMessages(varlik, {
-            limit: SAYFA,
-            minId: cursor,
-            reverse: true,
-          });
-          if (mesajlar.length === 0) break;
-
-          const hamGelen = mesajlar.filter((m) => m instanceof Api.Message) as Api.Message[];
-          const metinler: {
-            mesajId: number;
-            metin: string;
-            zaman: Date | null;
-            entities: unknown[] | null;
-            gonderenUserId: string | null;
-          }[] = [];
-          let sayfaOcrSayac = 0;
-          const simdiSn = Math.floor(Date.now() / 1000);
-          for (const m of hamGelen) {
-            const tazeMi = !m.date || simdiSn - m.date <= 4 * 3600;
-            const oncekiOcrBoyut = tgOkunanFotolar.size;
-            const zMetin = await zenginTelegramMetni(client, m, k.ad, tazeMi && sayfaOcrSayac < 6);
-            if (tgOkunanFotolar.size > oncekiOcrBoyut) sayfaOcrSayac += 1;
-            if (!zMetin) continue;
-            metinler.push({
-              mesajId: m.id,
-              metin: zMetin,
-              zaman: m.date ? new Date(m.date * 1000) : null,
-              entities: (m.entities as unknown[]) ?? null,
-              gonderenUserId: gonderenUserIdBul(m),
-            });
-          }
-          const enBuyuk = mesajlar.reduce((s, m) => (m.id > s ? m.id : s), 0);
-
-          try {
-            const { mesajdanHasatEt } = await import("@/lib/kaynaklar/linkHasat");
-            let hasatYeni = 0;
-            for (const m of metinler) {
-              const h = await mesajdanHasatEt(
-                m.metin,
-                { id: k.id, ad: k.ad },
-                m.entities,
-                istemci
-              );
-              hasatYeni += h.yeni;
-              if (h.kisiBot > 0 || h.cozulemedi > 0) {
-                log(
-                  `catch-up hasat filtre #${k.id}: grup=${h.grup} kisiBot=${h.kisiBot} cozulemedi=${h.cozulemedi}`
-                );
-              }
-            }
-            if (hasatYeni > 0) log(`catch-up hasat #${k.id}: +${hasatYeni}`);
-          } catch (e) {
-            uyari("catch-up hasat", e instanceof Error ? e.message : e);
-          }
-
-          const rapor = await mesajlariKuyrugaAl([
-            {
-              id: k.id,
-              sonMesajId: enBuyuk > 0 ? enBuyuk : cursor,
-              mesajlar: metinler.map(({ mesajId, metin, gonderenUserId, zaman }) => ({
-                mesajId,
-                metin,
-                gonderenUserId,
-                zaman,
-              })),
-            },
-          ]);
-          toplamMesaj += metinler.length;
-          toplamKuyruk += rapor.kuyruga;
-          if (enBuyuk > 0) {
-            cursor = enBuyuk;
-            k.sonMesajId = Math.max(k.sonMesajId ?? 0, enBuyuk);
-          }
-          if (mesajlar.length < SAYFA) break;
-        }
-        // Sessiz grup: yeni mesaj yoksa bile sonTarama tazele (budama/teşhis)
-        if (toplamMesaj === 0) {
-          await mesajlariKuyrugaAl([
-            {
-              id: k.id,
-              sonMesajId: k.sonMesajId,
-              mesajlar: [],
-            },
-          ]);
-        }
-      }
-
-      if (toplamMesaj > 0) {
-        log(
-          `catch-up #${k.id}: ${toplamMesaj} mesaj, kuyruk +${toplamKuyruk}`
+      if (sayfa === 0) {
+        const enEskiSn = mesajlar.reduce(
+          (s, m) => (m.date && m.date < s ? m.date : s),
+          Number.MAX_SAFE_INTEGER
         );
+        if (Math.floor(Date.now() / 1000) - enEskiSn > BAYAT_SINIR_SN) {
+          log(
+            `${secenek.etiket} #${k.id}: imleç ${cursor} sonrası bayat (24 saatten eski) — yalnız son ${ILK_OKUMA_ADEDI} mesaj`
+          );
+          const r = await ilkOku(client, k, varlik, 3, secenek.etiket);
+          return { ...r, bayat: true };
+        }
+      }
+
+      const ham = mesajlar.filter((m) => m instanceof Api.Message) as Api.Message[];
+      const enBuyuk = mesajlar.reduce((s, m) => (m.id > s ? m.id : s), 0);
+      const r = await mesajlariIsle(
+        client,
+        k,
+        ham,
+        { ocrLimit: 6, sadeceTazeOcr: true, kacakSay: secenek.kacakSay, etiket: secenek.etiket },
+        enBuyuk > 0 ? enBuyuk : cursor
+      );
+      toplamMesaj += r.mesaj;
+      toplamKuyruk += r.kuyruk;
+      toplamKacak += r.kacak;
+      if (enBuyuk > 0) {
+        cursor = enBuyuk;
+        yoklamaImleci.set(k.id, enBuyuk);
+        k.sonMesajId = Math.max(k.sonMesajId ?? 0, enBuyuk);
+      }
+      if (mesajlar.length < SAYFA) break;
+    }
+    yoklamaImleci.set(k.id, cursor);
+    return { mesaj: toplamMesaj, kuyruk: toplamKuyruk, kacak: toplamKacak, ilkOkuma: false, bayat: false };
+  } catch (e) {
+    varlikOnbellek.delete(k.id);
+    throw e;
+  } finally {
+    mesgulGruplar.delete(k.id);
+  }
+}
+
+/** Açılışta sonMesajId'den bu yana kaçan mesajları çeker (en çok 40 sayfa). */
+async function kacanlariYakala(client: TelegramClient) {
+  log(`Catch-up başlıyor (${kaynaklar.size} grup)...`);
+  for (const k of kaynaklar.values()) {
+    try {
+      const r = await grupYokla(client, k, {
+        maxSayfa: ACILIS_MAX_SAYFA,
+        kacakSay: false,
+        hataYaz: true,
+        etiket: "catch-up",
+      });
+      if (r && r.mesaj === 0 && !r.ilkOkuma) {
+        // Sessiz grup: yeni mesaj yoksa bile sonTarama tazele (budama/teşhis)
+        await mesajlariKuyrugaAl([{ id: k.id, sonMesajId: k.sonMesajId, mesajlar: [] }]);
+      }
+      if (r && r.mesaj > 0) {
+        log(`catch-up #${k.id}: ${r.mesaj} mesaj, kuyruk +${r.kuyruk}${r.ilkOkuma ? " (ilk okuma)" : ""}`);
       }
     } catch (e) {
-      uyari(
-        "catch-up hata",
-        k.chatId,
-        e instanceof Error ? e.message : e
-      );
+      uyari("catch-up hata", k.chatId, e instanceof Error ? e.message : e);
     }
   }
   aktivite();
   log("Catch-up bitti.");
+}
+
+/** Yoklama turu istatistikleri (sağlık / nabız). */
+let sonYoklamaOzet = "";
+let kacakToplam = 0;
+
+/**
+ * Periyodik yoklama: GramJS kaçan güncellemeleri (getChannelDifference) geri çekmiyor;
+ * büyük süpergruplarda canlı olay hiç gelmeyebiliyor. Tüm AKTİF grupları sırayla yoklar.
+ * Dönüş: tur başarılı mı (en az bir grup okundu ya da grup yok).
+ */
+async function yoklamaTuru(client: TelegramClient): Promise<boolean> {
+  let basarili = 0;
+  let hatali = 0;
+  let kacak = 0;
+  let kuyruk = 0;
+  for (const k of [...kaynaklar.values()]) {
+    if (!client.connected) break;
+    try {
+      const r = await grupYokla(client, k, {
+        maxSayfa: YOKLAMA_MAX_SAYFA,
+        kacakSay: true,
+        hataYaz: false,
+        etiket: "yoklama",
+      });
+      if (!r) continue;
+      basarili += 1;
+      kacak += r.kacak;
+      kuyruk += r.kuyruk;
+      if (r.mesaj > 0) {
+        log(
+          `yoklama #${k.id}: ${r.mesaj} mesaj (kaçak ${r.kacak}), kuyruk +${r.kuyruk}${r.ilkOkuma ? " (ilk okuma)" : ""}`
+        );
+      }
+    } catch (e) {
+      hatali += 1;
+      uyari("yoklama hata", `#${k.id}`, e instanceof Error ? e.message : e);
+    }
+  }
+  kacakToplam += kacak;
+  sonYoklamaOzet = `yoklama ${basarili}/${kaynaklar.size} ok${hatali ? `, ${hatali} hata` : ""}, kaçak ${kacak}`;
+  if (kacak > 0) log(`Yoklama turu: canlı akışta görülmeyen ${kacak} mesaj yakalandı (kuyruk +${kuyruk}).`);
+  return basarili > 0 || (kaynaklar.size === 0 && client.connected);
 }
 
 async function mesajiIsle(event: NewMessageEvent) {
@@ -539,11 +680,10 @@ async function mesajiIsle(event: NewMessageEvent) {
   const hamDuz = typeof msg.message === "string" ? msg.message.trim() : "";
   const fromUser = gonderenUserIdBul(msg);
 
-  // Özel sohbet cevabı (gönderdiğimiz DM'e yanıt)
+  // Özel sohbet cevabı (gönderdiğimiz DM'e yanıt) — yalnız birebir sohbet.
+  // Takip edilmeyen grup/kanal mesajı (PASIF ama üye olunan grup) DM cevabı sayılmasın.
   try {
-    const peerStr = utils.getPeerId(msg.peerId);
-    const grupMu = kaynaklar.has(String(peerStr));
-    if (!grupMu && fromUser && hamDuz) {
+    if (msg.peerId instanceof Api.PeerUser && fromUser && hamDuz) {
       const { tdmCevapIsle } = await import("@/lib/kaynaklar/telegramDm");
       const r = await tdmCevapIsle(fromUser, hamDuz);
       if (r.islendi) {
@@ -564,6 +704,8 @@ async function mesajiIsle(event: NewMessageEvent) {
 
   const k = kaynaklar.get(String(peerId));
   if (!k) return;
+  // Yoklama bu mesajı zaten aldıysa (ya da şu an işliyorsa) tekrar işleme
+  if (!mesajSahiplen(k.id, msg.id)) return;
 
   const metin = await zenginTelegramMetni(istemci, msg, k.ad, true);
   if (!metin) return;
@@ -693,6 +835,42 @@ async function main() {
   istemci.addEventHandler(mesajiIsle, new NewMessage({ incoming: true }));
   await kacanlariYakala(istemci);
 
+  // Telegram "kanal çok uzun" derse (fark kapatılmadı) o grubu hemen yokla.
+  istemci.addEventHandler(
+    (update: Api.TypeUpdate) => {
+      if (!(update instanceof Api.UpdateChannelTooLong) || !istemci) return;
+      const k = kaynaklar.get(`-100${update.channelId.toString()}`);
+      if (!k) return;
+      grupYokla(istemci, k, {
+        maxSayfa: YOKLAMA_MAX_SAYFA,
+        kacakSay: true,
+        hataYaz: false,
+        etiket: "yoklama(too-long)",
+      })
+        .then((r) => {
+          if (r && r.mesaj > 0) log(`ChannelTooLong #${k.id}: ${r.mesaj} mesaj, kuyruk +${r.kuyruk}`);
+        })
+        .catch((e) => uyari("ChannelTooLong yoklama", e instanceof Error ? e.message : e));
+    },
+    new Raw({ types: [Api.UpdateChannelTooLong] })
+  );
+
+  // Periyodik yoklama: bir tur bitince sıradaki kurulur (turlar üst üste binmez).
+  let kapaniyor = false;
+  let yoklamaTimer: ReturnType<typeof setTimeout> | null = null;
+  const yoklamaKur = () => {
+    if (kapaniyor) return;
+    yoklamaTimer = setTimeout(async () => {
+      try {
+        if (istemci?.connected && (await yoklamaTuru(istemci))) aktivite();
+      } catch (e) {
+        uyari("yoklama turu", e instanceof Error ? e.message : e);
+      }
+      yoklamaKur();
+    }, YOKLAMA_ARA_MS);
+  };
+  yoklamaKur();
+
   const tdmTimer = setInterval(() => {
     if (!istemci?.connected) return;
     tdmKuyrukIsle(istemci).catch((e) =>
@@ -717,37 +895,23 @@ async function main() {
       const adet = await kaynaklariYukle();
       log(`Kaynak yenilendi: ${adet} grup`);
       if (istemci?.connected) {
+        // Yeni takibe giren her grup (yeniden katılınan eski gruplar dahil — eski
+        // sonMesajId ilk okumayı atlatıyordu) son N mesajla okunur. Dedup: sahiplenme + kuyruk.
         const yeniKatilinanlar = [...kaynaklar.values()].filter(
-          (k) => !oncekiIdler.has(k.chatId) && !k.sonMesajId
+          (k) => !oncekiIdler.has(k.chatId)
         );
         for (const k of yeniKatilinanlar.slice(0, 5)) {
+          if (mesgulGruplar.has(k.id)) continue;
+          mesgulGruplar.add(k.id);
           try {
-            const varlik = await entityBul(istemci, k);
+            const varlik = await varlikGetir(istemci, k);
             if (!varlik) continue;
-            const mesajlar = await istemci.getMessages(varlik, { limit: ILK_OKUMA_ADEDI });
-            const hamGelen = mesajlar.filter((m) => m instanceof Api.Message) as Api.Message[];
-            const metinler: { mesajId: number; metin: string; gonderenUserId: string | null; zaman: Date | null }[] = [];
-            let ilkYeniOcr = 0;
-            for (const m of hamGelen) {
-              const z = await zenginTelegramMetni(istemci, m, k.ad, ilkYeniOcr < 2);
-              if (gorselMedyaVarMi(m)) ilkYeniOcr += 1;
-              if (z) {
-                metinler.push({
-                  mesajId: m.id,
-                  metin: z,
-                  gonderenUserId: gonderenUserIdBul(m),
-                  zaman: m.date ? new Date(m.date * 1000) : null,
-                });
-              }
-            }
-            const enBuyuk = mesajlar.reduce((s, m) => (m.id > s ? m.id : s), 0);
-            const rapor = await mesajlariKuyrugaAl([
-              { id: k.id, sonMesajId: enBuyuk > 0 ? enBuyuk : null, mesajlar: metinler },
-            ]);
-            if (enBuyuk > 0) k.sonMesajId = enBuyuk;
-            log(`Yeni grup ilk okuma #${k.id} "${k.ad}": +${rapor.kuyruga} aday`);
+            const r = await ilkOku(istemci, k, varlik, 2, "ilk okuma");
+            log(`Yeni grup ilk okuma #${k.id} "${k.ad}": +${r.kuyruk} aday`);
           } catch (e) {
             uyari("yeni grup ilk okuma", k.ad, e instanceof Error ? e.message : e);
+          } finally {
+            mesgulGruplar.delete(k.id);
           }
         }
       }
@@ -756,30 +920,52 @@ async function main() {
     }
   }, KAYNAK_YENILE_MS);
 
+  let heartbeatHata = 0;
+  let kopukBas: number | null = null;
   const saglikTimer = setInterval(async () => {
     try {
       if (istemci?.connected) {
         await istemci.getMe();
+        heartbeatHata = 0;
       }
     } catch (e) {
+      heartbeatHata += 1;
       uyari("heartbeat", e instanceof Error ? e.message : e);
     }
-    await nabizYaz(
-      "telegram",
-      istemci?.connected ? "BAGLI" : "KOPTU",
-      istemci?.connected ? `${kaynaklar.size} grup` : "Telegram hesabı bağlı değil, yeniden bağlanıyor"
-    );
+    const bagli = Boolean(istemci?.connected);
+    if (bagli) kopukBas = null;
+    else if (kopukBas === null) kopukBas = Date.now();
 
-    const sessiz = Date.now() - sonAktivite;
-    if (sessiz >= SAGLIK_ESIK_MS) {
+    const notlar = [
+      bagli ? `${kaynaklar.size} grup` : "Telegram hesabı bağlı değil, yeniden bağlanıyor",
+      sonYoklamaOzet,
+      kacakToplam > 0 ? `açılıştan beri yoklamanın yakaladığı kaçak: ${kacakToplam}` : "",
+      uyariKanaliHata || "",
+    ].filter(Boolean);
+    await nabizYaz("telegram", bagli ? "BAGLI" : "KOPTU", notlar.join(" · "));
+
+    // Sağlık = okuma başarısı (canlı olay / yoklama turu), mesaj trafiği değil:
+    // sessiz gruplar boş alarm üretmez; yoklama 30 dk başarısızsa uyarır.
+    if (kopukBas !== null && Date.now() - kopukBas >= KOPUK_ESIK_MS) {
       await saglikUyarisiGonder(
-        `Son ${Math.round(sessiz / 60000)} dakikadır aktivite yok (bağlantı/okuyucu?).`
+        `Bağlantı ${Math.round((Date.now() - kopukBas) / 60000)} dakikadır kopuk.`
       );
+    } else if (heartbeatHata >= HEARTBEAT_HATA_ESIK) {
+      await saglikUyarisiGonder(`Telegram getMe art arda ${heartbeatHata} kez başarısız.`);
+    } else {
+      const sessiz = Date.now() - sonAktivite;
+      if (sessiz >= SAGLIK_ESIK_MS) {
+        await saglikUyarisiGonder(
+          `Son ${Math.round(sessiz / 60000)} dakikadır başarılı okuma (yoklama) yok (bağlantı/okuyucu?).`
+        );
+      }
     }
   }, SAGLIK_KONTROL_MS);
 
   const kapat = async (sinyal: string) => {
     log(`${sinyal} — kapanıyor...`);
+    kapaniyor = true;
+    if (yoklamaTimer) clearTimeout(yoklamaTimer);
     clearInterval(kaynakTimer);
     clearInterval(saglikTimer);
     clearInterval(tdmTimer);
@@ -795,7 +981,7 @@ async function main() {
   process.on("SIGTERM", () => void kapat("SIGTERM"));
   process.on("SIGINT", () => void kapat("SIGINT"));
 
-  log("Olay dinleyici aktif (NewMessage). Polling yok.");
+  log(`Olay dinleyici aktif (NewMessage) + ${YOKLAMA_ARA_MS / 1000} sn'de bir yoklama.`);
 }
 
 main().catch(async (e) => {

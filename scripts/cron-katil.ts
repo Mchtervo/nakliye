@@ -1,7 +1,10 @@
 /**
  * ADAY gruba otomatik katılım — günde max 8, arası ≥30 dk.
  * Hasat linkleri (oncelik yüksek) önce. FloodWait → 24s kilit.
- * Katılmadan önce son 20 mesajda ilan sinyali ≥%20 şart.
+ * Katılmadan önce son 20 mesajda ≥10 metin ve ilan sinyali ≥%20 şart.
+ * Seyrek (1–9 metin) gruba katılınmaz; 3. kez seyrekse PASIF.
+ * Geçmişi görünmeyen (0 metin) ve davet grupları: katıldıktan sonra aynı
+ * kontrol; tutmazsa gruptan çıkılır ve PASIF yapılır.
  * OpenAI yok.
  */
 import { Api, TelegramClient, errors, utils } from "telegram";
@@ -25,12 +28,16 @@ import {
   KATILIM_GUNLUK_LIMIT,
   katilimMinUyeOku,
 } from "@/lib/kaynaklar/katilimLimit";
-import { ilanSinyalOrani } from "@/lib/kaynaklar/onFiltre";
+import {
+  ICERIK_MIN_ORAN,
+  SEYREK_PASIF_ESIK,
+  icerikKarari,
+  seyrekSayaciArtir,
+  seyrekSonHata,
+} from "@/lib/kaynaklar/katilimIcerik";
 
 const GUNLUK_LIMIT = KATILIM_GUNLUK_LIMIT;
 const ARA_MS = KATILIM_ARA_MS;
-const ICERIK_MIN_ORAN = 0.2;
-const ICERIK_MIN_MESAJ = 10;
 
 function gunlukOku(ham: string | null): { gun: string; adet: number } {
   const bugun = bugunAnahtar();
@@ -160,7 +167,7 @@ async function aktifYap(
       hedef: chatId,
       id: { not: adayId },
     },
-    select: { id: true },
+    select: { id: true, durum: true },
   });
   if (cakisan) {
     await prisma.ilanKaynagi.update({
@@ -173,7 +180,14 @@ async function aktifYap(
     });
     await prisma.ilanKaynagi.update({
       where: { id: cakisan.id },
-      data: { durum: "AKTIF", aktif: true, sonHata: null },
+      data: {
+        durum: "AKTIF",
+        aktif: true,
+        sonHata: null,
+        // Takipte değildiyse eski imleç sıfırlansın: daemon ilk okumayı (son 20) yapsın,
+        // restart'ta aylarca eski mesaj yığını çekilmesin.
+        ...(cakisan.durum !== "AKTIF" ? { sonMesajId: null } : {}),
+      },
     });
     return;
   }
@@ -186,37 +200,59 @@ async function aktifYap(
       aktif: true,
       sonHata: null,
       sonTarama: new Date(),
+      // Yeniden katılınan eski grup: eski imleç ilk okumayı atlatıyordu
+      sonMesajId: null,
     },
   });
 }
 
-/** Son 20 mesajda ilan sinyali oranı. Düşükse PASIF + false. */
+/** Katılmadan önce son 20 mesaj. "gizli": görünür metin yok → katılıp yeniden bakılır. */
 async function icerikUygunMu(
   client: TelegramClient,
   aday: { id: number; ad: string; kullaniciAdi: string }
-): Promise<boolean> {
+): Promise<"uygun" | "red" | "gizli"> {
   try {
     const entity = await client.getEntity(aday.kullaniciAdi.replace(/^@/, ""));
     const mesajlar = await client.getMessages(entity, { limit: 20 });
     const metinler = mesajlar
       .filter((m) => typeof m.message === "string" && m.message.trim())
       .map((m) => m.message as string);
-    if (metinler.length < ICERIK_MIN_MESAJ) {
-      console.log(
-        `[cron-katil] içerik seyrek #${aday.id} (${metinler.length} mesaj) — geç`
-      );
-      return true;
-    }
-    const oran = ilanSinyalOrani(metinler);
+    const { karar, oran, adet } = icerikKarari(metinler);
     const yuzde = Math.round(oran * 100);
-    if (oran < ICERIK_MIN_ORAN) {
+    if (karar === "gizli") {
+      console.log(
+        `[cron-katil] içerik görünmüyor #${aday.id} (0 mesaj) — katılıp kontrol edilecek`
+      );
+      return "gizli";
+    }
+    if (karar === "seyrek") {
+      // Ölü/seyrek grup: katılım hakkı harcanmasın. Geri sıraya at; N. kez PASIF.
+      const onceki = await prisma.ilanKaynagi
+        .findUnique({ where: { id: aday.id }, select: { sonHata: true } })
+        .catch(() => null);
+      const sayac = seyrekSayaciArtir(onceki?.sonHata);
+      const pasif = sayac >= SEYREK_PASIF_ESIK;
+      await prisma.ilanKaynagi.update({
+        where: { id: aday.id },
+        data: {
+          sonHata: seyrekSonHata(sayac, adet),
+          oncelik: { decrement: 5 },
+          ...(pasif ? { aktif: false, durum: "PASIF" as const } : {}),
+        },
+      });
+      console.log(
+        `[cron-katil] içerik seyrek #${aday.id} (${adet} mesaj) — katılma${pasif ? " → PASIF" : ` (${sayac}/${SEYREK_PASIF_ESIK})`}`
+      );
+      return "red";
+    }
+    if (karar === "dusuk") {
       await prisma.ilanKaynagi.update({
         where: { id: aday.id },
         data: {
           aktif: false,
           durum: "PASIF",
           sonHata:
-            `Katılım RED: içerik sinyal %${yuzde} < %${ICERIK_MIN_ORAN * 100} (son ${metinler.length} mesaj)`.slice(
+            `Katılım RED: içerik sinyal %${yuzde} < %${ICERIK_MIN_ORAN * 100} (son ${adet} mesaj)`.slice(
               0,
               300
             ),
@@ -225,12 +261,12 @@ async function icerikUygunMu(
       console.log(
         `[cron-katil] içerik elendi → PASIF #${aday.id} ${aday.ad}: sinyal %${yuzde}`
       );
-      return false;
+      return "red";
     }
     console.log(
       `[cron-katil] içerik OK #${aday.id} ${aday.ad}: sinyal %${yuzde}`
     );
-    return true;
+    return "uygun";
   } catch (e) {
     const mesaj = e instanceof Error ? e.message : String(e);
     console.warn(`[cron-katil] içerik okunamadı #${aday.id}: ${mesaj}`);
@@ -240,7 +276,72 @@ async function icerikUygunMu(
         sonHata: `İçerik kontrolü başarısız: ${mesaj}`.slice(0, 300),
       },
     });
-    return false;
+    return "red";
+  }
+}
+
+/**
+ * Katıldıktan sonra son 20 mesaj (davet yolu ve geçmişi gizli gruplar).
+ * Uygun değilse null yerine RED sebebi döner; çağıran gruptan çıkar ve PASIF yapar.
+ */
+async function katilimSonrasiIcerikRed(
+  client: TelegramClient,
+  entity: Parameters<TelegramClient["getMessages"]>[0]
+): Promise<string | null> {
+  try {
+    const mesajlar = await client.getMessages(entity, { limit: 20 });
+    const metinler = mesajlar
+      .filter((m) => typeof m.message === "string" && m.message.trim())
+      .map((m) => m.message as string);
+    const { karar, oran, adet } = icerikKarari(metinler, true);
+    if (karar === "uygun") return null;
+    if (karar === "seyrek") return `içerik seyrek (son 20'de ${adet} metin)`;
+    return `içerik sinyal %${Math.round(oran * 100)} < %${ICERIK_MIN_ORAN * 100}`;
+  } catch (e) {
+    // Okunamadıysa grubu tutalım; daemon ilk okumada zaten değerlendirir.
+    console.warn(
+      "[cron-katil] katılım sonrası içerik okunamadı:",
+      e instanceof Error ? e.message : e
+    );
+    return null;
+  }
+}
+
+async function katilimSonrasiCikVePasif(
+  client: TelegramClient,
+  ch: unknown,
+  adayId: number,
+  baslik: string,
+  sebep: string
+): Promise<void> {
+  await kanaldanCik(client, ch);
+  await prisma.ilanKaynagi.update({
+    where: { id: adayId },
+    data: {
+      aktif: false,
+      durum: "PASIF",
+      ad: baslik.slice(0, 120),
+      // hedef yazılmaz: (tur,hedef) çakışması riskini önlemek için (davet RED ile aynı)
+      sonHata: `Katılım sonrası RED: ${sebep}`.slice(0, 300),
+    },
+  });
+  console.log(`[cron-katil] katılım sonrası RED → çıkıldı #${adayId}: ${baslik} (${sebep})`);
+}
+
+async function kanaldanCik(
+  client: TelegramClient,
+  ch: unknown
+): Promise<void> {
+  try {
+    if (ch instanceof Api.Channel) {
+      await client.invoke(
+        new Api.channels.LeaveChannel({
+          channel: await client.getInputEntity(ch),
+        })
+      );
+    }
+  } catch {
+    /* leave best-effort */
   }
 }
 
@@ -299,6 +400,18 @@ async function main() {
     data: { aktif: true, oncelik: 16 },
   });
 
+  /** Katılım (sonradan çıkılsa da) günlük hakkı ve arayı tüketir. */
+  const katilimSay = async () => {
+    await ayarYaz(
+      AYAR_ANAHTARLARI.telegramSonKatilim,
+      new Date().toISOString()
+    );
+    await ayarYaz(
+      AYAR_ANAHTARLARI.telegramKatilimGunluk,
+      `${sayac.gun}:${sayac.adet + 1}`
+    );
+  };
+
   const client = new TelegramClient(new StringSession(oturum), apiId, apiHash, {
     connectionRetries: 3,
     autoReconnect: false,
@@ -307,6 +420,8 @@ async function main() {
 
   const haric = new Set<number>();
   let aday: KatilimAday | null = null;
+  /** Geçmişi görünmeyen username grubu: içerik katıldıktan sonra kontrol edilir. */
+  let sonraKontrol = false;
   try {
     for (let i = 0; i < 8; i++) {
       aday = await adaySec(haric);
@@ -321,12 +436,16 @@ async function main() {
         aday = null;
         continue;
       }
-      const ok = await icerikUygunMu(client, {
+      const karar = await icerikUygunMu(client, {
         id: aday.id,
         ad: aday.ad,
         kullaniciAdi: aday.kullaniciAdi,
       });
-      if (ok) break;
+      if (karar === "uygun") break;
+      if (karar === "gizli") {
+        sonraKontrol = true;
+        break;
+      }
       aday = null;
     }
     if (!aday || (!aday.kullaniciAdi && !aday.davetHash)) {
@@ -394,6 +513,13 @@ async function main() {
           console.log(`[cron-katil] davet RED → çıkıldı: ${baslik}`);
           return;
         }
+        // Davet: içerik kontrolü katılım sonrası
+        const icerikRed = await katilimSonrasiIcerikRed(client, ch);
+        if (icerikRed) {
+          await katilimSonrasiCikVePasif(client, ch, aday.id, baslik, icerikRed);
+          await katilimSay();
+          return;
+        }
       } else {
         const kullanici = aday.kullaniciAdi!.replace(/^@/, "");
         console.log(`[cron-katil] deneme @${kullanici} (${aday.ad})`);
@@ -405,17 +531,18 @@ async function main() {
           entity instanceof Api.Channel && entity.title
             ? entity.title
             : aday.ad;
+        if (sonraKontrol) {
+          const icerikRed = await katilimSonrasiIcerikRed(client, entity);
+          if (icerikRed) {
+            await katilimSonrasiCikVePasif(client, entity, aday.id, baslik, icerikRed);
+            await katilimSay();
+            return;
+          }
+        }
       }
 
       await aktifYap(aday.id, chatId, baslik);
-      await ayarYaz(
-        AYAR_ANAHTARLARI.telegramSonKatilim,
-        new Date().toISOString()
-      );
-      await ayarYaz(
-        AYAR_ANAHTARLARI.telegramKatilimGunluk,
-        `${sayac.gun}:${sayac.adet + 1}`
-      );
+      await katilimSay();
       console.log(
         JSON.stringify({
           ok: true,
@@ -480,7 +607,7 @@ async function main() {
           } catch {
             await prisma.ilanKaynagi.update({
               where: { id: aday.id },
-              data: { durum: "AKTIF", aktif: true, sonHata: null },
+              data: { durum: "AKTIF", aktif: true, sonHata: null, sonMesajId: null },
             });
           }
         } else if (aday.davetHash) {
