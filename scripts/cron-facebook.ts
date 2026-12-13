@@ -678,7 +678,9 @@ async function oturumUyarisi(mesaj: string): Promise<void> {
   await bilgiBildir(
     "Facebook doğrulama istiyor",
     "Facebook okuyucu durdu. Yedek hesapla tarayıcıdan giriş yap, Cookie-Editor ile JSON kopyalayıp Ayarlar > Facebook grupları kutusuna yapıştır.",
-    "/ayarlar#facebook"
+    "/ayarlar#facebook",
+    undefined,
+    true
   ).catch(() => null);
 }
 

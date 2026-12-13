@@ -460,7 +460,10 @@ export default async function AiYuklerSayfasi({
   }
 
   const aiAcik = aiKullanilabilir();
-  const okuyucuSorunlari = uye ? [] : await daemonSorunlari().catch(() => []);
+  // 13.12: kopma/kısıt uyarısı ekranda gösterilmez (yalnız Telegram). Ekranda yalnız eşleme kodu kalır.
+  const okuyucuSorunlari = uye
+    ? []
+    : (await daemonSorunlari().catch(() => [])).filter((s) => s.ad === "whatsapp" && /eşleme|oturumu kapandı/i.test(s.baslik));
   const killSwitch = aiKapaliMi();
   const anahtarVar = Boolean(process.env.ANTHROPIC_API_KEY || process.env.OPENAI_API_KEY);
   const cipler = rotaCipleri(tercih.rotalar);

@@ -144,7 +144,7 @@ async function main() {
     const anahtar = `nobetci_son:${s.kod}`;
     const son = await prisma.ayar.findUnique({ where: { anahtar } });
     if (son && Date.now() - new Date(son.deger).getTime() < TEKRAR_MS) continue;
-    await bilgiBildir(`Nöbetçi: ${s.baslik}`, s.metin, "/ai/yukler").catch((e) =>
+    await bilgiBildir(`Nöbetçi: ${s.baslik}`, s.metin, "/ai/yukler", undefined, true).catch((e) =>
       console.warn("[nobetci] bildirim", e instanceof Error ? e.message : e)
     );
     const deger = new Date().toISOString();

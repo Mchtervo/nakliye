@@ -566,7 +566,9 @@ export async function bilgiBildir(
   metin: string,
   yol = "/",
   /** Bildirim kutusundaki işlem düğmeleri (ör. Ara) */
-  butonlar?: { etiket: string; url: string }[]
+  butonlar?: { etiket: string; url: string }[],
+  /** true: yalnız Telegram (uygulama bildirimi / gelen kutusu yok) — sistem arızaları için */
+  sadeceTelegram = false
 ): Promise<void> {
   const tercih = await aiTercihleriOku();
   const kok = siteAdresi();
@@ -590,6 +592,8 @@ export async function bilgiBildir(
     });
   }
 
+  // 13.12 patron: "hata mesajları uygulamadan gelmesin, sadece Telegram"
+  if (sadeceTelegram) return;
   if (tercih.pushAcik && pushKullanilabilir()) {
     await pushGonder({ baslik, metin: metin.slice(0, 200), url: yol, detay: metin, butonlar });
   } else {

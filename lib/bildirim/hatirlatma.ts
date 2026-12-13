@@ -263,7 +263,7 @@ export async function okuyucuHatirlat(): Promise<number> {
     if (Date.now() - onceki < DAEMON_TEKRAR_MS) continue;
     // Eşleme kodu dakikada bir değişir; bildirimdeki kod bayatlar, ekrandaki güncel.
     const detay = s.detay.startsWith("Kod:") ? "Güncel eşleme kodu yük ekranında." : s.detay;
-    await bilgiBildir(s.baslik, detay, "/ai/yukler");
+    await bilgiBildir(s.baslik, detay, "/ai/yukler", undefined, true);
     await ayarKoy(anahtar, String(Date.now()));
     gonderilen += 1;
   }
