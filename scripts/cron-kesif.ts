@@ -189,7 +189,9 @@ async function main() {
     const { telegramGonder, telegramKullanilabilir } = await import(
       "@/lib/bildirim/telegram"
     );
+    // Boş tur özeti gönderme (günde 5 kez "0 aday" gürültüsü)
     if (
+      katilan > 0 &&
       tercih.telegramAcik &&
       tercih.telegramChatId &&
       telegramKullanilabilir()

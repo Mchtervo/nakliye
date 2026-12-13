@@ -534,7 +534,21 @@ export function aramaSorgulariUret(
 
   // Genel havuz küçük tutulur — "Marmara yük" gibi bölge sorguları
   // koridor dışı grup şişiriyordu.
+  // 13.12: Telegram araması tek/iki kelimeyle sonuç veriyor ("nakliye" 9 grup, "İstanbul çıkışlı" 0).
+  // Genel kelimeler her turda daha çok yer alsın (0.85 → 0.6).
   const genel: string[] = [
+    "nakliye",
+    "nakliyeciler",
+    "nakliyat",
+    "tır yük",
+    "lojistik yük",
+    "yük platformu",
+    "nakliye platformu",
+    "türkiye nakliye",
+    "nakliye ilanları",
+    "nakliyeciler sitesi",
+    "yük bulma",
+    "boş araç",
     "yük ilanları",
     "nakliye yük",
     "tır yük grubu",
@@ -556,7 +570,7 @@ export function aramaSorgulariUret(
     return out;
   };
 
-  return havuzKaristir(tekil(koridorBaz), tekil(genel), 0.85);
+  return havuzKaristir(tekil(koridorBaz), tekil(genel), 0.6);
 }
 
 /** Her keşif turunda kaç sorgu (dönüşümlü dilim). */
