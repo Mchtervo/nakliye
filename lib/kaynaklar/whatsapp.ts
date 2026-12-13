@@ -2,7 +2,13 @@
  * WhatsApp yük grupları (Baileys bağlı cihaz). Okuyucu: scripts/whatsapp-daemon.ts.
  * Mesajlar Telegram ile aynı kuyruğa (mesajlariKuyrugaAl) yazılır.
  */
-import { hatAnahtari, WA_UYELIK_ANAHTAR } from "@/lib/kaynaklar/waHat";
+import { hatAnahtari, WA_HAT, WA_UYELIK_ANAHTAR } from "@/lib/kaynaklar/waHat";
+import {
+  davetSahiplikNotu,
+  davetSahiplikTaze,
+  DIGER_HAT_UYE_NOTU,
+  digerHatUyeNotuJid,
+} from "@/lib/kaynaklar/waSahiplik";
 import { prisma } from "@/lib/prisma";
 import { illeriBul, sadelestir } from "@/lib/iller";
 import { cepTelefonlariCikar, cepTelefonNormalize } from "@/lib/kaynaklar/onFiltre";
@@ -331,7 +337,7 @@ export async function katilimHakkiKullan(tip: WhatsappLinkTip = "grup"): Promise
 /** Kullanıcının elle verdiği linkler: ad kontrolüne takılmadan girilir. */
 export const ELLE_ONCELIK = 100;
 
-export async function siradakiDavet(): Promise<{ id: number; kod: string; elle: boolean } | null> {
+export async function siradakiDavet(): Promise<{ id: number; kod: string; elle: boolean; sonHata: string | null } | null> {
   const adaylar = await prisma.ilanKaynagi.findMany({
     where: {
       tur: WHATSAPP_GRUP,
@@ -340,17 +346,83 @@ export async function siradakiDavet(): Promise<{ id: number; kod: string; elle: 
       NOT: { hedef: { startsWith: "https://chat.whatsapp.com/0029" } },
     },
     orderBy: [{ oncelik: "desc" }, { id: "asc" }],
-    select: { id: true, hedef: true, oncelik: true, ad: true },
+    select: { id: true, hedef: true, oncelik: true, ad: true, sonHata: true },
     take: 200,
   });
+  // Başka hattın şu an denediği davet atlanır (davetSahiplen)
+  const simdi = Date.now();
+  const bos = adaylar.filter((a) => !davetSahiplikTaze(a.sonHata, simdi));
   // Elle eklenen önce; sonra adında Ankara–İstanbul hattı (Ankara, Bolu, Gerede, Düzce, Sakarya, Gebze, Kocaeli, İstanbul) geçen gruplar öne
   const puan = (a: { oncelik: number; ad: string }) =>
     (a.oncelik ?? 0) >= ELLE_ONCELIK ? 1000 + a.oncelik : (a.oncelik ?? 0) + (HAT_GRUP_ADI.test(sadelestir(a.ad)) ? 40 : 0);
-  const aday = adaylar.sort((x, y) => puan(y) - puan(x))[0];
+  const aday = bos.sort((x, y) => puan(y) - puan(x))[0];
   if (!aday) return null;
   const kod = aday.hedef.replace(/\/+$/, "").split("/").pop()?.split("?")[0] || "";
   if (!kod) return null;
-  return { id: aday.id, kod, elle: (aday.oncelik ?? 0) >= ELLE_ONCELIK };
+  return { id: aday.id, kod, elle: (aday.oncelik ?? 0) >= ELLE_ONCELIK, sonHata: aday.sonHata };
+}
+
+/**
+ * Daveti bu hat için atomik sahiplenir (karşılaştır-ve-yaz: sonHata okunduğu gibiyse).
+ * İki hat aynı daveti seçerse yalnız biri kazanır. Dönüş: yazılan işaret ya da null (kaybedildi).
+ */
+export async function davetSahiplen(id: number, okunanSonHata: string | null): Promise<string | null> {
+  const isaret = davetSahiplikNotu(WA_HAT);
+  const r = await prisma.ilanKaynagi.updateMany({
+    where: { id, durum: "ADAY", sonHata: okunanSonHata },
+    data: { sonHata: isaret },
+  });
+  return r.count === 1 ? isaret : null;
+}
+
+/** Geçici hatada (hız sınırı, zaman aşımı) davet sırada kalsın: işaret eski nota geri döner. */
+export async function davetBirak(id: number, isaret: string, eskiSonHata: string | null): Promise<void> {
+  await prisma.ilanKaynagi.updateMany({
+    where: { id, durum: "ADAY", sonHata: isaret },
+    data: { sonHata: eskiSonHata },
+  });
+}
+
+/**
+ * Öbür hat üye olduğu için kapatılan davetler: o grup artık hiçbir hattın listesinde yoksa
+ * (hat öldü / gruptan çıkıldı) davet yeniden ADAY olur. uyeOlunanlar = bu hat + diğer hatlar.
+ */
+export async function digerHatDavetleriniAc(uyeOlunanlar: Set<string>): Promise<number> {
+  const satirlar = await prisma.ilanKaynagi.findMany({
+    where: { tur: WHATSAPP_GRUP, durum: "PASIF", sonHata: { startsWith: DIGER_HAT_UYE_NOTU } },
+    select: { id: true, sonHata: true },
+    take: 500,
+  });
+  const acilacak = satirlar
+    .filter((s) => {
+      const jid = digerHatUyeNotuJid(s.sonHata);
+      return jid !== null && !uyeOlunanlar.has(jid);
+    })
+    .map((s) => s.id);
+  if (acilacak.length === 0) return 0;
+  const r = await prisma.ilanKaynagi.updateMany({
+    where: { id: { in: acilacak }, durum: "PASIF" },
+    data: { durum: "ADAY", aktif: false, sonHata: "Sırada — diğer hattın üyeliği bitti" },
+  });
+  return r.count;
+}
+
+/** Elle verilen linkle girilen grup daha önce PASIF yapılmışsa (çıkıldı / girilmez) yeniden okunsun. */
+export async function elleGirilenGrubuAc(jid: string): Promise<number> {
+  const r = await prisma.ilanKaynagi.updateMany({
+    where: { tur: WHATSAPP_GRUP, hedef: jid, durum: "PASIF" },
+    data: { aktif: true, durum: "AKTIF", sonHata: "Elle yeniden girildi" },
+  });
+  return r.count;
+}
+
+/** Çıkılan grup başka hatta hâlâ üye: kayıt AKTIF kalır (öbür hat okusun), yalnız not düşülür ve sayaç işler. */
+export async function waCikildiNotDus(aday: WaCikisAdayi, hat: string): Promise<void> {
+  await cikisSayaciArtir();
+  await prisma.ilanKaynagi.update({
+    where: { id: aday.id },
+    data: { sonHata: `Çıkıldı (hat ${hat || "1"}), diğer hat üye: ${aday.sebep ?? "verimsiz"}`.slice(0, 300) },
+  });
 }
 
 const HAT_GRUP_ADI = /(^|\s)(ankara|ostim|sincan|kirikkale|bolu|gerede|duzce|sakarya|adapazari|hendek|gebze|kocaeli|izmit|dilovasi|tuzla|pendik|istanbul|anadolu yakasi)(\s|$)/;
@@ -937,11 +1009,15 @@ export async function waCikisHakki(): Promise<number> {
 }
 
 /** Çıkılan grup pasif olur; davet linki tekrar gelse de girilmez. */
-export async function waCikildiIsaretle(aday: WaCikisAdayi): Promise<void> {
+async function cikisSayaciArtir(): Promise<void> {
   const bugun = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Istanbul" });
   const kalan = await waCikisHakki();
   const deger = JSON.stringify({ gun: bugun, adet: CIKIS_GUNLUK - kalan + 1 });
   await prisma.ayar.upsert({ where: { anahtar: CIKIS_SAYAC }, update: { deger }, create: { anahtar: CIKIS_SAYAC, deger } });
+}
+
+export async function waCikildiIsaretle(aday: WaCikisAdayi): Promise<void> {
+  await cikisSayaciArtir();
   await prisma.ilanKaynagi.update({
     where: { id: aday.id },
     data: {
@@ -1047,9 +1123,20 @@ export async function waGrupVerimi(jid: string): Promise<{ bilinen: boolean; ila
     select: { id: true, createdAt: true },
   });
   if (!k) return { bilinen: false, ilan14: 0, yasGun: 0 };
-  const bas = new Date(Date.now() - 14 * 86_400_000);
-  const ilan14 = await prisma.hamMesaj.count({ where: { kaynakId: k.id, createdAt: { gte: bas }, islendi: true, hata: null } });
-  return { bilinen: true, ilan14, yasGun: (Date.now() - k.createdAt.getTime()) / 86_400_000 };
+  // Pencere grubun SON OKUNDUĞU güne göre: kapanan hattın grupları okunmayınca ilan sayısı
+  // kendiliğinden 0'a iner; bu "az yük" değil "bilinmiyor"dur (verimli eski grup reddedilmesin).
+  const son = await prisma.hamMesaj.findFirst({
+    where: { kaynakId: k.id },
+    orderBy: { createdAt: "desc" },
+    select: { createdAt: true },
+  });
+  if (!son) return { bilinen: false, ilan14: 0, yasGun: 0 };
+  const bitis = son.createdAt;
+  const bas = new Date(bitis.getTime() - 14 * 86_400_000);
+  const ilan14 = await prisma.hamMesaj.count({
+    where: { kaynakId: k.id, createdAt: { gte: bas, lte: bitis }, islendi: true, hata: null },
+  });
+  return { bilinen: true, ilan14, yasGun: (bitis.getTime() - k.createdAt.getTime()) / 86_400_000 };
 }
 
 /** 13.12 patron: haftada 2'den az yük çıkaran gruba girme / varsa çık. 14 günde en az bu kadar ilan. */

@@ -86,7 +86,18 @@ import {
 } from "@/lib/kaynaklar/waGorusme";
 
 import { WA_HAT, hatAdi } from "@/lib/kaynaklar/waHat";
-import { digerHatUyelikleri, hatUyelikYaz, waGrupVerimi, WA_MIN_ILAN_14G } from "@/lib/kaynaklar/whatsapp";
+import {
+  davetBirak,
+  davetSahiplen,
+  digerHatDavetleriniAc,
+  digerHatUyelikleri,
+  elleGirilenGrubuAc,
+  hatUyelikYaz,
+  waCikildiNotDus,
+  waGrupVerimi,
+  WA_MIN_ILAN_14G,
+} from "@/lib/kaynaklar/whatsapp";
+import { cikistaPasifYap, digerHatUyeNotu, hatKaydirmaMs } from "@/lib/kaynaklar/waSahiplik";
 /** Nabız adı: ana hat "whatsapp", ikinci numara "whatsapp:2". */
 const NABIZ_AD = (WA_HAT ? `whatsapp:${WA_HAT}` : "whatsapp") as "whatsapp";
 const AUTH_DIR = process.env.WHATSAPP_AUTH_DIR || ".wa-oturum";
@@ -170,6 +181,10 @@ async function bildir(metin: string) {
 let gruplar = new Map<string, number>();
 /** WhatsApp'ın verdiği GERÇEK üyelik listesi (DB'deki AKTIF kayıtlar eski numaradan kalmış olabilir). */
 let uyeJidler = new Set<string>();
+/** Üyelik listesi bu bağlantıda en az bir kez başarıyla okundu mu (boş liste ≠ okunamadı). */
+let uyelikOkundu = false;
+/** Bu hattın takip ettiği kanallar (son başarılı okumadan); null = bilinmiyor. */
+let takipKanallar: Set<string> | null = null;
 /** Kanal adı ve açıklaması. İlanda numara yoksa başlık/açıklamadaki irtibat kullanılır. */
 const kanalAdlari = new Map<string, string>();
 const kanalAciklamalari = new Map<string, string>();
@@ -223,8 +238,12 @@ async function gruplariEsitle(sock: WASocket) {
       uyeSayisi: g.size ?? g.participants?.length ?? null,
     }));
     uyeJidler = new Set(liste.map((g) => g.jid));
+    uyelikOkundu = true;
     await hatUyelikYaz([...uyeJidler]);
     const digerHat = await digerHatUyelikleri().catch(() => new Set<string>());
+    // Öbür hat üye diye kapatılan davetler: grup artık hiçbir hatta yoksa yeniden sıraya
+    const acilan = await digerHatDavetleriniAc(new Set([...uyeJidler, ...digerHat])).catch(() => 0);
+    if (acilan > 0) log(`Diğer hattın üyeliği biten ${acilan} davet yeniden sırada`);
     const yuk = await whatsappGruplariniEsitle(liste);
     gruplar = await aktifWhatsappGruplari();
     // Takipte görünen ama artık üyesi olmadığımız gruplar (yönetici çıkarmış / grup kapanmış)
@@ -454,6 +473,7 @@ async function kanallariTaraTur(sock: WASocket): Promise<void> {
   try {
     const liste = await takiptekiKanallar(sock);
     bulunan = liste.length;
+    takipKanallar = new Set(liste.map((k) => k.jid));
     for (const k of liste) {
       const numaraAdi = telefonlariCikar(`${k.ad} ${k.aciklama}`).length > 0;
       if (k.ad && !yukGrubuAdiMi(k.ad) && !yukGrubuAdiMi(k.aciklama) && !numaraAdi) continue;
@@ -609,6 +629,8 @@ function yedekGonderenTelefonu(m: WAMessage): string | null {
 /** Yurt dışı / kamyonet ağırlıklı, işe yaramayan gruplardan çık (günde en çok 2). */
 async function gruplardanCik(sock: WASocket) {
   try {
+    // Üyelik listesi okunmadan karar verilmez: boş küme "hiçbir gruba üye değiliz" demek değildir
+    if (!uyelikOkundu) return;
     let hak = await waCikisHakki();
     // Tur başına en çok 1 çıkış: art arda çıkmak yeni numarada şüphe çeker
     let buTur = 1;
@@ -616,7 +638,9 @@ async function gruplardanCik(sock: WASocket) {
     for (const aday of await waCikisAdaylari()) {
       // Başka okuyucu numara bu grupta: ona dokunma (onun kararı)
       if (digerHat.has(aday.hedef) && !uyeJidler.has(aday.hedef)) continue;
-      if (uyeJidler.size > 0 && !aday.hedef.endsWith("@newsletter") && !uyeJidler.has(aday.hedef)) {
+      // Kanal: yalnız gerçekten takip eden hat takipten çıkar (bilinmiyorsa ya da takip etmiyorsa dokunma)
+      if (aday.hedef.endsWith("@newsletter") && !takipKanallar?.has(aday.hedef)) continue;
+      if (!aday.hedef.endsWith("@newsletter") && !uyeJidler.has(aday.hedef)) {
         // Üye değiliz (eski numaradan kalma kayıt): çıkmaya gerek yok, sadece bir daha girme
         await waGirmeIsaretle(aday);
         gruplar.delete(aday.hedef);
@@ -625,9 +649,17 @@ async function gruplardanCik(sock: WASocket) {
       }
       if (hak <= 0 || buTur <= 0) continue;
       buTur -= 1;
-      if (aday.hedef.endsWith("@newsletter")) await sock.newsletterUnfollow(aday.hedef);
-      else await sock.groupLeave(aday.hedef);
-      await waCikildiIsaretle(aday);
+      if (aday.hedef.endsWith("@newsletter")) {
+        await sock.newsletterUnfollow(aday.hedef);
+        takipKanallar?.delete(aday.hedef);
+      } else {
+        await sock.groupLeave(aday.hedef);
+        uyeJidler.delete(aday.hedef);
+        await hatUyelikYaz([...uyeJidler]);
+      }
+      // Başka hat hâlâ üyeyse ortak kayıt AKTIF kalır (o hat okumaya devam eder, verimsizse kendi çıkar)
+      if (cikistaPasifYap(aday.hedef, digerHat)) await waCikildiIsaretle(aday);
+      else await waCikildiNotDus(aday, WA_HAT);
       gruplar.delete(aday.hedef);
       hak -= 1;
       const oran = Math.round(aday.oran * 100);
@@ -647,6 +679,9 @@ async function davetlereGir(sock: WASocket) {
     if (!(await katilimHakkiVarMi())) return;
     const aday = await siradakiDavet();
     if (!aday) return;
+    // Atomik sahiplen: öbür hat aynı daveti aynı anda seçtiyse yalnız biri dener
+    const isaret = await davetSahiplen(aday.id, aday.sonHata).catch(() => null);
+    if (!isaret) continue;
     try {
       const bilgi = await sock.groupGetInviteInfo(aday.kod);
       const ad = (bilgi.subject || "").trim();
@@ -656,7 +691,7 @@ async function davetlereGir(sock: WASocket) {
       }
       // Başka okuyucu numara zaten bu grupta: ikinci kez girme (hak boşa gitmesin)
       if (bilgi.id && (await digerHatUyelikleri().catch(() => new Set<string>())).has(bilgi.id)) {
-        await davetKapat(aday.id, ad || "WA grup", "Diğer okuyucu numara üye (geri açılabilir)");
+        await davetKapat(aday.id, ad || "WA grup", digerHatUyeNotu(bilgi.id));
         continue;
       }
       // Geçmişi bilinen ve az yük getiren grup (patron 13.12: haftada 2'den az yük → girme)
@@ -716,6 +751,11 @@ async function davetlereGir(sock: WASocket) {
       await sock.groupAcceptInvite(aday.kod);
       await katilimHakkiKullan();
       await davetKapat(aday.id, ad, "Girildi");
+      // Elle verilen link daha önce çıkılmış / "Girilmez" denmiş gruba aitse kayıt PASIF kalıp mesajlar atılıyordu
+      if (aday.elle && bilgi.id) {
+        const acildi = await elleGirilenGrubuAc(bilgi.id).catch(() => 0);
+        if (acildi > 0) log(`Elle girilen grup yeniden takipte: ${ad}`);
+      }
       log(`Gruba girildi: ${ad}`);
       girilen += 1;
     } catch (e) {
@@ -727,12 +767,14 @@ async function davetlereGir(sock: WASocket) {
       }
       // Hız sınırı: davet bozuk değil, sırada kalsın; bugün başka gruba girme
       if (hizSiniriHatasiMi(mesaj)) {
+        await davetBirak(aday.id, isaret, aday.sonHata).catch(() => null);
         await katilimiBugunDurdur("grup");
         uyari("WhatsApp hız sınırı — bugün grup katılımı durdu:", mesaj.slice(0, 160));
         if (girilen > 0) await gruplariEsitle(sock);
         return;
       }
       if (/timed?\s*out|connection\s*closed|socket/i.test(mesaj)) {
+        await davetBirak(aday.id, isaret, aday.sonHata).catch(() => null);
         uyari("Grup katılımında geçici bağlantı hatası (davet korundu):", mesaj.slice(0, 160));
         if (girilen > 0) await gruplariEsitle(sock);
         return;
@@ -1388,6 +1430,7 @@ async function baglan(): Promise<void> {
   let temizlikZamanlayici: ReturnType<typeof setInterval> | null = null;
   let temizlikIlk: ReturnType<typeof setTimeout> | null = null;
   let bekciZamanlayici: ReturnType<typeof setInterval> | null = null;
+  let esitlemeIlk: ReturnType<typeof setTimeout> | null = null;
 
   sock.ev.on("connection.update", async (u) => {
     // WHATSAPP_TELEFON boşsa QR ile eşleme: QR yük ekranında resim olarak çıkar (WhatsApp Web gibi)
@@ -1441,20 +1484,29 @@ Yük ekranını aç, QR'ı telefondan okut.`).catch(() => null);
       }
       const duzelen = await yanlisKanalDavetleriniDuzelt().catch(() => 0);
       if (duzelen) log(`Kanal davet düzeltildi: ${duzelen}`);
+      uyelikOkundu = false;
       await gruplariEsitle(sock);
       gruplar = await aktifWhatsappGruplari();
-      await davetlereGir(sock);
       await kanallaraGir(sock);
       void kanallariTara(sock);
       void gorusmeleriYurut(sock);
       if (esitlemeZamanlayici) clearInterval(esitlemeZamanlayici);
       if (gorusmeZamanlayici) clearInterval(gorusmeZamanlayici);
       if (kanalZamanlayici) clearInterval(kanalZamanlayici);
-      esitlemeZamanlayici = setInterval(() => {
-        void gruplariEsitle(sock);
-        void davetlereGir(sock);
-        void gruplardanCik(sock);
-      }, GRUP_ESITLEME_MS);
+      // Hatlar aynı anda başlatılıyor (auto-deploy): davet/çıkış turları hat başına kaydırılır,
+      // böylece iki hat aynı saniyede aynı kararı vermez. Sıralı: önce üyelik listesi, sonra karar.
+      const tur = () =>
+        void (async () => {
+          await gruplariEsitle(sock);
+          await davetlereGir(sock);
+          await gruplardanCik(sock);
+        })().catch((e) => uyari("Grup turu hatası:", e instanceof Error ? e.message.slice(0, 160) : e));
+      if (esitlemeIlk) clearTimeout(esitlemeIlk);
+      esitlemeIlk = setTimeout(() => {
+        esitlemeIlk = null;
+        void davetlereGir(sock).catch((e) => uyari("Davet turu hatası:", e instanceof Error ? e.message.slice(0, 160) : e));
+        esitlemeZamanlayici = setInterval(tur, GRUP_ESITLEME_MS);
+      }, hatKaydirmaMs(WA_HAT));
       // Butonla sorulan hemen gitsin: 20 sn'de bir bak (gönderiler arası en az 1 dk lib'de)
       gorusmeZamanlayici = setInterval(() => void gorusmeleriYurut(sock), yazmaModu() === "buton" ? 20 * 1000 : 60 * 1000);
       kanalZamanlayici = setInterval(() => {
@@ -1483,6 +1535,8 @@ Yük ekranını aç, QR'ı telefondan okut.`).catch(() => null);
     }
 
     if (u.connection === "close") {
+      if (esitlemeIlk) clearTimeout(esitlemeIlk);
+      esitlemeIlk = null;
       if (esitlemeZamanlayici) clearInterval(esitlemeZamanlayici);
       if (gorusmeZamanlayici) clearInterval(gorusmeZamanlayici);
       if (kanalZamanlayici) clearInterval(kanalZamanlayici);
