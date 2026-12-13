@@ -55,6 +55,10 @@ export type KaydetRaporu = {
   kayitHatasi: number;
   /** Numara yok — listeye alınmaz. */
   telefonYok: number;
+  /** Kalite kapısına takılan ilan sayısı (ELENDI kaydı olarak iz bırakılır). */
+  kaliteRed: number;
+  /** hamMesajId → kalite kapısı sebebi (kuyruk hata metni / sayaç için). */
+  kaliteRedSebepleri: Map<number, string>;
 };
 
 /** İlçe→il sonrası normalize (Temelli→Ankara, Gebze→Kocaeli). */
@@ -361,6 +365,8 @@ export async function ilanlariKaydet(
   let rotaYok = 0;
   let kayitHatasi = 0;
   let telefonYok = 0;
+  let kaliteRedSayisi = 0;
+  const kaliteRedSebepleri = new Map<number, string>();
   const batchRota = new Set<string>();
   const hedefDurum = opts?.durum || "YENI";
   const elendiMi = hedefDurum === "ELENDI";
@@ -413,7 +419,8 @@ export async function ilanlariKaydet(
     const kaliteRed = kaliteRedSebebi(ilan, hamMetin, ilgiliSatir);
     if (kaliteRed) {
       console.log(`[kaydet] KALITE_RED (${kaliteRed}) hamMesaj=#${hamMesajId ?? "-"} ${ilan.cikisIl}→${ilan.varisIl}`);
-      continue;
+      // Zaten ELENDI yolundaysa (tonaj/araç) eski davranış: sessizce geç
+      if (elendiMi) continue;
     }
     // Merkezi koridor + İstanbul Anadolu yakası kapısı: web/bot/yuklegel dahil hiçbir kanaldan koridor dışı ilan kayda giremez!
     if (aktifKoridor.size > 0) {
@@ -435,6 +442,20 @@ export async function ilanlariKaydet(
       ) {
         continue;
       }
+    }
+
+    if (kaliteRed) {
+      // İz bırak: yanlış eleme panelde (Şüpheli) ve sayaçta görünsün. Koridor içi olanlar yazılır.
+      kaliteRedSayisi += 1;
+      if (hamMesajId != null && !kaliteRedSebepleri.has(hamMesajId)) kaliteRedSebepleri.set(hamMesajId, kaliteRed);
+      await kaliteRedKaydet(kaynakId, ilan, hamMetin, kaliteRed, {
+        gonderenUserId,
+        kaynakMesajId,
+        hamMesajId,
+      }).catch((e) =>
+        console.error(`[kaydet] kalite ELENDI kaydı hamMesaj=#${hamMesajId ?? "-"}:`, e instanceof Error ? e.message : e)
+      );
+      continue;
     }
 
     if (batchRotaTekrariMi(batchRota, ilan, hamMesajId)) {
@@ -666,6 +687,73 @@ export async function ilanlariKaydet(
     }
   }
 
-  return { yeniler, dedupAtlanan, rotaYok, kayitHatasi, telefonYok };
+  return {
+    yeniler,
+    dedupAtlanan,
+    rotaYok,
+    kayitHatasi,
+    telefonYok,
+    kaliteRed: kaliteRedSayisi,
+    kaliteRedSebepleri,
+  };
+}
+
+/** Kalite kapısı ELENDI kaydının ham metni: "[kalite: sebep] ..." (Şüpheli sekmesinde sebep görünsün). */
+export function kaliteRedHamMetni(hamMetin: string, sebep: string): string {
+  return guvenliKirp(`[kalite: ${sebep}] ${hamMetin}`, 4000);
+}
+
+/**
+ * Kalite kapısına takılan ilanı ELENDI olarak saklar (bildirim yok, WA kuyruğu yok).
+ * Aynı dedupHash'li kayıt zaten varsa (canlı ilan ya da önceki ELENDI) dokunulmaz: canlı ilan ezilmez,
+ * eski ELENDI diriltilmez.
+ */
+async function kaliteRedKaydet(
+  kaynakId: number | null,
+  ilan: CozulmusIlan,
+  hamMetin: string,
+  sebep: string,
+  kimlik: { gonderenUserId?: string | null; kaynakMesajId?: number | null; hamMesajId?: number | null }
+): Promise<void> {
+  const dedupHash = dedupHashUret(ilan);
+  const mevcut = await prisma.yukIlani.findUnique({ where: { dedupHash }, select: { id: true } });
+  if (mevcut) return;
+  try {
+    await prisma.yukIlani.create({
+      data: {
+        kaynakId,
+        hamMetin: kaliteRedHamMetni(hamMetin, sebep),
+        firmaAdi: ilan.firmaAdi,
+        ilgiliKisi: ilan.ilgiliKisi,
+        telefon: ilan.telefon,
+        nereden: ilan.nereden,
+        nereye: ilan.nereye,
+        cikisIl: ilan.cikisIl,
+        varisIl: ilan.varisIl,
+        yuklemeTarihi: ilan.yuklemeTarihi,
+        ucret: ilan.ucret,
+        fiyatTon: ilan.fiyatTon,
+        fiyatBelirsiz: ilan.fiyatBelirsiz,
+        tonaj: ilan.tonaj,
+        aracTipi: ilan.aracTipi,
+        aracTipiKod: ilan.aracTipiKod,
+        aracUzunluk: ilan.aracUzunluk,
+        koridorTipi: ilan.koridorTipi,
+        yukTipi: ilan.yukTipi,
+        guvenSkoru: Math.min(ilan.guvenSkoru ?? 40, 40),
+        durum: "ELENDI",
+        bildirildi: true,
+        dedupHash,
+        sonGorulme: new Date(),
+        gonderenUserId: kimlik.gonderenUserId || null,
+        kaynakMesajId: kimlik.kaynakMesajId ?? null,
+        hamMesajId: kimlik.hamMesajId ?? null,
+      },
+    });
+  } catch (e) {
+    // Aynı anda yazılan eş kayıt (P2002) — iz zaten var
+    const yarisan = await prisma.yukIlani.findUnique({ where: { dedupHash }, select: { id: true } });
+    if (!yarisan) throw e;
+  }
 }
 

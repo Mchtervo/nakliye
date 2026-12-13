@@ -126,10 +126,48 @@ export function mesajBloklarinaBol(metin: string): string[] {
     .filter(Boolean);
 }
 
+const IKI_SATIR_YUKLEME = /\b(yukleme|yuklemeli|yukler|yuklenir|cikisli|cikis)\b|(dan|den|tan|ten)$/;
+const IKI_SATIR_INDIRME = /\b(iner|indirir|indirme|bosaltir|bosaltma|bosaltmali|teslim|teslimat|varis)\b/;
+
+/**
+ * Art arda iki satır tek bir çıkış→varış rotası gibi mi yazılmış?
+ * Yalnız açık işaret varsa: üst satır yükleme/çıkış ("Konya yükleme", "Konyadan"), alt satır boşaltma
+ * ("Bursa boşaltma"), satır sonu/başı ok-tire ya da iki satıra yayılan kalın yazı ("*ANKARA KOÇHİSAR\nİSTANBUL*").
+ * İşaretsiz "KONYA\nANKARA" alt alta liste satırları birleştirilmez (yurt dışı başlıklı varış listeleri elenmeye devam etsin).
+ */
+function ikiSatirRotaMi(ust: string, alt: string): boolean {
+  const su = sadelestir(ust);
+  const sa = sadelestir(alt);
+  if (IKI_SATIR_YUKLEME.test(su) && !IKI_SATIR_INDIRME.test(su)) return true;
+  if (IKI_SATIR_INDIRME.test(sa) && !IKI_SATIR_INDIRME.test(su)) return true;
+  if (/[-–—→➡➜>/]\s*$/u.test(ust) || /^\s*[-–—→➡➜>]/u.test(alt)) return true;
+  const tek = (x: string) => ((x.match(/\*/g) ?? []).length % 2) === 1;
+  return tek(ust) && tek(alt);
+}
+
+/**
+ * Bloksuz mesajda yurt dışı işareti taşımayan, en az iki farklı il geçen bir rota var mı?
+ * Tek satır ya da açık işaretle alt alta yazılmış iki satır (çıkış bir satırda, varış alt satırda)
+ * birlikte değerlendirilir; pencerenin iki satırı da yurt dışı işaretsiz olmalı.
+ */
+function temizYurtIciRotaVarMi(metin: string): boolean {
+  const l = metin
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  for (let i = 0; i < l.length; i++) {
+    if (yurtDisiMetinMi(l[i])) continue;
+    if (new Set(illeriBul(l[i])).size >= 2) return true;
+    const sonraki = l[i + 1];
+    if (sonraki && !yurtDisiMetinMi(sonraki) && ikiSatirRotaMi(l[i], sonraki) && new Set(illeriBul(`${l[i]} ${sonraki}`)).size >= 2) return true;
+  }
+  return false;
+}
+
 /**
  * Mesajın TAMAMI yurt dışı mı? (AI'ye hiç göndermeden ön filtrede elemek için.)
  * - Bloklu mesajlarda (örn. HN lojistik "---" ayraçlı 6 blok): her yük bloğunda yurt dışı varsa -> true.
- * - Bloksuz mesajlarda: yurt dışı işareti var VE yurt içi çift illi temiz rota satırı yoksa -> true.
+ * - Bloksuz mesajlarda: yurt dışı işareti var VE yurt içi çift illi temiz rota (tek satır ya da art arda iki satır) yoksa -> true.
  */
 export function tamamiYurtDisiMi(metin: string): boolean {
   if (!yurtDisiMetinMi(metin)) return false;
@@ -140,10 +178,7 @@ export function tamamiYurtDisiMi(metin: string): boolean {
     );
     return yukBloklari.length > 0 && yukBloklari.every((b) => yurtDisiMetinMi(b) || new Set(illeriBul(b)).size < 2);
   }
-  const temizYurtIciSatirVar = metin
-    .split(/\r?\n/)
-    .some((satir) => !yurtDisiMetinMi(satir) && new Set(illeriBul(satir)).size >= 2);
-  return !temizYurtIciSatirVar;
+  return !temizYurtIciRotaVarMi(metin);
 }
 
 /**

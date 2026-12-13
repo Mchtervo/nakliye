@@ -369,9 +369,17 @@ const TAKMA_ADLAR: Record<string, string> = {
   esk: "Eskişehir", kny: "Konya",
 };
 
+/** Unicode small-caps harfleri → düz küçük harf (ᴀɴᴋᴀʀᴀ → ankara). */
+const SMALL_CAPS: Record<string, string> = {
+  "ᴀ": "a", "ʙ": "b", "ᴄ": "c", "ᴅ": "d", "ᴇ": "e", "ꜰ": "f", "ғ": "f", "ɢ": "g", "ʜ": "h", "ɪ": "i",
+  "ᴊ": "j", "ᴋ": "k", "ʟ": "l", "ᴍ": "m", "ɴ": "n", "ᴏ": "o", "ᴘ": "p", "ǫ": "q", "ʀ": "r", "ꜱ": "s",
+  "ᴛ": "t", "ᴜ": "u", "ᴠ": "v", "ᴡ": "w", "ʏ": "y", "ᴢ": "z",
+};
+const SMALL_CAPS_RE = /[ᴀʙᴄᴅᴇꜰғɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡʏᴢ]/gu;
+
 /**
  * Türkçe normalizasyon:
- * - NFC birleştirme + şapkalı ünlü sadeleştirme (Elâzığ, Hakkâri)
+ * - NFKC (süslü/matematik harfler) + small-caps eşleme + şapkalı ünlü sadeleştirme (Elâzığ, Hakkâri)
  * - Büyük/küçük: OSTİM = ostim
  * - Karakter: Çerkezköy = Cerkezkoy
  * - Ayırıcılar: ankara-istanbul, ANKARA/BOLU → boşluk
@@ -379,10 +387,15 @@ const TAKMA_ADLAR: Record<string, string> = {
  */
 export function sadelestir(metin: string): string {
   return metin
-    .normalize("NFC")
+    // NFKC: süslü yazı (matematik kalın/italik 𝐀𝐍𝐊𝐀𝐑𝐀, tam genişlik ＡＮＫＡＲＡ) düz harfe döner
+    .normalize("NFKC")
     // "🇹🇷MANİSA" veya small-caps "ᴛʀMANİSA" yazımlarında ülke önekini ayır ki "trmanisa" olmasın
+    // (small-caps eşlemesinden ÖNCE kalmalı)
     .replace(/🇹🇷/gu, " ")
     .replace(/ᴛʀ(?=[A-ZÇĞİÖŞÜa-zçğıöşü])/gu, " ")
+    // Small-caps harfler (ᴀɴᴋᴀʀᴀ) NFKC ile çözülmez: tabloyla düz harfe çevir, birleşen nokta/çentik için yeniden NFC
+    .replace(SMALL_CAPS_RE, (ch) => SMALL_CAPS[ch] ?? ch)
+    .normalize("NFC")
     .toLocaleLowerCase("tr-TR")
     .replace(/[âä]/g, "a")
     .replace(/[îï]/g, "i")
@@ -471,6 +484,13 @@ function kokBul(kelime: string): string | null {
   return enIyi;
 }
 
+/**
+ * "Bor" (Niğde) yalnız rota bağlamında: "Bor - Hasanoğlan", "Bor'dan", "Bordan", "Ankara → Bor".
+ * "bor madeni", "bor yükü", "Eti Bor" eşleşmez.
+ */
+const BOR_ROTA =
+  /(?<![\p{L}])(?<!et[iİı]\s)bor(?:\s*[-–—→➡➜>/]|\s*['’]\s*(?:dan|den)(?![\p{L}])|dan(?![\p{L}]))|[-–—→➡➜>]\s*bor(?![\p{L}])/iu;
+
 const EK_DESENI = `(?:${EKLER.join("|")})?`;
 
 /**
@@ -493,6 +513,8 @@ export function ilBul(metin: string | null | undefined): string | null {
 
   const tek = TEK_KELIME.get(sade);
   if (tek) return tek;
+  // Yer alanına tek başına "Bor" yazılmışsa Niğde Bor'dur (serbest metinde bağlam şartı illeriBul'da)
+  if (sade === "bor") return "Niğde";
 
   const ilkIl = illeriBul(metin)[0];
   return ilkIl ?? null;
@@ -531,6 +553,11 @@ export function illeriBul(
     // Bu karakter aralığı çok kelimeli bir yerin parçasıysa ("kdz eregli") tekrar sayma
     if (adaylar.some((a) => poz >= a.poz && poz < a.poz + a.uz)) continue;
 
+    // Niğde Bor: "bor" tek başına bor madeni/yükü olabilir; yalnız rota işaretiyle yazılmışsa ilçe say
+    if ((kelime === "bor" || kelime === "bordan") && !secenek.sadeceIlAdi && BOR_ROTA.test(metin)) {
+      adaylar.push({ poz, uz: kelime.length, il: "Niğde" });
+      continue;
+    }
     const kok = kokBul(kelime);
     if (kok) {
       const il = TEK_KELIME.get(kok);

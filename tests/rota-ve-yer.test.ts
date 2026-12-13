@@ -725,3 +725,58 @@ test("damper / frigo / parça grubuna girilmez, tır seçeneği yazan karışık
   assert.equal(girilmeyecekGrupAdiMi("Türkiye Geneli Her Yöne 7/24 Süreli Yük4"), null);
   assert.equal(girilmeyecekGrupAdiMi("Türkiye Nakliye Birliği Ege Bölgesi 3"), null);
 });
+
+test("yurt dışı: tek bir Irak/Erbil satırı alt alta ya da bloklu yazılmış yurt içi listeyi öldürmez; tamamı yurt dışı olan elenmeye devam eder (13.12 facebook.log)", () => {
+  const koridor = new Set(VARSAYILAN_KORIDOR_ILLER);
+  // (a) canlı log: dikey yazım, çıkış bir satırda varış alt satırda (kalın yazı iki satıra yayılmış)
+  const dikey = "*ANKARA KOÇHİSAR\nİSTANBUL*\n*_1360 TIR*_\n*ANKARA POLATLI\nERZURUM*\n*_1360 TIR*_\n*ANKARA POLATLI\nIRAK ERBİL*\n0532 111 22 33";
+  // (b) yükleme / boşaltma etiketli alt alta liste
+  const etiketli = "Konya yükleme\nBursa boşaltma 13.60 tır\nMersin yükleme\nIrak Erbil boşaltma tır\n0532 111 22 33";
+  // (c) "-----" bloklu kart biçimi: bir blok yurt içi, bir blok yurt dışı
+  const bloklu = "YÜKLEME: Kocaeli Gebze\nBOŞALTMA: Konya\n13.60 tenteli\n-----\nYÜKLEME: Mersin\nBOŞALTMA: Erbil\ntır karneli\n0532 111 22 33";
+  for (const m of [dikey, etiketli, bloklu]) {
+    assert.equal(tamamiYurtDisiMi(m), false, m);
+    assert.notEqual(elemeSebebi(m, koridor), "BOLGE_DISI", m);
+  }
+  assert.equal(ilanYurtDisiMi({ nereden: "Ankara Koçhisar", nereye: "İstanbul" }, dikey), false);
+  assert.equal(ilanYurtDisiMi({ nereden: "Kocaeli Gebze", nereye: "Konya" }, bloklu), false);
+  // Yurt dışı ilanın kendisi kayıtta yine elenir
+  assert.equal(ilanYurtDisiMi({ nereden: "Ankara Polatlı", nereye: "Irak Erbil" }, dikey), true);
+  assert.equal(ilanYurtDisiMi({ nereden: "Mersin", nereye: "Erbil" }, bloklu), true);
+
+  // Tamamı yurt dışı: elenmeye devam
+  const tahran = "Mersin tahran 4 tente araç tır karneli 0/25 ton hammade ödeme peşin 05516820782";
+  const tahranListe = "MERSİN - TAHRAN 13.60 TIR\nMERSİN - TEBRİZ TENTELİ\n0532 111 22 33";
+  // Yurt dışı başlıklı, işaretsiz alt alta varış listesi birleştirilmez
+  const rostov = "RUSYA ROSTOV YÜKLEMELİ\nKONYA\nANKARA\nBURSA\n13.60 TIR 0532 111 22 33";
+  const bloksuzKarisik = "YÜKLEME: MERSİN\nBOŞALTMA: 🇷🇺KRASNODAR\nYÜKLEME: 🇷🇺RUSYA\nBOŞALTMA: MERSİN\n0532 111 22 33";
+  for (const m of [tahran, tahranListe, rostov, bloksuzKarisik]) {
+    assert.equal(tamamiYurtDisiMi(m), true, m);
+    assert.equal(elemeSebebi(m, koridor), "BOLGE_DISI", m);
+  }
+});
+
+test("sadelestir: matematik kalın/italik ve small-caps yazılı ilanlar IL_YOK ile elenmez (13.12 facebook.log)", () => {
+  const koridor = new Set(VARSAYILAN_KORIDOR_ILLER);
+  assert.deepEqual(illeriBul("𝐀𝐍𝐊𝐀𝐑𝐀 - 𝐁𝐔𝐑𝐒𝐀 13.60 tır"), ["Ankara", "Bursa"]);
+  assert.deepEqual(illeriBul("𝑩𝑨𝑳𝑰𝑲𝑬𝑺İ𝑹 𝑩𝑨𝑳𝒀𝑨 - 𝐀𝐍𝐊𝐀𝐑𝐀"), ["Balıkesir", "Ankara"]);
+  assert.deepEqual(illeriBul("yük var ᴀɴᴋᴀʀᴀ ɪᴢᴍɪʀ ᴛᴇɴᴛᴇ"), ["Ankara", "İzmir"]);
+  assert.equal(elemeSebebi("𝐀𝐍𝐊𝐀𝐑𝐀 - 𝐁𝐔𝐑𝐒𝐀 13.60 tır 0533 111 22 33", koridor), null);
+  assert.equal(elemeSebebi("yük var ᴀɴᴋᴀʀᴀ ɪᴢᴍɪʀ ᴛᴇɴᴛᴇ 0533 111 22 33", koridor), null);
+  // ᴛʀ / 🇹🇷 öneki hâlâ ayrılır ("trmanisa" olmaz), telefon ve 13.60 bozulmaz
+  assert.equal(ilBul("ᴛʀMANİSA"), "Manisa");
+  assert.deepEqual(telefonlariCikar("𝐀𝐍𝐊𝐀𝐑𝐀 - 𝐁𝐔𝐑𝐒𝐀 13.60 tır 0533 111 22 33"), telefonlariCikar("ANKARA - BURSA 13.60 tır 0533 111 22 33"));
+  // Yabancı small-caps ülke kodu yine elenir
+  assert.equal(yurtDisiMetinMi("*BOŞALTMA : ʀᴏSİBİU*"), true);
+});
+
+test("illeriBul: Niğde Bor yalnız rota bağlamında tanınır; bor madeni / Eti Bor / Borçka karışmaz", () => {
+  assert.deepEqual(illeriBul("Bor - Hasanoğlan tenteli tır"), ["Niğde", "Ankara"]);
+  assert.deepEqual(illeriBul("Bor'dan Ankara'ya 13.60 tır"), ["Niğde", "Ankara"]);
+  assert.deepEqual(illeriBul("Ankara → Bor tır"), ["Ankara", "Niğde"]);
+  assert.equal(ilBul("Bor"), "Niğde");
+  assert.deepEqual(illeriBul("bor madeni yükü Ankara"), ["Ankara"]);
+  assert.deepEqual(illeriBul("ETİ BOR - ANKARA"), ["Ankara"]);
+  assert.deepEqual(illeriBul("Borçka Artvin"), ["Artvin"]);
+  assert.deepEqual(illeriBul("Bora bey Ankara Konya"), ["Ankara", "Konya"]);
+});

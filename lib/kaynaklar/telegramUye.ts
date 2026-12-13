@@ -1269,10 +1269,14 @@ export async function kuyrugunuCoz(
   if (parcaElenen > 0) await elemeArtir({ PARCA_YUK: parcaElenen });
 
   const yeniler: KaydedilenIlan[] = [];
+  const kaliteMesaj = new Map<number, string>();
+  let kaliteElenen = 0;
   for (const [kaynakId, bulunanlar] of kaynagaGore) {
     const kayit = await ilanlariKaydet(kaynakId, bulunanlar);
     yeniler.push(...kayit.yeniler);
     rapor.dedupAtlanan += kayit.dedupAtlanan;
+    kaliteElenen += kayit.kaliteRed;
+    for (const [hid, sebep] of kayit.kaliteRedSebepleri) if (!kaliteMesaj.has(hid)) kaliteMesaj.set(hid, sebep);
     kayitRotaYok += kayit.rotaYok;
     kayitHatasi += kayit.kayitHatasi;
 
@@ -1283,6 +1287,8 @@ export async function kuyrugunuCoz(
       });
     }
   }
+
+  if (kaliteElenen > 0) await elemeArtir({ KALITE_RED: kaliteElenen });
 
   // Başarılı AI çağrısı — iz: yeni ilan yoksa hata alanına sebep yaz.
   const yeniMesaj = new Set(
@@ -1330,6 +1336,9 @@ export async function kuyrugunuCoz(
     if (yeniMesaj.has(id)) {
       hata = null;
       ata(id, "yeniIlan");
+    } else if (kaliteMesaj.has(id)) {
+      hata = `Kalite kapısı: ${kaliteMesaj.get(id)} → ELENDI kaydı (Şüpheli)`;
+      ata(id, "aracRed");
     } else if (kaydaAdayMesaj.has(id)) {
       hata = "Kayıt adayıydı — dedup/yenileme (yeni satır yok)";
       ata(id, "dedupAtlanan");
