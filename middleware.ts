@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { GORUNUM_COOKIE, OTURUM_COOKIE, etkinOturum } from "@/lib/auth";
+import { periYonlendirmeHedefi } from "@/lib/periYonlendirme";
 
 /** Üyeye (ve üye görünümündeki yöneticiye) kapalı yönetici sayfaları / uçları. */
 function uyeyeKapali(yol: string, yoneticiGoruyor: boolean): boolean {
@@ -31,7 +32,9 @@ export async function middleware(req: NextRequest) {
   // Ana adresten /peri açılırsa Peri'nin kendi adresine gönder (ayrı uygulama, ayrı bildirim)
   const host = req.headers.get("host") ?? "";
   if (!host.startsWith("peri.") && (pathname === "/peri" || pathname.startsWith("/peri/"))) {
-    return NextResponse.redirect(`https://peri.${host.split(":")[0]}${pathname}${req.nextUrl.search}`);
+    const hedef = periYonlendirmeHedefi(host, pathname, req.nextUrl.search, process.env.PERI_HOST);
+    // IP/localhost ile gelen (sunucu içi) istek: geçersiz URL yerine yönlendirmeden devam et
+    if (hedef) return NextResponse.redirect(hedef);
   }
   if ((req.headers.get("host") ?? "").startsWith("peri.") && pathname === "/") {
     const u = req.nextUrl.clone();

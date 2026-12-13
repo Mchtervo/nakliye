@@ -6,6 +6,7 @@
 import { prisma } from "@/lib/prisma";
 import { bilgiBildir } from "@/lib/bildirim/gonder";
 import { daemonSorunlari } from "@/lib/kaynaklar/daemonNabiz";
+import { susturmaDamgasi } from "@/lib/kaynaklar/akisDenetim";
 import { tlYaz } from "@/lib/para";
 import { telefonTelHref } from "@/lib/telefon";
 
@@ -13,6 +14,8 @@ const GUN_MS = 24 * 60 * 60 * 1000;
 const ODEME_ANAHTAR = "odeme_hatirlatma_gun";
 const ODEME_SAAT = 9;
 const DAEMON_TEKRAR_MS = 3 * 60 * 60 * 1000;
+/** Telegram'a gidemeyen okuyucu uyarısı 30 dk sonra yeniden denenir. */
+const DAEMON_DENEME_MS = 30 * 60 * 1000;
 
 /** TR saatiyle YYYY-MM-DD ve saat. */
 function trSimdi(): { gun: string; saat: number } {
@@ -263,9 +266,10 @@ export async function okuyucuHatirlat(): Promise<number> {
     if (Date.now() - onceki < DAEMON_TEKRAR_MS) continue;
     // Eşleme kodu dakikada bir değişir; bildirimdeki kod bayatlar, ekrandaki güncel.
     const detay = s.detay.startsWith("Kod:") ? "Güncel eşleme kodu yük ekranında." : s.detay;
-    await bilgiBildir(s.baslik, detay, "/ai/yukler", undefined, true);
-    await ayarKoy(anahtar, String(Date.now()));
-    gonderilen += 1;
+    const basarili = await bilgiBildir(s.baslik, detay, "/ai/yukler", undefined, true);
+    // Gönderilemediyse (Telegram 403 / kapalı) 3 saat susma: 30 dk sonra yeniden dene
+    await ayarKoy(anahtar, String(susturmaDamgasi(basarili, Date.now(), DAEMON_TEKRAR_MS, DAEMON_DENEME_MS)));
+    if (basarili) gonderilen += 1;
   }
   // Düzelen okuyucu: bir sonraki kopuşta hemen haber gelsin.
   const sorunlu = sorunlar.map((s) => `daemon_uyari_${s.ad}`);

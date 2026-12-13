@@ -277,6 +277,11 @@ pm2 save >>"$LOG" 2>&1
 if [ "$DAEMON_RESTART" -eq 1 ]; then
   sudo -n /bin/systemctl restart yukavci-telegram >>"$LOG" 2>&1 || log "yukavci-telegram restart yetkisi yok (sudoers)"
 fi
+# Bu deploy'da yeniden başlatılan ek hatlar (geri almada yalnız bunlar yeniden başlatılır) ve
+# deploy öncesi çalışır durumda olduğu için doğrulanacak olanlar.
+WA_YENIDEN=""
+WA_DENETLE=""
+declare -A WA_NRESTART=()
 # WhatsApp okuyucular: aynı kuyruk kodu veya kendi dosyaları değişince.
 # Her yeniden bağlanış telefonda "senkronizasyon tamamlandı" bildirimi çıkarır:
 # yalnız okuyucunun kendi kodu / kuyruk yazımı / şema / paket değişince.
@@ -289,8 +294,18 @@ if git diff --name-only "$OLD_SHA" HEAD | grep -E \
   fi
   # Ek okuyucu numaralar (yukavci-whatsapp@2, @3 …)
   for hat in $(systemctl list-units --type=service --all --no-legend --plain 'yukavci-whatsapp@*' 2>/dev/null | awk '{print $1}' | sed -n 's/^yukavci-whatsapp@\(.*\)\.service$/\1/p'); do
+    # Deploy öncesi çalışan hat sonradan çökerse deploy suçludur; zaten duran hat denetlenmez
+    ONCE_AKTIF="$(systemctl is-active "yukavci-whatsapp@$hat" 2>/dev/null || true)"
     log "whatsapp daemon kodu değişti → yukavci-whatsapp@$hat restart"
-    sudo -n /bin/systemctl restart "yukavci-whatsapp@$hat" >>"$LOG" 2>&1 || log "yukavci-whatsapp@$hat restart yetkisi yok"
+    if sudo -n /bin/systemctl restart "yukavci-whatsapp@$hat" >>"$LOG" 2>&1; then
+      WA_YENIDEN="$WA_YENIDEN $hat"
+      if [ "$ONCE_AKTIF" = "active" ]; then
+        WA_DENETLE="$WA_DENETLE $hat"
+        WA_NRESTART["$hat"]="$(systemctl show -p NRestarts --value "yukavci-whatsapp@$hat" 2>/dev/null || echo 0)"
+      fi
+    else
+      log "yukavci-whatsapp@$hat restart yetkisi yok"
+    fi
   done
 fi
 
@@ -305,6 +320,20 @@ TG="$(systemctl is-active yukavci-telegram 2>/dev/null || true)"
 if [ "$TG" != "active" ]; then
   log "telegram daemon active değil ($TG)"
   HATA=1
+fi
+# WhatsApp ek hatları: node açılışta birkaç saniye "active" görünür, sonra çökebilir
+# (Restart=always, RestartSec=30 → sessiz çökme döngüsü). 50 sn bekleyip hem durumuna
+# hem de systemd'nin otomatik yeniden başlatma sayacına (NRestarts) bakılır.
+if [ -n "$WA_DENETLE" ]; then
+  sleep 50
+  for hat in $WA_DENETLE; do
+    DURUM="$(systemctl is-active "yukavci-whatsapp@$hat" 2>/dev/null || true)"
+    NR="$(systemctl show -p NRestarts --value "yukavci-whatsapp@$hat" 2>/dev/null || echo 0)"
+    if [ "$DURUM" != "active" ] || [ "${NR:-0}" != "${WA_NRESTART[$hat]:-0}" ]; then
+      log "yukavci-whatsapp@$hat sağlıksız (durum=$DURUM, NRestarts ${WA_NRESTART[$hat]:-0}→$NR)"
+      HATA=1
+    fi
+  done
 fi
 HTTP="$(curl -sI -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1:3200/ || echo '000')"
 case "$HTTP" in
@@ -323,6 +352,11 @@ if [ "$HATA" -ne 0 ]; then
   pm2 restart yukavci --update-env >>"$LOG" 2>&1
   # Geri alınca daemon da eski koda dönsün
   sudo -n /bin/systemctl restart yukavci-telegram >>"$LOG" 2>&1 || true
+  # Bu deploy'da yeniden başlatılan WhatsApp hatları da eski koda dönsün (yalnız onlar:
+  # gereksiz yeniden bağlanış telefonda senkronizasyon bildirimi çıkarır)
+  for hat in $WA_YENIDEN; do
+    sudo -n /bin/systemctl restart "yukavci-whatsapp@$hat" >>"$LOG" 2>&1 || log "yukavci-whatsapp@$hat geri alma restart yetkisi yok"
+  done
   set -e
   bildir "❌ Deploy hatası (doğrulama): $SHORT — $MSG (eski sürüme dönüldü)"
   exit 1

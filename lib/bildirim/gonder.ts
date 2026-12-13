@@ -18,6 +18,23 @@ import { donusBasligi, donusEslesmeleriniTara } from "@/lib/donus";
 import { aracKonumu, aracYonleri, konumKosulu } from "@/lib/konum";
 import { whatsappMesajUrl } from "@/lib/whatsapp";
 import { YENI_ILAN_MS, yeniIlanSinir } from "@/lib/ilanTazelik";
+import { telegramKanalBozuk } from "@/lib/kaynaklar/akisDenetim";
+
+/** Telegram arıza kanalının son durumu (ENGELLI ise hata uyarıları kimseye ulaşmıyor). */
+export const TELEGRAM_KANAL_DURUM = "telegram_kanal_durum";
+
+/** Arıza kanalı gönderiminin sonucunu ayara işler: 403/engel → ENGELLI, başarı → kayıt silinir. */
+async function telegramKanalDurumuIsle(basarili: boolean, hata: string | null): Promise<void> {
+  if (basarili) {
+    await prisma.ayar.deleteMany({ where: { anahtar: TELEGRAM_KANAL_DURUM } }).catch(() => null);
+    return;
+  }
+  if (!telegramKanalBozuk(hata)) return;
+  const deger = JSON.stringify({ durum: "ENGELLI", hata: (hata || "").slice(0, 200), zaman: new Date().toISOString() });
+  await prisma.ayar
+    .upsert({ where: { anahtar: TELEGRAM_KANAL_DURUM }, create: { anahtar: TELEGRAM_KANAL_DURUM, deger }, update: { deger } })
+    .catch(() => null);
+}
 
 export type BildirimSonucu = {
   telegram: number;
@@ -556,10 +573,15 @@ export async function bildirimHataOzetiGonder(): Promise<{
     tercih.telegramChatId,
     `Bugün ${adet} bildirim gönderilemedi`
   );
+  await telegramKanalDurumuIsle(cevap.basarili, cevap.hata);
   return { adet, gonderildi: cevap.basarili };
 }
 
-/** Serbest metinli tekil bildirim (günlük analiz gibi). */
+/**
+ * Serbest metinli tekil bildirim (günlük analiz gibi).
+ * sadeceTelegram=true iken dönüş: Telegram'a gerçekten gitti mi (kapalı / chatId yok / 403 → false).
+ * Çağıran susturma anahtarını yalnız true ise tam süreyle yazmalı.
+ */
 export async function bilgiBildir(
   baslik: string,
   metin: string,
@@ -568,7 +590,7 @@ export async function bilgiBildir(
   butonlar?: { etiket: string; url: string }[],
   /** true: yalnız Telegram (uygulama bildirimi / gelen kutusu yok) — sistem arızaları için */
   sadeceTelegram = false
-): Promise<void> {
+): Promise<boolean> {
   const tercih = await aiTercihleriOku();
   const kok = siteAdresi();
 
@@ -590,10 +612,12 @@ export async function bilgiBildir(
         hata: cevap.hata,
       },
     });
+    await telegramKanalDurumuIsle(cevap.basarili, cevap.hata);
+    return cevap.basarili;
   }
 
   // 13.12 patron: "hata mesajları uygulamadan gelmesin, sadece Telegram"
-  if (sadeceTelegram) return;
+  if (sadeceTelegram) return false;
   if (tercih.pushAcik && pushKullanilabilir()) {
     await pushGonder({ baslik, metin: metin.slice(0, 200), url: yol, detay: metin, butonlar });
   } else {
@@ -601,4 +625,5 @@ export async function bilgiBildir(
     const { gelenKutusunaEkle } = await import("@/lib/bildirim/gelenKutusu");
     await gelenKutusunaEkle({ baslik, metin, url: yol, butonlar });
   }
+  return true;
 }
