@@ -273,10 +273,8 @@ export async function bekleyenBildirimleriIsle(
   }
 
   const kok = siteAdresi();
-  const tgGerekli =
-    tercih.telegramAcik &&
-    Boolean(tercih.telegramChatId) &&
-    telegramKullanilabilir();
+  // 13.12 patron: yük bildirimi yalnız uygulamaya (push); Telegram yalnız hata uyarıları için.
+  const tgGerekli = false;
   const pushGerekli = tercih.pushAcik && pushKullanilabilir();
 
   // Yolculuk hedefi: "Düzce'de yük bulundu" / "Düzce yakını (40 km): Bolu'da yük"
@@ -488,9 +486,10 @@ export async function sabahOzetBildir(): Promise<{
     (uygun.length > 12 ? `\n… +${uygun.length - 12} daha` : "");
 
   let tgOk = false;
-  if (tercih.telegramAcik && tercih.telegramChatId && telegramKullanilabilir()) {
+  // Sabah özeti de yük bildirimi → yalnız uygulama (13.12)
+  if (false as boolean) {
     const cevap = await telegramGonder(
-      tercih.telegramChatId,
+      tercih.telegramChatId!,
       metin,
       kok
         ? [{ metin: "Listeye git", url: `${kok}/ai/yukler` }]
@@ -573,7 +572,8 @@ export async function bilgiBildir(
   const tercih = await aiTercihleriOku();
   const kok = siteAdresi();
 
-  if (tercih.telegramAcik && tercih.telegramChatId && telegramKullanilabilir()) {
+  // Telegram yalnız hata/arıza uyarıları (sadeceTelegram=true) için; diğerleri uygulamaya
+  if (sadeceTelegram && tercih.telegramAcik && tercih.telegramChatId && telegramKullanilabilir()) {
     const cevap = await telegramGonder(
       tercih.telegramChatId,
       `<b>${htmlKacis(baslik)}</b>\n\n${htmlKacis(metin).slice(0, 3500)}`,

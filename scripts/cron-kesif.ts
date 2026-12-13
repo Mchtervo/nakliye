@@ -191,7 +191,7 @@ async function main() {
     );
     // Boş tur özeti gönderme (günde 5 kez "0 aday" gürültüsü)
     if (
-      katilan > 0 &&
+      false && katilan > 0 &&
       tercih.telegramAcik &&
       tercih.telegramChatId &&
       telegramKullanilabilir()
