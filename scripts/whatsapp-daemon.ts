@@ -85,6 +85,10 @@ import {
   yazmaModu,
 } from "@/lib/kaynaklar/waGorusme";
 
+import { WA_HAT, hatAdi } from "@/lib/kaynaklar/waHat";
+import { digerHatUyelikleri, hatUyelikYaz } from "@/lib/kaynaklar/whatsapp";
+/** Nabız adı: ana hat "whatsapp", ikinci numara "whatsapp:2". */
+const NABIZ_AD = (WA_HAT ? `whatsapp:${WA_HAT}` : "whatsapp") as "whatsapp";
 const AUTH_DIR = process.env.WHATSAPP_AUTH_DIR || ".wa-oturum";
 /** Sohbet temizliği kontrol noktaları (oturum klasörünün yanında, commit edilmez) */
 const TEMIZLIK_DOSYA = `${AUTH_DIR.replace(/[\\/]+$/, "")}-temizlik.json`;
@@ -177,7 +181,7 @@ let durumNot = "Başlıyor";
 function durumAyarla(yeni: NabizDurum, not: string) {
   durum = yeni;
   durumNot = not;
-  void nabizYaz("whatsapp", durum, durumNot);
+  void nabizYaz(NABIZ_AD, durum, durumNot);
 }
 let alinan = 0;
 let kuyruga = 0;
@@ -219,12 +223,15 @@ async function gruplariEsitle(sock: WASocket) {
       uyeSayisi: g.size ?? g.participants?.length ?? null,
     }));
     uyeJidler = new Set(liste.map((g) => g.jid));
+    await hatUyelikYaz([...uyeJidler]);
+    const digerHat = await digerHatUyelikleri().catch(() => new Set<string>());
     const yuk = await whatsappGruplariniEsitle(liste);
     gruplar = await aktifWhatsappGruplari();
     // Takipte görünen ama artık üyesi olmadığımız gruplar (yönetici çıkarmış / grup kapanmış)
     if (liste.length >= 50) {
       const uye = new Set(liste.map((g) => g.jid));
-      const kayip = [...gruplar.keys()].filter((j) => j.endsWith("@g.us") && !uye.has(j));
+      // Başka okuyucu numaranın üye olduğu grup "kayıp" sayılmaz
+      const kayip = [...gruplar.keys()].filter((j) => j.endsWith("@g.us") && !uye.has(j) && !digerHat.has(j));
       if (kayip.length !== sonKayipSayisi) {
         sonKayipSayisi = kayip.length;
         sabitKayipTur = 1;
@@ -428,8 +435,11 @@ const kanalAbone = new Set<string>();
 let kanalSira = 0;
 
 /** Önceki tur bitmeden yenisi başlamaz (yavaş kanalda turlar üst üste binmesin). */
+/** WA_KANAL=0 → bu hat kanal takip/tarama yapmaz (kanalları tek hat okusun, trafik ikiye katlanmasın). */
+const KANAL_ACIK = process.env.WA_KANAL !== "0";
+
 async function kanallariTara(sock: WASocket): Promise<void> {
-  if (kanalTaramasiSuruyor) return;
+  if (!KANAL_ACIK || kanalTaramasiSuruyor) return;
   kanalTaramasiSuruyor = true;
   try {
     await kanallariTaraTur(sock);
@@ -521,6 +531,7 @@ async function kanallariTaraTur(sock: WASocket): Promise<void> {
 
 /** Hasattan gelen kanal linkine tur başına en çok 1 kanal takip eder; bozuk/zaten takipteki linkleri geçer. */
 async function kanallaraGir(sock: WASocket): Promise<void> {
+  if (!KANAL_ACIK) return;
   let takipEdilen = 0;
   for (let deneme = 0; deneme < 6 && takipEdilen < 1; deneme += 1) {
     if (!(await katilimHakkiVarMi("kanal"))) return;
@@ -601,7 +612,10 @@ async function gruplardanCik(sock: WASocket) {
     let hak = await waCikisHakki();
     // Tur başına en çok 1 çıkış: art arda çıkmak yeni numarada şüphe çeker
     let buTur = 1;
+    const digerHat = await digerHatUyelikleri().catch(() => new Set<string>());
     for (const aday of await waCikisAdaylari()) {
+      // Başka okuyucu numara bu grupta: ona dokunma (onun kararı)
+      if (digerHat.has(aday.hedef) && !uyeJidler.has(aday.hedef)) continue;
       if (uyeJidler.size > 0 && !aday.hedef.endsWith("@newsletter") && !uyeJidler.has(aday.hedef)) {
         // Üye değiliz (eski numaradan kalma kayıt): çıkmaya gerek yok, sadece bir daha girme
         await waGirmeIsaretle(aday);
@@ -618,8 +632,8 @@ async function gruplardanCik(sock: WASocket) {
       hak -= 1;
       const oran = Math.round(aday.oran * 100);
       const neden = aday.sebep ?? `3 günde ${aday.mesaj} mesajın %${oran}'i yurt dışı/kamyonet`;
+      // Bilgi amaçlı: Telegram'a gitmez (Telegram yalnız arıza uyarıları için, 13.12)
       log(`Gruptan çıkıldı: ${aday.ad} (${neden})`);
-      await bildir(`<b>WhatsApp grubundan çıkıldı</b>\n${aday.ad}\n${neden}`);
     }
   } catch (e) {
     uyari("Gruptan çıkılamadı:", e instanceof Error ? e.message.slice(0, 160) : e);
@@ -1305,6 +1319,12 @@ async function baglan(): Promise<void> {
   });
 
   sock.ev.on("creds.update", saveCreds);
+  // GÜVENLİK KİLİDİ (13.12, patron): okuyucu numara HİÇBİR koşulda mesaj göndermez.
+  // 03.12'de 4 otomatik mesaj numarayı kapattı. Kod yanlışlıkla çağırsa bile burada durur.
+  (sock as { sendMessage: unknown }).sendMessage = async () => {
+    uyari("Mesaj gönderimi engellendi (okuyucu numara yazmaz).");
+    throw new Error("Okuyucu numaradan mesaj gönderimi kapalı");
+  };
   aktifSock = sock;
 
   // Çevrimdışı kuyruk: WhatsApp birikmiş mesajları 100'erli paketlerle verir ve her paketten
@@ -1357,7 +1377,8 @@ async function baglan(): Promise<void> {
 
   sock.ev.on("connection.update", async (u) => {
     // WHATSAPP_TELEFON boşsa QR ile eşleme: QR yük ekranında resim olarak çıkar (WhatsApp Web gibi)
-    if (u.qr && QR_MODU && !state.creds.registered) {
+    // QR yalnız ana hatta (ek numaralar telefon numarasıyla eşleşir)
+    if (u.qr && QR_MODU && !WA_HAT && !state.creds.registered) {
       await waQrYaz(u.qr);
       if (!kodIstendi) {
         kodIstendi = true;
@@ -1365,7 +1386,7 @@ async function baglan(): Promise<void> {
         log("QR hazır — yük ekranında okut.");
         durumAyarla("ESLEME_BEKLIYOR", "QR hazır — yük ekranındaki QR'ı telefondan okut (WhatsApp → Bağlı cihazlar → Cihaz bağla)");
         if (eslemeKoduSayisi === 1) {
-          await bildir(`<b>Yük Avcısı — WhatsApp QR hazır</b>
+          await bildir(`<b>Yük Avcısı — ${hatAdi()} QR hazır</b>
 Yük ekranını aç, QR'ı telefondan okut.`).catch(() => null);
         }
       }
@@ -1381,7 +1402,7 @@ Yük ekranını aç, QR'ı telefondan okut.`).catch(() => null);
           `Kod: ${kod} — WhatsApp → Bağlı cihazlar → Cihaz bağla → Telefon numarasıyla bağla`
         );
         await bildir(
-          `<b>Yük Avcısı — WhatsApp eşleme kodu</b>\n<code>${kod}</code>\n` +
+          `<b>Yük Avcısı — ${hatAdi()} eşleme kodu</b>\n<code>${kod}</code>\n` +
             `WhatsApp → Bağlı cihazlar → Cihaz bağla → "Telefon numarasıyla bağla"`
         );
       } catch (e) {
@@ -1459,7 +1480,7 @@ Yük ekranını aç, QR'ı telefondan okut.`).catch(() => null);
         uyari("Oturum kapatıldı (telefondan çıkış veya engel). Yeni eşleme kodu isteniyor.");
         durumAyarla("OTURUM_KAPANDI", "Oturum kapandı — birazdan yeni eşleme kodu burada çıkar");
         await bildir(
-          `<b>Yük Avcısı — WhatsApp oturumu kapandı</b>\nYeni eşleme kodu yük ekranında çıkacak.`
+          `<b>Yük Avcısı — ${hatAdi()} oturumu kapandı</b>\nYeni eşleme kodu yük ekranında çıkacak.`
         );
         await rm(AUTH_DIR, { recursive: true, force: true }).catch(() => null);
         setTimeout(() => void baglan(), 10_000);
@@ -1498,7 +1519,7 @@ Yük ekranını aç, QR'ı telefondan okut.`).catch(() => null);
           kisitBildirildi = true;
           // Kısıt sonrası grup/kanal katılımı 72 saat durur, sonra 4 gün yavaş ısınma
           await kisitKaydet().catch(() => null);
-          await bildir(`<b>Yük Avcısı — WhatsApp numarayı geçici kısıtladı</b>\nYeniden deneme aralıklı. Grup katılımı 3 gün durdu.`).catch(() => null);
+          await bildir(`<b>Yük Avcısı — ${hatAdi()} numarayı geçici kısıtladı</b>\nYeniden deneme aralıklı. Grup katılımı 3 gün durdu.`).catch(() => null);
         }
         setTimeout(() => void baglan(), dk * 60 * 1000);
         return;
@@ -1558,7 +1579,7 @@ async function main() {
     alinan = 0;
     kuyruga = 0;
   }, 60 * 60 * 1000);
-  setInterval(() => void nabizYaz("whatsapp", durum, durumNot), 60 * 1000);
+  setInterval(() => void nabizYaz(NABIZ_AD, durum, durumNot), 60 * 1000);
   setInterval(() => {
     log(`Grup akışı (10 dk): gelen=${akis.grup} çözülemedi=${akis.cozulemedi} kurtarılan=${akis.kurtarilan} lidTel=${akis.lidTel} metinsiz=${akis.metinsiz} ses=${sesIstat.okunan}/${sesIstat.denenen} ${[...akis.nedenler].map(([k, v]) => `${k}:${v}`).join(",")}`);
     akis.grup = 0;

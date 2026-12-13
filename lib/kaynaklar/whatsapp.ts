@@ -2,6 +2,7 @@
  * WhatsApp yük grupları (Baileys bağlı cihaz). Okuyucu: scripts/whatsapp-daemon.ts.
  * Mesajlar Telegram ile aynı kuyruğa (mesajlariKuyrugaAl) yazılır.
  */
+import { hatAnahtari, WA_UYELIK_ANAHTAR } from "@/lib/kaynaklar/waHat";
 import { prisma } from "@/lib/prisma";
 import { illeriBul, sadelestir } from "@/lib/iller";
 import { cepTelefonlariCikar, cepTelefonNormalize } from "@/lib/kaynaklar/onFiltre";
@@ -172,8 +173,8 @@ export async function bilinenDavetleriYaz(): Promise<void> {
  * katılım durur (katilimiBugunDurdur). Kanal takibi daha az riskli.
  */
 const KATILIM = {
-  grup: { anahtar: "whatsapp_katilim_sayac", gunluk: 12 }, // 24 her gün hız sınırına takılıyordu
-  kanal: { anahtar: "whatsapp_kanal_takip_sayac", gunluk: 25 },
+  grup: { anahtar: hatAnahtari("whatsapp_katilim_sayac"), gunluk: 12 }, // 24 her gün hız sınırına takılıyordu
+  kanal: { anahtar: hatAnahtari("whatsapp_kanal_takip_sayac"), gunluk: 25 },
 } as const;
 
 export const KATILIM_GUNLUK = { grup: KATILIM.grup.gunluk, kanal: KATILIM.kanal.gunluk };
@@ -237,7 +238,7 @@ export async function katilimHakkiVarMi(tip: WhatsappLinkTip = "grup"): Promise<
  * Yeni numara ısınması (04.12.2026: eski numara otomatik yazınca kısıtlandı, yeni numara takıldı).
  * Numara ilk bağlandığında WA_NUMARA kaydı açılır; ilk 6 saat hiç katılım yok, sonra kademeli artar.
  */
-export const WA_NUMARA = "wa_numara";
+export const WA_NUMARA = hatAnahtari("wa_numara");
 export async function numaraIsinmasi(): Promise<{ bekle: boolean; grup: number; kanal: number; araMs: number }> {
   const k = await prisma.ayar.findUnique({ where: { anahtar: WA_NUMARA } });
   let bas = 0;
@@ -265,7 +266,7 @@ export async function numaraIsinmasi(): Promise<{ bekle: boolean; grup: number; 
 }
 
 /** WhatsApp numarayı kısıtladığında (403) zamanı tutulur; ısınma buna göre yeniden başlar. */
-export const WA_SON_KISIT = "wa_son_kisit";
+export const WA_SON_KISIT = hatAnahtari("wa_son_kisit");
 export async function sonKisitZamani(): Promise<number> {
   const k = await prisma.ayar.findUnique({ where: { anahtar: WA_SON_KISIT } });
   return k ? Number(k.deger) || 0 : 0;
@@ -764,7 +765,7 @@ const AD_YABANCI =
 const ARAP_HARF = /[؀-ۿ]/;
 /** Adı yabancı olsa da son 3 günde bu kadar ilan çıkardıysa kalır. */
 const AD_YABANCI_MAX_YARAR = 5;
-const CIKIS_SAYAC = "whatsapp_cikis_sayac";
+const CIKIS_SAYAC = hatAnahtari("whatsapp_cikis_sayac");
 
 export type WaCikisAdayi = { id: number; hedef: string; ad: string; oran: number; mesaj: number; yarar: number; sebep?: string };
 
@@ -1006,4 +1007,30 @@ export async function verimliKanalKayitlari(): Promise<{ id: number; jid: string
     .map((k) => ({ id: k.id, jid: k.hedef, ad: k.ad, ilan: say.get(k.id) ?? 0 }))
     .filter((k) => k.ilan >= 10)
     .sort((a, b) => b.ilan - a.ilan);
+}
+
+
+/** Bu hattın üye olduğu grupları yazar (diğer hatlar "üyeliği bitti" kararında bunu da sayar). */
+export async function hatUyelikYaz(jidler: string[]): Promise<void> {
+  const anahtar = hatAnahtari(WA_UYELIK_ANAHTAR);
+  const deger = JSON.stringify({ zaman: Date.now(), jidler });
+  await prisma.ayar.upsert({ where: { anahtar }, update: { deger }, create: { anahtar, deger } }).catch(() => null);
+}
+
+/** Diğer hatların son 6 saatte bildirdiği üyelikler (kısıtlı/ölü hattın eski listesi sayılmaz → o gruplara yeniden girilir). */
+export async function digerHatUyelikleri(): Promise<Set<string>> {
+  const kendi = hatAnahtari(WA_UYELIK_ANAHTAR);
+  const satirlar = await prisma.ayar.findMany({ where: { anahtar: { startsWith: WA_UYELIK_ANAHTAR } } });
+  const birlesim = new Set<string>();
+  for (const s of satirlar) {
+    if (s.anahtar === kendi) continue;
+    try {
+      const j = JSON.parse(s.deger) as { zaman?: number; jidler?: string[] };
+      if (!j.zaman || Date.now() - j.zaman > 6 * 3600e3) continue;
+      for (const x of j.jidler ?? []) birlesim.add(x);
+    } catch {
+      /* bozuk kayıt */
+    }
+  }
+  return birlesim;
 }

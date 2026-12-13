@@ -463,7 +463,7 @@ export default async function AiYuklerSayfasi({
   // 13.12: kopma/kısıt uyarısı ekranda gösterilmez (yalnız Telegram). Ekranda yalnız eşleme kodu kalır.
   const okuyucuSorunlari = uye
     ? []
-    : (await daemonSorunlari().catch(() => [])).filter((s) => s.ad === "whatsapp" && /eşleme|oturumu kapandı/i.test(s.baslik));
+    : (await daemonSorunlari().catch(() => [])).filter((s) => s.ad.startsWith("whatsapp") && /eşleme|oturumu kapandı/i.test(s.baslik));
   const killSwitch = aiKapaliMi();
   const anahtarVar = Boolean(process.env.ANTHROPIC_API_KEY || process.env.OPENAI_API_KEY);
   const cipler = rotaCipleri(tercih.rotalar);
@@ -611,8 +611,8 @@ export default async function AiYuklerSayfasi({
   const bildirimler = uye ? null : (
     <>
       {okuyucuSorunlari.map((s) => {
-        const kod = s.ad === "whatsapp" ? eslemeKodu(s.detay) : null;
-        const eslemeSorunu = s.ad === "whatsapp" && /eşleme|oturumu kapandı/i.test(s.baslik);
+        const kod = s.ad.startsWith("whatsapp") ? eslemeKodu(s.detay) : null;
+        const eslemeSorunu = s.ad.startsWith("whatsapp") && /eşleme|oturumu kapandı/i.test(s.baslik);
         return (
           <div key={s.ad} className="rounded-2xl bg-[#fee2e2] px-4 py-3 text-[13px] text-[#7f1d1d]">
             <strong>{s.baslik}.</strong>{" "}

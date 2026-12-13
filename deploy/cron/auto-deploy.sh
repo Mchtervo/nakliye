@@ -285,6 +285,10 @@ if systemctl is-enabled yukavci-whatsapp >/dev/null 2>&1; then
     '^(scripts/whatsapp-daemon\.ts|scripts/ts-kayit\.mjs|scripts/ts-cozucu\.mjs|lib/ai/|lib/kaynaklar/|lib/(iller|ilceler|bolgeler|koridor|arac|ayarlar|prisma|prismaAna|baglam|istanbulYaka|ilanTazelik)\.ts|prisma/|package(-lock)?\.json|deploy/yukavci-whatsapp\.service)' >/dev/null; then
     log "whatsapp daemon kodu değişti → yukavci-whatsapp restart"
     sudo -n /bin/systemctl restart yukavci-whatsapp >>"$LOG" 2>&1 || log "yukavci-whatsapp restart yetkisi yok (sudoers)"
+    # Ek okuyucu numaralar (yukavci-whatsapp@2, @3 …)
+    for hat in $(systemctl list-units --type=service --all --no-legend --plain 'yukavci-whatsapp@*' 2>/dev/null | awk '{print $1}' | sed -n 's/^yukavci-whatsapp@\(.*\)\.service$/\1/p'); do
+      sudo -n /bin/systemctl restart "yukavci-whatsapp@$hat" >>"$LOG" 2>&1 || log "yukavci-whatsapp@$hat restart yetkisi yok"
+    done
   fi
 fi
 

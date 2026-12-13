@@ -5,7 +5,8 @@
  */
 import { prisma } from "@/lib/prisma";
 
-export type DaemonAdi = "whatsapp" | "telegram";
+/** "whatsapp:2" gibi hat ekli adlar da olur (ikinci okuyucu numara). */
+export type DaemonAdi = "whatsapp" | "telegram" | `whatsapp:${string}`;
 export type NabizDurum = "BAGLI" | "KOPTU" | "OTURUM_KAPANDI" | "ESLEME_BEKLIYOR";
 
 /** bas: bu duruma geçilen an (kısa kopmaları uyarıdan ayırmak için) */
@@ -59,7 +60,8 @@ export function eslemeKodu(detay: string): string | null {
 
 export type DaemonSorunu = { ad: DaemonAdi; baslik: string; detay: string };
 
-const AD: Record<DaemonAdi, string> = { whatsapp: "WhatsApp", telegram: "Telegram" };
+const AD = (ad: DaemonAdi): string =>
+  ad === "telegram" ? "Telegram" : ad === "whatsapp" ? "WhatsApp" : `WhatsApp ${ad.split(":")[1] ?? ""}`.trim();
 
 function dakikaOnce(iso: string): number {
   return Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -68,7 +70,7 @@ function dakikaOnce(iso: string): number {
 /** Sorunlu daemon'lar. Hiç nabız yazmamış (eski sürüm) olan gösterilmez. */
 export async function daemonSorunlari(): Promise<DaemonSorunu[]> {
   const satirlar = await prisma.ayar.findMany({
-    where: { anahtar: { in: [anahtar("whatsapp"), anahtar("telegram")] } },
+    where: { anahtar: { startsWith: "daemon_nabiz_" } },
   });
   const cikti: DaemonSorunu[] = [];
   for (const s of satirlar) {
@@ -83,7 +85,7 @@ export async function daemonSorunlari(): Promise<DaemonSorunu[]> {
     if (Date.now() - new Date(n.zaman).getTime() > OLU_ESIK_MS) {
       cikti.push({
         ad,
-        baslik: `${AD[ad]} okuyucu durmuş`,
+        baslik: `${AD(ad)} okuyucu durmuş`,
         detay: `${dk} dakikadır ses yok. Okuyucu kapanmış olabilir ya da sunucu veritabanına ulaşamıyor.`,
       });
       continue;
@@ -93,10 +95,10 @@ export async function daemonSorunlari(): Promise<DaemonSorunu[]> {
     if (n.durum === "KOPTU" && n.bas && Date.now() - new Date(n.bas).getTime() < KISA_KOPMA_MS) continue;
     const baslik =
       n.durum === "ESLEME_BEKLIYOR"
-        ? `${AD[ad]} eşleme bekliyor`
+        ? `${AD(ad)} eşleme bekliyor`
         : n.durum === "OTURUM_KAPANDI"
-          ? `${AD[ad]} oturumu kapandı`
-          : `${AD[ad]} bağlantısı koptu`;
+          ? `${AD(ad)} oturumu kapandı`
+          : `${AD(ad)} bağlantısı koptu`;
     cikti.push({ ad, baslik, detay: n.not || `${dk} dk önce` });
   }
   return cikti;
