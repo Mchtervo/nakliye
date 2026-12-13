@@ -66,7 +66,7 @@ async function tamKoridorTaramasiYap(): Promise<void> {
   if (!kilitBirak) {
     await durumYaz({
       durum: "hata",
-      mesaj: "Şu an arka planda otomatik Facebook taraması çalışıyor. 1–2 dakika sonra tekrar başlatabilirsin.",
+      mesaj: "Şu an arka planda otomatik Facebook taraması çalışıyor (bir tur 10–15 dakika sürebilir). Biraz sonra tekrar başlatabilirsin.",
       guncellemeMs: Date.now(),
     });
     return;
@@ -409,7 +409,7 @@ async function hizliTestYap() {
   if (!kilitBirak) {
     yazdir({
       ok: false,
-      hata: "Şu an arka planda başka bir Facebook taraması çalışıyor. 1–2 dakika sonra tekrar dene.",
+      hata: "Şu an arka planda başka bir Facebook taraması çalışıyor (bir tur 10–15 dakika sürebilir). Biraz sonra tekrar dene.",
     });
     return;
   }

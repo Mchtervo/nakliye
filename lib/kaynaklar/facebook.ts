@@ -24,7 +24,18 @@ export const FB_OTURUM = process.env.FB_OTURUM || `${FB_DIZIN}/oturum.json`;
 const GORULEN_DOSYA = `${FB_DIZIN}/gorulen.json`;
 const OCR_ONBELLEK_DOSYA = `${FB_DIZIN}/ocr-onbellek.json`;
 const KILIT_DOSYA = `${FB_DIZIN}/facebook.lock`;
-const KILIT_ZAMAN_ASIMI_MS = 8 * 60 * 1000;
+/**
+ * Kilit sahibi süreç YAŞIYORSA kilit çalınmaz (tur 9-12 dk sürüyor; eski 8 dk sınırı panel testinin
+ * aynı hesapla ikinci Chromium açmasına yol açıyordu). Yalnız askıda kalmış süreç için acil üst sınır.
+ */
+const KILIT_UST_SINIR_MS = 2 * 60 * 60 * 1000;
+
+/** Var olan kilit silinip yeniden alınabilir mi? Ölü süreç → evet; yaşayan süreç → yalnız 2 saati aştıysa. */
+export function fbKilitCalinabilirMi(surecYasiyor: boolean, baslangicMs: number | undefined, simdiMs: number): boolean {
+  if (!surecYasiyor) return true;
+  if (!baslangicMs) return false;
+  return simdiMs - baslangicMs > KILIT_UST_SINIR_MS;
+}
 
 export type PlaywrightCerez = {
   name: string;
@@ -157,8 +168,6 @@ export function fbKilitAl(kaynak: string): (() => void) | null {
           pid?: number;
           baslangicMs?: number;
         };
-        const suresiDoldu =
-          !mevcut?.baslangicMs || Date.now() - mevcut.baslangicMs > KILIT_ZAMAN_ASIMI_MS;
         let surecYasiyor = false;
         if (mevcut?.pid && mevcut.pid > 0) {
           try {
@@ -168,7 +177,7 @@ export function fbKilitAl(kaynak: string): (() => void) | null {
             surecYasiyor = (killErr as NodeJS.ErrnoException)?.code === "EPERM";
           }
         }
-        if (!surecYasiyor || suresiDoldu) {
+        if (fbKilitCalinabilirMi(surecYasiyor, mevcut?.baslangicMs, Date.now())) {
           fs.unlinkSync(KILIT_DOSYA);
           continue;
         }
@@ -403,14 +412,40 @@ export function gonderiAnahtari(metin: string): string {
 }
 
 /**
- * Görülen gönderi 6 saat sonra unutulur: aynı metni ertesi gün yeniden paylaşan kişinin ilanı
- * "görüldü" diye sonsuza dek atılıyordu. Eski (bayat) gönderiyi yaş süzgeci zaten eler.
+ * Görülen gönderi 24 saat tutulur (13.12: kart yaşı okunamadığı için 6 saatte unutulan sabitlenmiş /
+ * eski gönderiler her 6 saatte yeniden AI'ya gidip bayat ilan oluyordu).
+ * Aynı metni yeniden paylaşan kişinin ilanı kaçmasın diye: kart yaşı "taze" okunursa (son ~4 saat)
+ * ve önceki görülme 6 saatten eskiyse gönderi YENİ sayılır (fbGorulmusMu).
  * Dosyada "anahtar|zamanMs" tutulur; zamansız eski kayıtlar ilk okumada şimdiden başlar.
  */
-const GORULEN_SURE_MS = 6 * 3600e3;
+const GORULEN_SURE_MS = 24 * 3600e3;
+const GORULEN_TAZE_YENIDEN_MS = 6 * 3600e3;
 const gorulenZaman = new Map<string, number>();
 
-/** Grup → görülen gönderi anahtarları (son 400, son 6 saat). */
+/**
+ * Daha önce görülmüş anahtar yine de "görüldü" sayılsın mı?
+ * Taze (son ~4 saat) okunan kart 6 saatten önce görülmüşse aynı metinle atılmış yeni gönderidir → hayır.
+ */
+export function gorulmeGecerliMi(gorulmeMs: number | undefined, tazeMi: boolean | undefined, simdiMs: number): boolean {
+  if (!tazeMi || gorulmeMs === undefined) return true;
+  return simdiMs - gorulmeMs <= GORULEN_TAZE_YENIDEN_MS;
+}
+
+/** Gönderi bu grupta görülmüş mü? (gorulenOku sonrası; taze yeniden paylaşımı yeni sayar) */
+export function fbGorulmusMu(onceki: Set<string>, anahtar: string, tazeMi?: boolean): boolean {
+  if (!onceki.has(anahtar)) return false;
+  if (gorulmeGecerliMi(gorulenZaman.get(anahtar), tazeMi, Date.now())) return true;
+  // Yeniden işlenecek: görülme zamanını şimdiye çek ki sonraki okumalarda tekrar yeni sayılmasın
+  gorulenZaman.set(anahtar, Date.now());
+  return false;
+}
+
+/** Turdaki kartların %90'ından fazlasının yaşı okunamıyorsa (en az 30 kart) yaş okuma bozuk sayılır. */
+export function fbYasOkumaBozukMu(toplamKart: number, belirsizKart: number): boolean {
+  return toplamKart >= 30 && belirsizKart / toplamKart > 0.9;
+}
+
+/** Grup → görülen gönderi anahtarları (son 400, son 24 saat). */
 export function gorulenOku(): Record<string, string[]> {
   let ham: Record<string, string[]> = {};
   try {
@@ -437,7 +472,9 @@ export function gorulenYaz(g: Record<string, string[]>): void {
   const simdi = Date.now();
   const yaz: Record<string, string[]> = {};
   for (const k of Object.keys(g)) {
-    yaz[k] = g[k].slice(-400).map((a) => {
+    // Yeniden işlenen anahtar listede iki kez geçebilir: son geçtiği yeri tut
+    const tekil = [...new Set([...g[k]].reverse())].reverse();
+    yaz[k] = tekil.slice(-400).map((a) => {
       if (!gorulenZaman.has(a)) gorulenZaman.set(a, simdi);
       return `${a}|${gorulenZaman.get(a)}`;
     });
@@ -739,6 +776,7 @@ async function akisKartlariniOku(
     const hamKartlar: {
       metin: string;
       baslik: string;
+      zamanMetni: string;
       icBasliklar: string;
       yazarYorumMetni: string;
       linkler: string[];
@@ -891,6 +929,22 @@ async function akisKartlariniOku(
               urlEkle(href);
             }
 
+            // Kart yaşı: Facebook zaman damgasını düz metinde vermeyebiliyor (13.12: 7246 kartın hiçbirinin
+            // yaşı okunamadı). Gönderinin kalıcı bağlantısındaki (ilk eşleşen, yorum değil) etiket/metin yedek kaynak.
+            let zamanMetni = "";
+            for (const a of Array.from(x.querySelectorAll("a[href]")) as any[]) {
+              if (yorumMu(a)) continue;
+              const href = String(a?.href || "");
+              if (/comment_id=/i.test(href)) continue;
+              if (!/\/posts\/|\/permalink\/|multi_permalinks|story_fbid|[?&]pcb\./i.test(href)) continue;
+              const parca = [a.getAttribute?.("aria-label"), a.getAttribute?.("title"), a.innerText]
+                .map((t: unknown) => String(t || "").replace(/\s+/g, " ").trim())
+                .filter((t: string) => t.length > 0 && t.length <= 60);
+              if (parca.length === 0) continue;
+              zamanMetni = [...new Set(parca)].join(" · ");
+              break;
+            }
+
             // Zaman damgası + paylaşan adı (ilk 220 karakter) + varsa paylaşılan orijinal sayfa/kişi başlığı
             const tamIcMetin = String(x?.innerText || "");
             const ilkMesajYeri = metin ? tamIcMetin.indexOf(metin.slice(0, 25)) : -1;
@@ -916,6 +970,7 @@ async function akisKartlariniOku(
             return {
               metin,
               baslik: ustKisim.slice(0, 220),
+              zamanMetni,
               icBasliklar,
               yazarYorumMetni,
               linkler,
@@ -948,8 +1003,10 @@ async function akisKartlariniOku(
       const mevcutKayit = toplanan.get(anahtar);
       if (mevcutKayit && hamGovde.length <= mevcutKayit.metin.length) continue;
 
-      const tazeMi = fbGonderiTazeMi(k.baslik);
-      const bayatMi = fbGonderiBayatMi(k.baslik);
+      // Önce kalıcı bağlantının zaman metni, sonra kart üst metni
+      const yasMetni = k.zamanMetni ? `${k.zamanMetni} · ${k.baslik}` : k.baslik;
+      const tazeMi = fbGonderiTazeMi(yasMetni);
+      const bayatMi = fbGonderiBayatMi(yasMetni);
       const dahaOnceGoruldu = bilinenAnahtarlar.has(anahtar);
       let metin = hamGovde;
       let ocrBasarili = false;

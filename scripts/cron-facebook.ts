@@ -28,7 +28,9 @@ import {
   fbGruplariAra,
   fbHazirMi,
   fbKilitAl,
+  fbGorulmusMu,
   fbOturumAc,
+  fbYasOkumaBozukMu,
   gorulenOku,
   gorulenYaz,
   grupGonderileri,
@@ -44,6 +46,7 @@ import {
   fbVerimMiladiGaranti,
   type FbGrupVerim,
 } from "@/lib/kaynaklar/fbBudama";
+import { MIN_TEKRAR_MS, fbKatmanHedefi, type FbKatman } from "@/lib/kaynaklar/fbRotasyon";
 import { hasatLinkleriniKaydet, linkleriHasatEt } from "@/lib/kaynaklar/linkHasat";
 import { mesajlariKuyrugaAl } from "@/lib/kaynaklar/telegramUye";
 import { sessizKaynaklar } from "@/lib/kaynaklar/verimsizKaynak";
@@ -65,10 +68,9 @@ const FB_KATILIM_ARA_MS = 120 * 60 * 1000;
 const FB_GUNLUK_CIKIS = 3;
 const FB_CIKIS_ARA_MS = 60 * 60 * 1000;
 
-const MIN_TEKRAR_MS = 35 * 60 * 1000;
-const ALTIN_ARALIK_MS = 45 * 60 * 1000;
-const YENI_ARALIK_MS = 90 * 60 * 1000;
-const NORMAL_ARALIK_MS = 180 * 60 * 1000;
+/** Turda grup okuma hatası (goto zaman aşımı, DB kopması) bu sayıya ulaşınca kalan gruplar bırakılır. */
+const TUR_HATA_TAVAN = 2;
+const YAS_UYARI_ANAHTAR = "fb_yas_uyari_gun";
 
 const LISTE_ANAHTAR = "fb_grup_liste_zaman";
 const UYARI_ANAHTAR = "fb_oturum_uyari_gun";
@@ -562,7 +564,7 @@ async function ortakAkisTara(
     }
 
     const onceki = new Set(gorulen[kaynak.hedef] ?? []);
-    if (onceki.has(g.anahtar)) continue;
+    if (fbGorulmusMu(onceki, g.anahtar, g.tazeMi)) continue;
     gorulen[kaynak.hedef] = [...(gorulen[kaynak.hedef] ?? []), g.anahtar];
 
     // Ortak akıştan gelen yeni gönderilerdeki WA/TG davet linklerini de topla
@@ -598,7 +600,7 @@ async function ortakAkisTara(
   return { okunan: gonderiler.length, kuyruga };
 }
 
-type Katman = "ALTIN" | "YENI" | "NORMAL";
+type Katman = FbKatman;
 
 function agirlikliGruplariSec<
   T extends {
@@ -618,21 +620,8 @@ function agirlikliGruplariSec<
     .filter((k) => !k.sonTarama || simdi - k.sonTarama.getTime() >= MIN_TEKRAR_MS)
     .map((k) => {
       const son7 = son7GunHarita.get(k.id) ?? 0;
-      let katman: Katman = "NORMAL";
-      let hedefMs = NORMAL_ARALIK_MS;
-      // Ankara–İstanbul hattı ilanını çok paylaşan grup: en sık okunan katmana
       const hat = hatHarita.get(k.id) ?? 0;
-      if (hat >= 2 || son7 >= 2 || k.bulunanAdet >= 5) {
-        katman = "ALTIN";
-        hedefMs = ALTIN_ARALIK_MS;
-      } else if (
-        !k.sonTarama ||
-        simdi - k.createdAt.getTime() < 3 * 24 * 3600e3 ||
-        k.hasatKaynak === "FB keşif (herkese açık)"
-      ) {
-        katman = "YENI";
-        hedefMs = YENI_ARALIK_MS;
-      }
+      const { katman, hedefMs } = fbKatmanHedefi(k, son7, hat, simdi);
       const gecenMs = k.sonTarama ? simdi - k.sonTarama.getTime() : hedefMs * 2.2;
       const gecikmeOrani = gecenMs / hedefMs;
       const bonus = Math.min(0.35, son7 * 0.05 + (k.oncelik || 0) / 500) + Math.min(0.8, hat * 0.08);
@@ -684,6 +673,22 @@ async function oturumUyarisi(mesaj: string): Promise<void> {
   ).catch(() => null);
 }
 
+async function yasOkumaUyarisi(toplam: number, belirsiz: number): Promise<void> {
+  console.warn(`[facebook] kart yaşı okunamıyor: ${belirsiz}/${toplam} belirsiz`);
+  const { gun } = trTarihSaat();
+  const k = await prisma.ayar.findUnique({ where: { anahtar: YAS_UYARI_ANAHTAR } });
+  if (k?.deger === gun) return;
+  await ayarKaydet(YAS_UYARI_ANAHTAR, gun);
+  const { bilgiBildir } = await import("@/lib/bildirim/gonder");
+  await bilgiBildir(
+    "FB yaş okuma bozuk",
+    `Bu turda ${toplam} Facebook kartının ${belirsiz} tanesinin yaşı okunamadı. Eski/sabitlenmiş gönderiler yalnız 24 saatlik görülen listesiyle eleniyor; facebook.ts kart yaşı okuma kontrol edilmeli.`,
+    "/ayarlar#facebook",
+    undefined,
+    true
+  );
+}
+
 async function main() {
   if (!fbHazirMi()) {
     console.log("[facebook] kurulu değil / kapalı — atlandı");
@@ -695,6 +700,9 @@ async function main() {
     return;
   }
   let kapat: (() => Promise<void>) | null = null;
+  // Tur yarıda kesilse bile kuyruğa alınmış gönderiler "görüldü" ve verim istatistiği yazılsın (finally)
+  let gorulen: Record<string, string[]> | null = null;
+  let verimHarita: Awaited<ReturnType<typeof fbGrupVerimHaritasiOku>> | null = null;
   try {
     await fbVerimMiladiGaranti();
     const tercih = await aiTercihleriOku();
@@ -707,12 +715,14 @@ async function main() {
     await kesifYap(sayfa);
     const katilimTiklandi = await guvenliKatilimYap(sayfa);
 
-    const gorulen = gorulenOku();
-    const verimHarita = await fbGrupVerimHaritasiOku();
+    gorulen = gorulenOku();
+    verimHarita = await fbGrupVerimHaritasiOku();
+    const gorulenT = gorulen;
+    const verimT = verimHarita;
     const sessizSet = new Set((await sessizKaynaklar()).map((s) => s.id));
 
     // Adım 1: Ortak Grup Akışı — tüm üye olunan gruplardaki en yeni gönderileri anında yakala
-    const ortak = await ortakAkisTara(sayfa, gorulen, sessizSet).catch((e) => {
+    const ortak = await ortakAkisTara(sayfa, gorulenT, sessizSet).catch((e) => {
       console.warn("[facebook] ortak akış okunamadı:", e instanceof Error ? e.message.slice(0, 100) : e);
       return { okunan: 0, kuyruga: 0 };
     });
@@ -783,89 +793,115 @@ async function main() {
     let toplam = ortak.okunan;
     let yeni = ortak.kuyruga;
 
+    let turHata = 0;
+    let yasToplam = 0;
+    let yasBelirsiz = 0;
     for (const k of kaynaklar) {
-      const gonderiler = await grupGonderileri(sayfa, k.hedef);
-      if (gonderiler.length === 0 && k.hasatKaynak === "FB keşif (herkese açık)") {
+      try {
+        const gonderiler = await grupGonderileri(sayfa, k.hedef);
+        if (gonderiler.length === 0 && k.hasatKaynak === "FB keşif (herkese açık)") {
+          await prisma.ilanKaynagi.update({
+            where: { id: k.id },
+            data: {
+              aktif: false,
+              durum: "ADAY",
+              hasatKaynak: "FB keşif (katılım sırada)",
+              sonHata: "Gönderiler üyelik istiyor — güvenli katılıma alındı",
+            },
+          });
+          console.log(`[facebook] ${k.ad.slice(0, 40)}: gönderi kapalı → katılım sırasına alındı`);
+          continue;
+        }
+
+        const onceki = new Set(gorulenT[k.hedef] ?? []);
+        const ilkKez = !(k.hedef in gorulenT);
+        const taze = gonderiler.filter((g) => !fbGorulmusMu(onceki, g.anahtar, g.tazeMi));
+        // "Görüldü" işareti kuyruğa alındıktan SONRA: arada hata olursa gönderi kaybolmasın
+        const gorulduIsaretle = () => {
+          gorulenT[k.hedef] = [...(gorulenT[k.hedef] ?? []), ...taze.map((g) => g.anahtar)];
+        };
+        toplam += gonderiler.length;
+
+        // PostgreSQL NULL + 1 = NULL tuzağına düşmeden okuma sayacını (sonMesajId) artır!
         await prisma.ilanKaynagi.update({
           where: { id: k.id },
           data: {
-            aktif: false,
-            durum: "ADAY",
-            hasatKaynak: "FB keşif (katılım sırada)",
-            sonHata: "Gönderiler üyelik istiyor — güvenli katılıma alındı",
+            sonTarama: new Date(),
+            sonMesajId: (k.sonMesajId ?? 0) + 1,
           },
         });
-        console.log(`[facebook] ${k.ad.slice(0, 40)}: gönderi kapalı → katılım sırasına alındı`);
-        continue;
-      }
 
-      const onceki = new Set(gorulen[k.hedef] ?? []);
-      const ilkKez = !(k.hedef in gorulen);
-      const taze = gonderiler.filter((g) => !onceki.has(g.anahtar));
-      gorulen[k.hedef] = [...(gorulen[k.hedef] ?? []), ...taze.map((g) => g.anahtar)];
-      toplam += gonderiler.length;
+        let yeniDavetAdet = 0;
+        for (const g of taze) {
+          const waH = await whatsappDavetleriniHasatEt(g.metin, `FB: ${k.ad.slice(0, 40)}`).catch(() => null);
+          if (waH) yeniDavetAdet += waH.yeni;
+          const tgLinkler = linkleriHasatEt(g.metin).filter((l) => l.tur === "TME_INVITE");
+          if (tgLinkler.length > 0) {
+            const tgH = await hasatLinkleriniKaydet(tgLinkler, { id: k.id, ad: k.ad }).catch(() => null);
+            if (tgH) yeniDavetAdet += tgH.yeni;
+          }
+        }
 
-      // PostgreSQL NULL + 1 = NULL tuzağına düşmeden okuma sayacını (sonMesajId) artır!
-      await prisma.ilanKaynagi.update({
-        where: { id: k.id },
-        data: {
-          sonTarama: new Date(),
-          sonMesajId: (k.sonMesajId ?? 0) + 1,
-        },
-      });
+        // Dedup öncesi grup verim istatistiğini işle
+        fbGrupVerimGuncelleBellek(verimT, k.id, taze, koridor, yeniDavetAdet);
 
-      let yeniDavetAdet = 0;
-      for (const g of taze) {
-        const waH = await whatsappDavetleriniHasatEt(g.metin, `FB: ${k.ad.slice(0, 40)}`).catch(() => null);
-        if (waH) yeniDavetAdet += waH.yeni;
-        const tgLinkler = linkleriHasatEt(g.metin).filter((l) => l.tur === "TME_INVITE");
-        if (tgLinkler.length > 0) {
-          const tgH = await hasatLinkleriniKaydet(tgLinkler, { id: k.id, ad: k.ad }).catch(() => null);
-          if (tgH) yeniDavetAdet += tgH.yeni;
+        const adayGonderiler = ilkKez
+          ? taze.filter((g) => g.tazeMi)
+          : taze.filter((g) => !g.bayatMi);
+        // Teşhis: Facebook gerçekten en yeni sırayla mı gösteriyor, kart yaşı okunabiliyor mu?
+        const tazeSay = gonderiler.filter((g) => g.tazeMi).length;
+        const bayatSay = gonderiler.filter((g) => g.bayatMi).length;
+        yasToplam += gonderiler.length;
+        yasBelirsiz += gonderiler.length - tazeSay - bayatSay;
+        const yasDurum = `yaş: taze=${tazeSay} bayat=${bayatSay} belirsiz=${gonderiler.length - tazeSay - bayatSay}`;
+        if (adayGonderiler.length === 0) {
+          console.log(
+            `[facebook] ${k.ad.slice(0, 40)}: ${gonderiler.length} gönderi${
+              ilkKez ? " (ilk okuma — son 4 saatte taze ilan yok, eskiler geçildi)" : `, görülmemiş ${taze.length}, aday 0`
+            } [${yasDurum}]`
+          );
+          gorulduIsaretle();
+          continue;
+        }
+        const rapor = await mesajlariKuyrugaAl([
+          {
+            id: k.id,
+            mesajlar: adayGonderiler.map((g) => ({
+              mesajId: null,
+              metin: g.metin,
+              gonderenUserId: null,
+              zaman: new Date(),
+            })),
+          },
+        ]);
+        gorulduIsaretle();
+        yeni += rapor.kuyruga;
+        console.log(
+          `[facebook] ${k.ad.slice(0, 40)}: ${gonderiler.length} gönderi, görülmemiş ${taze.length}, aday ${adayGonderiler.length}, kuyruğa ${rapor.kuyruga} [${yasDurum}]`
+        );
+        await new Promise((c) => setTimeout(c, 3000 + Math.random() * 4000));
+      } catch (e) {
+        if (e instanceof FbOturumHatasi) throw e;
+        turHata += 1;
+        console.warn(
+          `[facebook] ${k.ad.slice(0, 40)}: okunamadı (${turHata}/${TUR_HATA_TAVAN}) —`,
+          e instanceof Error ? e.message.slice(0, 160) : e
+        );
+        // FB yavaşken art arda 60 sn beklemesin, sayfa zorlanmasın (ban açısından da güvenli)
+        if (turHata >= TUR_HATA_TAVAN) {
+          console.warn("[facebook] turda çok hata — kalan gruplar sonraki tura bırakıldı");
+          break;
         }
       }
+    }
 
-      // Dedup öncesi grup verim istatistiğini işle
-      fbGrupVerimGuncelleBellek(verimHarita, k.id, taze, koridor, yeniDavetAdet);
-
-      const adayGonderiler = ilkKez
-        ? taze.filter((g) => g.tazeMi)
-        : taze.filter((g) => !g.bayatMi);
-      // Teşhis: Facebook gerçekten en yeni sırayla mı gösteriyor, kart yaşı okunabiliyor mu?
-      const tazeSay = gonderiler.filter((g) => g.tazeMi).length;
-      const bayatSay = gonderiler.filter((g) => g.bayatMi).length;
-      const yasDurum = `yaş: taze=${tazeSay} bayat=${bayatSay} belirsiz=${gonderiler.length - tazeSay - bayatSay}`;
-      if (adayGonderiler.length === 0) {
-        console.log(
-          `[facebook] ${k.ad.slice(0, 40)}: ${gonderiler.length} gönderi${
-            ilkKez ? " (ilk okuma — son 4 saatte taze ilan yok, eskiler geçildi)" : `, görülmemiş ${taze.length}, aday 0`
-          } [${yasDurum}]`
-        );
-        continue;
-      }
-      const rapor = await mesajlariKuyrugaAl([
-        {
-          id: k.id,
-          mesajlar: adayGonderiler.map((g) => ({
-            mesajId: null,
-            metin: g.metin,
-            gonderenUserId: null,
-            zaman: new Date(),
-          })),
-        },
-      ]);
-      yeni += rapor.kuyruga;
-      console.log(
-        `[facebook] ${k.ad.slice(0, 40)}: ${gonderiler.length} gönderi, görülmemiş ${taze.length}, aday ${adayGonderiler.length}, kuyruğa ${rapor.kuyruga} [${yasDurum}]`
-      );
-      await new Promise((c) => setTimeout(c, 3000 + Math.random() * 4000));
+    // Kart yaşı okunamıyorsa (Facebook görünümü değişti) sessiz kalmasın: günde bir Telegram uyarısı
+    if (fbYasOkumaBozukMu(yasToplam, yasBelirsiz)) {
+      await yasOkumaUyarisi(yasToplam, yasBelirsiz).catch(() => null);
     }
 
     // Adım 3: Verimsiz veya alakasız gruplardan otomatik çıkış / ayıklama
-    await guvenliCikisYap(sayfa, gorulen, verimHarita, katilimTiklandi);
-
-    await fbGrupVerimHaritasiYaz(verimHarita);
-    gorulenYaz(gorulen);
+    if (turHata < TUR_HATA_TAVAN) await guvenliCikisYap(sayfa, gorulenT, verimT, katilimTiklandi);
     console.log(
       `[facebook] hibrit tur bitti: ortakAkış+${kaynaklar.length} grup, ${toplam} gönderi, kuyruğa ${yeni}`
     );
@@ -873,6 +909,18 @@ async function main() {
     if (e instanceof FbOturumHatasi) await oturumUyarisi(e.message);
     else throw e;
   } finally {
+    if (verimHarita) {
+      await fbGrupVerimHaritasiYaz(verimHarita).catch((e) =>
+        console.warn("[facebook] verim haritası yazılamadı:", e instanceof Error ? e.message.slice(0, 100) : e)
+      );
+    }
+    if (gorulen) {
+      try {
+        gorulenYaz(gorulen);
+      } catch (e) {
+        console.warn("[facebook] görülen listesi yazılamadı:", e instanceof Error ? e.message.slice(0, 100) : e);
+      }
+    }
     if (kapat) await kapat();
     kilitBirak();
     await prisma.$disconnect();
