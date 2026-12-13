@@ -391,7 +391,7 @@ const mesgulGruplar = new Set<number>();
 /** Yoklama imleci: canlı olayın ilerlettiği sonMesajId'den bağımsız, boşlukları maskelemez. */
 const yoklamaImleci = new Map<number, number>();
 
-const YOKLAMA_ARA_MS = 2 * 60 * 1000;
+const YOKLAMA_ARA_MS = 5 * 60 * 1000; // grup sayısı arttıkça hesabı yormasın (14.12)
 const YOKLAMA_MAX_SAYFA = 5;
 const ACILIS_MAX_SAYFA = 40; // güvenlik: ~4000 mesaj
 const SAYFA = 100;

@@ -13,6 +13,8 @@ Environment=WA_HAT=%i
 Environment=WHATSAPP_AUTH_DIR=/home/yukavci/.wa-oturum-%i
 # WHATSAPP_TELEFON (eşleme kodu için numara) ve WA_KANAL burada: gizli değil ama repoda tutulmaz
 EnvironmentFile=/home/yukavci/.wa-hat-%i.env
+# Log dosyası root'a ait açılırsa logrotate (su yukavci) kesemiyor → önceden yukavci'ye ait oluştur
+ExecStartPre=+/bin/sh -c 'touch /home/yukavci/logs/whatsapp-%i.log && chown yukavci:yukavci /home/yukavci/logs/whatsapp-%i.log'
 ExecStart=/usr/bin/npm run whatsapp:daemon
 Restart=always
 RestartSec=30
