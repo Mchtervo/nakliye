@@ -341,7 +341,7 @@ export async function siradakiDavet(): Promise<{ id: number; kod: string; elle: 
     },
     orderBy: [{ oncelik: "desc" }, { id: "asc" }],
     select: { id: true, hedef: true, oncelik: true, ad: true },
-    take: 40,
+    take: 200,
   });
   // Elle eklenen önce; sonra adında Ankara–İstanbul hattı (Ankara, Bolu, Gerede, Düzce, Sakarya, Gebze, Kocaeli, İstanbul) geçen gruplar öne
   const puan = (a: { oncelik: number; ad: string }) =>
@@ -889,7 +889,8 @@ export async function waCikisAdaylari(): Promise<WaCikisAdayi[]> {
     if (k.createdAt < new Date(Date.now() - VERIMSIZ_GUN * 86_400_000)) {
       const bas7 = new Date(Date.now() - VERIMSIZ_GUN * 86_400_000);
       const mesaj7 = await prisma.hamMesaj.count({ where: { kaynakId: k.id, createdAt: { gte: bas7 } } });
-      if (mesaj7 >= VERIMSIZ_MIN_MESAJ) {
+      // 13.12 patron: "haftada çok nadiren yük çıkan gruptan da çık" → mesaj eşiği 30 → 10, yük eşiği 0 → en çok 1
+      if (mesaj7 >= 10) {
         // YukIlani 6 saatte arşivlenip siliniyor (ilanTazelik ARSIV_DK) → 7 günlük sayım için
         // başarıyla işlenmiş ham mesajlara bakılır; yoksa verimli gruplar "yük çıkmadı" sanılıyordu
         const [ilan7, tekrar7] = await Promise.all([
@@ -902,8 +903,8 @@ export async function waCikisAdaylari(): Promise<WaCikisAdayi[]> {
             },
           }),
         ]);
-        if (ilan7 === 0 && tekrar7 === 0) {
-          adaylar.push({ id: k.id, hedef: k.hedef, ad: k.ad, oran: 0.5, mesaj: mesaj7, yarar: 0, sebep: `7 günde ${mesaj7} mesaj, hiç yük çıkmadı` });
+        if (ilan7 + tekrar7 <= 1) {
+          adaylar.push({ id: k.id, hedef: k.hedef, ad: k.ad, oran: 0.5, mesaj: mesaj7, yarar: ilan7, sebep: `7 günde ${mesaj7} mesaj, yalnız ${ilan7 + tekrar7} yük` });
           continue;
         }
       }
@@ -1034,3 +1035,22 @@ export async function digerHatUyelikleri(): Promise<Set<string>> {
   }
   return birlesim;
 }
+
+
+/**
+ * Grubun geçmiş verimi (eski numaralardan kalan kayıt): son 14 günde ilan çıkaran mesaj sayısı.
+ * bilinen=false → yeni grup, geçmişi yok (girilir, 7 günde verimsizse çıkılır).
+ */
+export async function waGrupVerimi(jid: string): Promise<{ bilinen: boolean; ilan14: number; yasGun: number }> {
+  const k = await prisma.ilanKaynagi.findUnique({
+    where: { tur_hedef: { tur: WHATSAPP_GRUP, hedef: jid } },
+    select: { id: true, createdAt: true },
+  });
+  if (!k) return { bilinen: false, ilan14: 0, yasGun: 0 };
+  const bas = new Date(Date.now() - 14 * 86_400_000);
+  const ilan14 = await prisma.hamMesaj.count({ where: { kaynakId: k.id, createdAt: { gte: bas }, islendi: true, hata: null } });
+  return { bilinen: true, ilan14, yasGun: (Date.now() - k.createdAt.getTime()) / 86_400_000 };
+}
+
+/** 13.12 patron: haftada 2'den az yük çıkaran gruba girme / varsa çık. 14 günde en az bu kadar ilan. */
+export const WA_MIN_ILAN_14G = 4;

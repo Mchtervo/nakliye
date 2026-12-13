@@ -86,7 +86,7 @@ import {
 } from "@/lib/kaynaklar/waGorusme";
 
 import { WA_HAT, hatAdi } from "@/lib/kaynaklar/waHat";
-import { digerHatUyelikleri, hatUyelikYaz } from "@/lib/kaynaklar/whatsapp";
+import { digerHatUyelikleri, hatUyelikYaz, waGrupVerimi, WA_MIN_ILAN_14G } from "@/lib/kaynaklar/whatsapp";
 /** Nabız adı: ana hat "whatsapp", ikinci numara "whatsapp:2". */
 const NABIZ_AD = (WA_HAT ? `whatsapp:${WA_HAT}` : "whatsapp") as "whatsapp";
 const AUTH_DIR = process.env.WHATSAPP_AUTH_DIR || ".wa-oturum";
@@ -653,6 +653,20 @@ async function davetlereGir(sock: WASocket) {
       if (bilgi.id && uyeJidler.has(bilgi.id)) {
         await davetKapat(aday.id, ad || "WA grup", "Zaten üye olunan grup");
         continue;
+      }
+      // Başka okuyucu numara zaten bu grupta: ikinci kez girme (hak boşa gitmesin)
+      if (bilgi.id && (await digerHatUyelikleri().catch(() => new Set<string>())).has(bilgi.id)) {
+        await davetKapat(aday.id, ad || "WA grup", "Diğer okuyucu numara üye (geri açılabilir)");
+        continue;
+      }
+      // Geçmişi bilinen ve az yük getiren grup (patron 13.12: haftada 2'den az yük → girme)
+      if (!aday.elle && bilgi.id) {
+        const v = await waGrupVerimi(bilgi.id).catch(() => null);
+        if (v?.bilinen && v.yasGun >= 10 && v.ilan14 < WA_MIN_ILAN_14G) {
+          await davetKapat(aday.id, ad || "WA grup", `Az yük getiren grup (14 günde ${v.ilan14}) — girilmedi`);
+          log(`Atlandı (az yük, 14 günde ${v.ilan14}): ${ad}`);
+          continue;
+        }
       }
       if (!aday.elle && bilgi.id && (await waPasifGrupMu(bilgi.id))) {
         await davetKapat(aday.id, ad || "adsız grup", "Daha önce çıkılmış grup — girilmedi");
