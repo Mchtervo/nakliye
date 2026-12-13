@@ -1471,6 +1471,8 @@ Yük ekranını aç, QR'ı telefondan okut.`).catch(() => null);
       sonGrupMesaji = Date.now();
       if (bekciZamanlayici) clearInterval(bekciZamanlayici);
       bekciZamanlayici = setInterval(() => {
+        // Yeni numara (az grup): sessizlik normal; 10 dk'da bir yeniden bağlanmak şüpheli görünür
+        if (uyeJidler.size < 10) return;
         const trSaat = new Date(Date.now() + 3 * 60 * 60 * 1000).getUTCHours();
         const sinir = trSaat >= 7 && trSaat < 22 ? SESSIZLIK_MS : 60 * 60 * 1000;
         if (Date.now() - sonGrupMesaji < sinir) return;
