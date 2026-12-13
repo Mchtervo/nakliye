@@ -12,8 +12,11 @@ import { aiTercihleriOku } from "@/lib/ayarlar";
 import { tercihKosulu } from "@/lib/kaynaklar/filtre";
 import { bilgiBildir } from "@/lib/bildirim/gonder";
 import { claudeBugunHarcamaMikro, claudeGunlukLimitUsd } from "@/lib/ai/butce";
+import { FB_AKIS_DK, WA_AKIS_DK, akisSorunlari, susturmaDamgasi, waHatBagliVar } from "@/lib/kaynaklar/akisDenetim";
 
 const TEKRAR_MS = 3 * 60 * 60 * 1000;
+/** Telegram gönderemezse (403 vb.) uyarı 30 dk sonra yeniden denenir. */
+const DENEME_MS = 30 * 60 * 1000;
 const dk = (n: number) => new Date(Date.now() - n * 60_000);
 
 type Sorun = { kod: string; baslik: string; metin: string };
@@ -50,6 +53,11 @@ async function main() {
       /* bozuk nabız kaydı: atla */
     }
   }
+  // Ana hat kapatıldıysa (nabız satırı yok) eski kopukluk başlangıcı kalmasın: hat yeniden
+  // açılınca ilk rutin kopuş hemen yanlış alarm üretirdi.
+  if (!nabizlar.some((n) => n.anahtar === "daemon_nabiz_whatsapp")) {
+    await prisma.ayar.deleteMany({ where: { anahtar: "nobetci_wa_kopuk_bas" } }).catch(() => null);
+  }
 
   // 2) Mesaj geliyor mu? (gündüz 30 dk hiç ham mesaj yoksa akış durmuştur)
   const ham30 = await prisma.hamMesaj.count({ where: { createdAt: { gte: dk(30) } } });
@@ -60,6 +68,16 @@ async function main() {
       metin: "Son 30 dakikada hiç mesaj kuyruğa girmedi. WhatsApp bağlantısı ya da kuyruk takılmış olabilir.",
     });
   }
+
+  // 2b) Kaynak türüne göre akış: toplam sayaç FB yazarken WA sessizliğini gizler (12–13.12, 32 saat).
+  // Hat bağlantı/kopma uyarısı okuyucuHatirlat'ta (daemonSorunlari, ek hatlar dahil); burada yalnız
+  // "bağlı ama mesaj yok" ve FB akışı denetlenir.
+  const [waAkis, fbAkis, fb24] = await Promise.all([
+    prisma.hamMesaj.count({ where: { createdAt: { gte: dk(WA_AKIS_DK) }, kaynak: { tur: "WHATSAPP_GRUP" } } }),
+    prisma.hamMesaj.count({ where: { createdAt: { gte: dk(FB_AKIS_DK) }, kaynak: { tur: "FACEBOOK_GRUP" } } }),
+    prisma.hamMesaj.count({ where: { createdAt: { gte: dk(24 * 60) }, kaynak: { tur: "FACEBOOK_GRUP" } } }),
+  ]);
+  sorunlar.push(...akisSorunlari({ trSaat, waBagli: waHatBagliVar(nabizlar), wa: waAkis, fb: fbAkis, fb24 }));
 
   // 3) Kuyruk yetişiyor mu?
   const bekleyen = await prisma.hamMesaj.count({ where: { islendi: false } });
@@ -136,7 +154,7 @@ async function main() {
     });
   }
 
-  const ozet = { trSaat, ham30, ham120, ilan120, bekleyen, enEskiDk: Math.round(enEskiDk), panel, aiToplam, aiHata, harcamaUsd: Number(harcama.toFixed(2)) };
+  const ozet = { trSaat, ham30, waAkis, fbAkis, ham120, ilan120, bekleyen, enEskiDk: Math.round(enEskiDk), panel, aiToplam, aiHata, harcamaUsd: Number(harcama.toFixed(2)) };
 
   // Aynı uyarıyı 3 saatte bir kez gönder
   const gonderilen: string[] = [];
@@ -144,12 +162,15 @@ async function main() {
     const anahtar = `nobetci_son:${s.kod}`;
     const son = await prisma.ayar.findUnique({ where: { anahtar } });
     if (son && Date.now() - new Date(son.deger).getTime() < TEKRAR_MS) continue;
-    await bilgiBildir(`Nöbetçi: ${s.baslik}`, s.metin, "/ai/yukler", undefined, true).catch((e) =>
-      console.warn("[nobetci] bildirim", e instanceof Error ? e.message : e)
-    );
-    const deger = new Date().toISOString();
+    const basarili = await bilgiBildir(`Nöbetçi: ${s.baslik}`, s.metin, "/ai/yukler", undefined, true).catch((e) => {
+      console.warn("[nobetci] bildirim", e instanceof Error ? e.message : e);
+      return false;
+    });
+    // Gönderilemediyse 3 saat susma: 30 dk sonra yeniden dene
+    const deger = new Date(susturmaDamgasi(basarili, Date.now(), TEKRAR_MS, DENEME_MS)).toISOString();
     await prisma.ayar.upsert({ where: { anahtar }, create: { anahtar, deger }, update: { deger } });
-    gonderilen.push(s.kod);
+    if (basarili) gonderilen.push(s.kod);
+    else console.warn(`[nobetci] ${s.kod} Telegram'a gönderilemedi; 30 dk sonra yeniden denenecek`);
   }
   // Saatlik iz için son durum saklanır (panel/ayarlar ekranı okuyabilir)
   const durum = JSON.stringify({ zaman: new Date().toISOString(), ...ozet, sorunlar: sorunlar.map((s) => s.kod) });
