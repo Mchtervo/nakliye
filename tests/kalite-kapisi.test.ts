@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { kaliteRedSebebi, satirAracRedSebebi } from "@/lib/kaynaklar/kaliteKapisi";
+import { baslikMetni, kaliteRedSebebi, satirAracRedSebebi } from "@/lib/kaynaklar/kaliteKapisi";
 
 const ilan = (c: string, v: string, n = c, y = v, kod: string | null = null) =>
   ({ cikisIl: c, varisIl: v, nereden: n, nereye: y, aracTipiKod: kod });
@@ -84,4 +84,30 @@ test("AI'ın bölemediği oksuz güzergâh kodla bölünür", async () => {
   assert.deepEqual(ikiIlliSatiriBol("Sakarya hendek Hatay 13,60 açık")?.varisIl, "Hatay");
   assert.equal(ikiIlliSatiriBol("Ankara'ya Gebze'den yük")?.cikisIl, "Kocaeli");
   assert.equal(ikiIlliSatiriBol("Ankara tır"), null);
+});
+
+test("birleşik mesajda başka firmanın '0.2 TON' satırı alttaki tır ilanına başlık sayılmaz (13.12 #145104)", () => {
+  const m = [
+    "PAZARTESİ SARAR",
+    "14 TON KOPLE TIR",
+    "0501 152 50 45 BOZDEMİR TAŞIMA",
+    "PAZARTESİ SARAR",
+    "KARAMAN YÜKLER KONYA 0.2 TON 13.60 TENTELİ ARAÇ YÜKLENİR",
+    "0501 152 50 45",
+    "AFYON - UŞAK 13.60 AÇIK TIR 25 TON",
+    "İrtibat: 05437883244",
+  ].join("\n");
+  assert.equal(
+    kaliteRedSebebi(ilan("Afyonkarahisar", "Uşak", "Afyon", "Uşak", "ACIK"), m, "AFYON - UŞAK 13.60 AÇIK TIR 25 TON"),
+    null
+  );
+  // Başlık, ilanın üstündeki en yakın telefon satırından başlar
+  assert.equal(baslikMetni(m, "AFYON - UŞAK 13.60 AÇIK TIR 25 TON"), "0501 152 50 45");
+});
+
+test("tek firmanın 'HAFİF TONAJ' başlıklı listesinde alt rota satırları da elenir", () => {
+  const m = "HAFİF TONAJ 0-2 TON YÜKLER\nANKARA - BURSA\nKONYA - İZMİR\nESKİŞEHİR - MANİSA\nAKYOL NAKLİYAT 0532 111 22 33";
+  assert.equal(kaliteRedSebebi(ilan("Eskişehir", "Manisa"), m, "ESKİŞEHİR - MANİSA"), "parça / hafif tonaj (başlık)");
+  const t = "0532 111 22 33 AKYOL NAKLİYAT HAFİF TONAJ\nANKARA - BURSA\nKONYA - İZMİR\nDİĞER 0544 222 33 44";
+  assert.equal(kaliteRedSebebi(ilan("Konya", "İzmir"), t, "KONYA - İZMİR"), "parça / hafif tonaj (başlık)");
 });

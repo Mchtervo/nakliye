@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { illeriBul, sadelestir } from "@/lib/iller";
+import { tamamiYurtDisiMi } from "@/lib/kaynaklar/yurtDisi";
 
 /**
  * AI'a gitmeden önce mesajı eleyen ucuz kontroller.
@@ -256,21 +257,10 @@ export function elemeSebebi(metin: string, hedefIller: Set<string>): ElemeSebebi
       sade
     )
   ) {
-    // Yalnız mesajda "----" bloklarının tümü yurt dışıysa veya temiz çift illi yurt içi rota satırı yoksa hemen ele!
-    const bloklar = ham.split(/\n\s*(?:[-_=*]{4,})\s*\n/).map((b) => b.trim()).filter(Boolean);
-    const yurtIciCiftIlSatirVar =
-      bloklar.length < 2 &&
-      ham
-        .split(/\r?\n/)
-        .some(
-          (l) =>
-            !/[\u{1F1E6}-\u{1F1FF}]{2}/gu.test(l.replace(/🇹🇷/gu, "")) &&
-            !/\b(romanya|sibiu|bulgaristan|plovdiv|yambol|rusya|krasnodar|moskova|gurcistan|tiflis|batum|azerbaycan|baku|irak|erbil|zaho|iran|tahran|suriye|almanya|yunanistan|ukrayna|kazakistan|ozbekistan|turkmenistan|kibris|kktc)\b/.test(
-              sadelestir(l)
-            ) &&
-            new Set(illeriBul(l)).size >= 2
-        );
-    if (!yurtIciCiftIlSatirVar) {
+    // Mesajın TAMAMI yurt dışıysa ele (yurtDisi.ts ile aynı kural, 13.12 düzeltmesi):
+    // bloklu listede tek bir yurt dışı blok, alt alta yazılmış (çıkış bir satır, varış alt satır)
+    // listede tek bir Irak/Erbil satırı artık bütün mesajı öldürmez.
+    if (tamamiYurtDisiMi(ham)) {
       return "BOLGE_DISI";
     }
   }

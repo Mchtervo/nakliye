@@ -7,6 +7,7 @@
  */
 import { kamyonSinifiMi } from "@/lib/arac";
 import { illeriBul, sadelestir } from "@/lib/iller";
+import { cepTelefonlariCikar } from "@/lib/kaynaklar/onFiltre";
 import { rotaAyniSatirdaMi, rotaSatirSayisi } from "@/lib/kaynaklar/rotaDogrula";
 import { AVRUPA_YAKASI_ACIK, istanbulYakaBul } from "@/lib/istanbulYaka";
 
@@ -41,12 +42,26 @@ function satirlar(hamMetin: string): string[] {
     .filter(Boolean);
 }
 
-/** Liste başlığı: ilanın satırından önceki (en çok 5) satır; satır bilinmiyorsa ilk 4 satır. */
-function baslikMetni(hamMetin: string, ilgiliSatir: string | null): string {
+/**
+ * Liste başlığı: ilanın satırından önceki (en çok 5) satır; satır bilinmiyorsa ilk 4 satır.
+ * Birden çok firmanın birleşik mesajında (en az 2 farklı telefon) başlık, ilanın üstündeki en yakın
+ * telefon satırından (o satır dahil) başlar: başka firmanın "0.2 TON" / "HAFİF TONAJ" satırı alttaki
+ * tır ilanına başlık sayılmaz (13.12 #145104 Afyon→Uşak). Tek telefonlu listede eski davranış sürer.
+ */
+export function baslikMetni(hamMetin: string, ilgiliSatir: string | null): string {
   const l = satirlar(hamMetin);
   const i = ilgiliSatir ? l.findIndex((x) => x.includes(ilgiliSatir.trim())) : -1;
-  const ust = i > 0 ? l.slice(0, i) : l.slice(0, 4);
-  return ust.slice(0, 5).join(" ");
+  if (i <= 0) return l.slice(0, 4).join(" ");
+  let bas = 0;
+  if (cepTelefonlariCikar(hamMetin).length >= 2) {
+    for (let k = i - 1; k >= 0; k--) {
+      if (cepTelefonlariCikar(l[k]).length > 0) {
+        bas = k;
+        break;
+      }
+    }
+  }
+  return l.slice(bas, i).slice(0, 5).join(" ");
 }
 
 /** Rota satırının altındaki ayrıntı satırları ("1 palet 500kg", "3 metre kapalı araca") — il geçen satıra kadar, en çok 3. */

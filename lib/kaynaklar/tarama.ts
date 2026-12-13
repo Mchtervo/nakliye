@@ -79,6 +79,8 @@ export async function kaynaklariTara(limit = 2): Promise<TaramaRaporu> {
           rotaYok: 0,
           kayitHatasi: 0,
           telefonYok: 0,
+          kaliteRed: 0,
+          kaliteRedSebepleri: new Map<number, string>(),
         }
       : await ilanlariKaydet(kaynak.id, sonuc.bulunanlar);
     yeniler.push(...kaydedilen.yeniler);
