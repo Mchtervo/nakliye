@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { anaYazi } from "@/components/ana/yazi";
+import { geriDoldurmaIste } from "@/components/Guncelleme";
 
 /**
  * Sayfa hatası: önceden hiçbir hata ekranı yoktu; Next.js'in hazır sayfası
@@ -16,6 +17,8 @@ export default function Hata({ error, reset }: { error: Error & { digest?: strin
       const son = Number(sessionStorage.getItem("hata_yenile") || 0);
       if (Date.now() - son > 60_000) {
         sessionStorage.setItem("hata_yenile", String(Date.now()));
+        // Gönderilen formun yazılanları Guncelleme'de saklandı: yenilenince geri dolsun
+        geriDoldurmaIste();
         window.location.reload();
       }
     }

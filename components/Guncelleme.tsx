@@ -103,5 +103,151 @@ export default function Guncelleme() {
     oncekiYol.current = yol;
   }, [yol]);
 
+  // Form doldururken de sürüme bak (en fazla 30 sn'de bir): Kaydet'e basmadan eski sürüm anlaşılsın
+  useEffect(() => {
+    let son = 0;
+    const odak = (e: FocusEvent) => {
+      if (!(e.target instanceof Element) || !e.target.closest("form")) return;
+      if (Date.now() - son < 30_000) return;
+      son = Date.now();
+      void sunucuSurumu().then((s) => {
+        if (s && BENIM_SURUM && s !== BENIM_SURUM) eskiSurum.current = true;
+      });
+    };
+    // Eski sürümle gönderilen form sunucuda bulunamaz (kayıt düşmez, yazılan kaybolur).
+    // Göndermeden önce yazılanı sakla, yeni sürümü yükle, alanları geri doldur.
+    const gonder = (e: SubmitEvent) => {
+      const form = e.target;
+      if (!(form instanceof HTMLFormElement)) return;
+      formuSakla(form);
+      // Gönderim başarılıysa başka sayfaya geçilir ve bu işaret orada silinir;
+      // sürüm uyuşmazlığında sayfa yenilenirse yazılanlar geri dolar.
+      geriDoldurmaIste();
+      // Döngü koruması: 2 dk içinde zaten yenilendiyse gönderimi engelleme
+      if (!eskiSurum.current || !denemeHakkiVar()) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      void uygulamayiGuncelle();
+    };
+    document.addEventListener("focusin", odak, true);
+    document.addEventListener("submit", gonder, true);
+    return () => {
+      document.removeEventListener("focusin", odak, true);
+      document.removeEventListener("submit", gonder, true);
+    };
+  }, []);
+
+  // Yenilemeden sonra: aynı sayfadaki formu sakladığımız bilgilerle doldur
+  useEffect(() => {
+    const t = setTimeout(() => formuGeriDoldur(yol), 400);
+    return () => clearTimeout(t);
+  }, [yol]);
+
   return null;
+}
+
+/* ---------- Güncelleme sırasında yazılanı korumak ---------- */
+
+const FORM_ANAHTAR = "nd_form_yedek";
+const GERI_ANAHTAR = "nd_form_geri";
+const FORM_OMUR_MS = 15 * 60 * 1000;
+
+type FormYedek = { yol: string; an: number; alanlar: { ad: string; deger: string; isaret?: boolean }[] };
+
+function formuSakla(form: HTMLFormElement) {
+  try {
+    const alanlar: FormYedek["alanlar"] = [];
+    for (const el of Array.from(form.elements)) {
+      if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement)) continue;
+      if (!el.name || el.disabled) continue;
+      if (el instanceof HTMLInputElement) {
+        if (["hidden", "file", "password", "submit", "button"].includes(el.type)) continue;
+        if (el.type === "checkbox" || el.type === "radio") {
+          alanlar.push({ ad: el.name, deger: el.value, isaret: el.checked });
+          continue;
+        }
+      }
+      alanlar.push({ ad: el.name, deger: el.value });
+    }
+    const yedek: FormYedek = { yol: window.location.pathname, an: Date.now(), alanlar };
+    sessionStorage.setItem(FORM_ANAHTAR, JSON.stringify(yedek));
+  } catch {
+    /* saklanamadıysa gönderim yine sürer */
+  }
+}
+
+/** Hata ekranı ya da sürüm koruması yenilemeden önce çağırır. */
+export function geriDoldurmaIste() {
+  try {
+    sessionStorage.setItem(GERI_ANAHTAR, String(Date.now()));
+  } catch {
+    /* yok */
+  }
+}
+
+function degerYaz(el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, deger: string) {
+  // React kontrollü alanlar: yerel setter + input/change olayı
+  const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(el, deger);
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+function formuGeriDoldur(yol: string) {
+  let yedek: FormYedek | null = null;
+  try {
+    const istek = Number(sessionStorage.getItem(GERI_ANAHTAR) || 0);
+    if (!istek || Date.now() - istek > FORM_OMUR_MS) return;
+    yedek = JSON.parse(sessionStorage.getItem(FORM_ANAHTAR) || "null") as FormYedek | null;
+    sessionStorage.removeItem(GERI_ANAHTAR);
+    if (!yedek || yedek.yol !== yol || Date.now() - yedek.an > FORM_OMUR_MS) return;
+  } catch {
+    return;
+  }
+  const form = document.querySelector("form");
+  if (!form || !yedek) return;
+  const bul = (ad: string) => Array.from(form.elements).filter((e) => (e as HTMLInputElement).name === ad) as (HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement)[];
+  // Önce seçimler (ör. "Yeni firma" seçilince firma adı kutusu açılır), sonra kalan alanlar
+  const secimler = yedek.alanlar.filter((a) => bul(a.ad)[0] instanceof HTMLSelectElement);
+  const digerleri = yedek.alanlar.filter((a) => !(bul(a.ad)[0] instanceof HTMLSelectElement));
+  for (const a of secimler) for (const el of bul(a.ad)) degerYaz(el, a.deger);
+  setTimeout(() => {
+    for (const a of digerleri) {
+      for (const el of bul(a.ad)) {
+        if (el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio")) {
+          if (el.value === a.deger && el.checked !== Boolean(a.isaret)) el.click();
+        } else if (el.value !== a.deger) {
+          degerYaz(el, a.deger);
+        }
+      }
+    }
+    duyur("Uygulama güncellendi. Yazdıkların duruyor, kontrol edip Kaydet'e tekrar bas.");
+  }, 250);
+}
+
+function duyur(metin: string) {
+  try {
+    const kutu = document.createElement("div");
+    kutu.setAttribute("role", "status");
+    kutu.textContent = metin;
+    Object.assign(kutu.style, {
+      position: "fixed",
+      left: "50%",
+      top: "calc(12px + env(safe-area-inset-top))",
+      transform: "translateX(-50%)",
+      zIndex: "400",
+      maxWidth: "92vw",
+      background: "#166534",
+      color: "#fff",
+      fontWeight: "700",
+      fontSize: "14px",
+      padding: "10px 16px",
+      borderRadius: "14px",
+      boxShadow: "0 8px 24px rgba(0,0,0,.2)",
+    } as Partial<CSSStyleDeclaration>);
+    document.body.appendChild(kutu);
+    setTimeout(() => kutu.remove(), 7000);
+  } catch {
+    /* yok */
+  }
 }
