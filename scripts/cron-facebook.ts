@@ -674,19 +674,8 @@ async function oturumUyarisi(mesaj: string): Promise<void> {
 }
 
 async function yasOkumaUyarisi(toplam: number, belirsiz: number): Promise<void> {
+  // 14.12: yalnız log — kullanıcıya iş yaramayan teknik uyarı gitmesin (Telegram yalnız gerçek arıza için)
   console.warn(`[facebook] kart yaşı okunamıyor: ${belirsiz}/${toplam} belirsiz`);
-  const { gun } = trTarihSaat();
-  const k = await prisma.ayar.findUnique({ where: { anahtar: YAS_UYARI_ANAHTAR } });
-  if (k?.deger === gun) return;
-  await ayarKaydet(YAS_UYARI_ANAHTAR, gun);
-  const { bilgiBildir } = await import("@/lib/bildirim/gonder");
-  await bilgiBildir(
-    "FB yaş okuma bozuk",
-    `Bu turda ${toplam} Facebook kartının ${belirsiz} tanesinin yaşı okunamadı. Eski/sabitlenmiş gönderiler yalnız 24 saatlik görülen listesiyle eleniyor; facebook.ts kart yaşı okuma kontrol edilmeli.`,
-    "/ayarlar#facebook",
-    undefined,
-    true
-  );
 }
 
 async function main() {

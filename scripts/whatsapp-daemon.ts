@@ -1072,6 +1072,12 @@ const cozulemeyenler = new Map<string, number>();
 let sonGrupMesaji = Date.now();
 let kisitBildirildi = false;
 let kisitDenemesi = 0;
+/** Açılamadan art arda kopma sayısı: 5 sn'de bir sonsuz deneme WhatsApp'ta şüphe çeker → artan bekleme (en çok 15 dk). */
+let ardisikKopma = 0;
+function kopmaBeklemesi(n: number): number {
+  if (n <= 1) return 5000;
+  return Math.min(15 * 60 * 1000, 5000 * 2 ** (n - 1));
+}
 const SESSIZLIK_MS = Number(process.env.WA_SESSIZLIK_DK || 10) * 60 * 1000;
 /** Çoklu fotoğraf albümünde 1. mesajdaki telefonu 2 dk boyunca aynı gönderenin numarasız 2./3. görseline miras ver. */
 const sonGonderenTel = new Map<string, { tel: string; ms: number }>();
@@ -1471,6 +1477,7 @@ Yük ekranını aç, QR'ı telefondan okut.`).catch(() => null);
       eslemeKoduSayisi = 0;
       kisitBildirildi = false;
       kisitDenemesi = 0;
+      ardisikKopma = 0;
       kanalAbone.clear();
       await waQrYaz(null);
       log("Bağlandı.");
@@ -1594,10 +1601,14 @@ Yük ekranını aç, QR'ı telefondan okut.`).catch(() => null);
         setTimeout(() => void baglan(), dk * 60 * 1000);
         return;
       } else {
-        log(`Bağlantı kapandı (kod=${kod ?? "-"}); yeniden bağlanılıyor.`);
+        if (kod !== DisconnectReason.restartRequired) ardisikKopma += 1;
+        const geri = kod === DisconnectReason.restartRequired ? bekle : kopmaBeklemesi(ardisikKopma);
+        log(`Bağlantı kapandı (kod=${kod ?? "-"}); ${Math.round(geri / 1000)} sn sonra yeniden bağlanılıyor (art arda ${ardisikKopma}).`);
         if (state.creds.registered && kod !== DisconnectReason.restartRequired) {
           durumAyarla("KOPTU", `Bağlantı koptu (kod=${kod ?? "-"}), yeniden bağlanıyor`);
         }
+        setTimeout(() => void baglan(), geri);
+        return;
       }
       setTimeout(() => void baglan(), bekle);
     }

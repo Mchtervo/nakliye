@@ -12,7 +12,7 @@ export type NabizDurum = "BAGLI" | "KOPTU" | "OTURUM_KAPANDI" | "ESLEME_BEKLIYOR
 /** bas: bu duruma geçilen an (kısa kopmaları uyarıdan ayırmak için) */
 export type Nabiz = { durum: NabizDurum; zaman: string; not?: string; bas?: string };
 /** WhatsApp bağlantıyı ~50 dk'da bir kesip yeniliyor; okuyucu saniyeler içinde döner. Bundan kısa kopma uyarı değildir. */
-const KISA_KOPMA_MS = 5 * 60 * 1000;
+const KISA_KOPMA_MS = 15 * 60 * 1000; // 14.12: kısa kopmalarda Telegram susmalı (kullanıcı bıktı)
 const durumBaslangici = new Map<DaemonAdi, { durum: NabizDurum; bas: string }>();
 
 /** Bu süredir nabız yoksa daemon ölü sayılır (servis durmuş / çökmüş). */
