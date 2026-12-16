@@ -4,7 +4,7 @@
  * o konuda son günlerde topluluklarda çıkan YENİ uygulama / özellik / kod / görsel işler aranır,
  * "kim ne yapmış, bize nerede yarar" diye fikir olarak eklenir (tekrar eden linkler zaten atılır).
  *
- * Liste: ILHAM_DIR/takip-konulari.json — biten her istek (istekler.json) kendiliğinden eklenir.
+ * Liste: ILHAM_DIR/takip-konulari.json — patronun biten her isteği kendiliğinden eklenir (kimden:"claude" olanlar eklenmez).
  * Bir konuyu durdurmak için o kayıtta "aktif": false yap.
  */
 import { spawnSync } from "child_process";
@@ -56,6 +56,9 @@ async function main() {
   const bilinen = new Set(liste.map((x) => x.kaynak));
   for (const is of await ilhamIstekleri()) {
     if (is.durum !== "bitti" || !is.konu || bilinen.has(is.id)) continue;
+    // Yalnız patronun panelden verdiği konular sürekli takibe girer; Claude/betik kuyruğa koyduysa
+    // (kimden: "claude") tek seferlik araştırılır, her gün tekrar taranmaz (2026-12-14 patron şikâyeti).
+    if ((is as { kimden?: string }).kimden === "claude") continue;
     liste.push({
       id: `tk-${is.id}`,
       baslik: kisaBaslik(String(is.konu)),

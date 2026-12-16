@@ -65,7 +65,16 @@ export type IlhamFikir = {
   parali?: boolean;
   /** Paralı ürünün aynısını kendimiz nasıl yaparız (açık kaynak + API + süre) */
   kendimiz_yapariz?: string;
+  /** Para / fırsat: paylaşımdaki gelir ya da müşteri iddiası ("ayda $4k MRR") */
+  gelir_iddiasi?: string;
+  /** Gelir iddiasının kanıt linki; yoksa iddia "doğrulanmamış" sayılır */
+  gelir_kanit?: string;
+  /** Tahmini kurulum + aylık maliyet (firsat fikirleri) */
+  maliyet?: string;
 };
+
+/** Sünnet / ibadet içerikli fikir mi? (bunlar "yeniurun"a değil "sunnet" projesine gider) */
+const SUNNET_DESEN = /s[üu]nnet|sunnah|ibadet|namaz|hadis(?!e)|hadith|zikir|zikr|dhikr|tesbih|tasbih|kur['’]an|quran|qur'an|ramazan|ramadan|islami|islamic|muslim|müslüman|salah\b|dua ezber|adhan|ezan vakt/i;
 
 export type IlhamOy = "begen" | "begenme" | "yap";
 
@@ -315,10 +324,28 @@ export async function ilhamEkle(ham: unknown[], tur: Omit<IlhamTur, "adet">): Pr
       parali: parali || undefined,
       kendimiz_yapariz: kendimiz || undefined,
       projeler: (() => {
-        const l = Array.isArray(o.projeler) ? o.projeler.map((e) => metin(e, 20).toLowerCase()).filter((e) => projeAnahtar.has(e)) : [];
+        let l = Array.isArray(o.projeler) ? o.projeler.map((e) => metin(e, 20).toLowerCase()).filter((e) => projeAnahtar.has(e)) : [];
+        // Sünnet ayrımı: sünnet takip konusu ya da sünnet / ibadet içerikli fikir "yeniurun" / "genel"e değil "sunnet"e
+        if (projeAnahtar.has("sunnet")) {
+          const sunnetKonu = /s[üu]nnet/i.test(tur.konu ?? "");
+          const sunnetMetin = SUNNET_DESEN.test(`${baslik} ${metin(o.ne_yapmislar, 900)}`);
+          if (sunnetKonu || (sunnetMetin && (l.includes("yeniurun") || l.includes("genel") || !l.length))) {
+            l = ["sunnet", ...l.filter((e) => e !== "yeniurun" && e !== "genel" && e !== "sunnet")];
+          }
+        }
         return l.length ? [...new Set(l)].slice(0, 4) : ["genel"];
       })(),
     };
+    // Para / fırsat: gelir iddiası + kanıt linki (yoksa "doğrulanmamış iddia")
+    const gelir = metin(o.gelir_iddiasi, 160);
+    const kanit = metin(o.gelir_kanit, 500);
+    if (gelir) {
+      f.gelir_iddiasi = gelir;
+      if (/^https:\/\/\S+$/i.test(kanit)) f.gelir_kanit = kanit;
+      else if (!/doğrulanmamış/i.test(gelir)) f.gelir_iddiasi = `${gelir} (doğrulanmamış iddia)`.slice(0, 180);
+    }
+    const maliyet = metin(o.maliyet, 200);
+    if (maliyet) f.maliyet = maliyet;
     const t = metin(o.tema, 30).toLowerCase();
     f.tema = TEMA_KODLARI.includes(t) && t !== "diger" ? t : temaBul(f);
     yeni.push(f);

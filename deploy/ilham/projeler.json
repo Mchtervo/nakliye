@@ -225,6 +225,61 @@
     "teknoloji": "Claude Code ajanları, Blender (MCP), Higgsfield, Seedance 2.5, Kling, Veo, GPT Image / Nano Banana, After Effects / Premiere MCP, ElevenLabs, Remotion"
   },
   {
+    "anahtar": "sunnet",
+    "ad": "Sünnet Takip (aile ibadet PWA)",
+    "ikon": "📿",
+    "renk": "#65a30d",
+    "ozet": "Aile içi kullanım için telefona kurulan, internetsiz çalışan sünnet / ibadet takip uygulaması (PWA): Peygamber Efendimizin (s.a.v.) günlük sünnetlerini öğretir, her gün uygulatıp alışkanlığa çevirir. Hadis kaynağı doğrulanmadan içerik gösterilmez. Satış ürünü DEĞİL, aile içi. Sünnet, ibadet, namaz, hadis, zikir, dua, Kur'an takibi içerikli her fikir buraya.",
+    "ozellikler": [
+      "Günlük sünnet işaretleme, seriler ve özetler, kademeli ilerleme",
+      "Namaz vakitlerine göre hatırlatma (Diyanet vakitleri, Ankara), 5 vakit 'kılındı' işareti",
+      "Tesbihat / zikirmatik (33-33-33+1), namaz sonrası / sabah / akşam 'sırayla oku'",
+      "Her sünnet için hadis meali ve kaynağı (sunnah.com doğrulamalı, yönetici onayı)",
+      "Kur'an sayfa takibi (hatim 604), dua ezberi aralıklı tekrar, haftalık ve 40 günlük hedefler",
+      "Aile görünümü (aile kodu ile üyelik, yönetici günlük işaretleri görür), gün sonu muhasebesi",
+      "Web push bildirimi, internetsiz çalışma"
+    ],
+    "dertler": [
+      "hadis kaynağının doğru olması (uydurma kabul edilemez)",
+      "alışkanlığı sürdürmek (seri bozulmasın)",
+      "aileyi birlikte motive etmek",
+      "bildirimlerin telefonda güvenilir çalışması",
+      "sunucuda az bellekle çalışması"
+    ],
+    "teknoloji": "PWA (service worker, internetsiz), Node.js, SQLite, web push, Linux VPS (systemd, nginx)"
+  },
+  {
+    "anahtar": "firsat",
+    "ad": "Para ve fırsat: yapay zekâyla para kazanan küçük işler",
+    "ikon": "💰",
+    "renk": "#16a34a",
+    "ozet": "Sosyal medyada (X, Threads, Show HN, Product Hunt, Reddit) 'şunu kurdum, şu kadar kazanıyor / müşterim var' diye paylaşılan, yapay zekâ araçları birleştirilerek yapılmış ürün, hizmet ve küçük işler. Amaç: Türkiye'de bizim kurup satabileceğimiz para fikirleri. Öncelik: emlak, araç kiralama, düğün / foto-video, nakliye, yerel küçük işletme, ajans hizmeti.",
+    "ozellikler": [],
+    "dertler": [
+      "gerçekten para kazanan (gelir kanıtlı) örnek bulmak",
+      "gelir iddiasını doğrulamak (kanıtsız iddiayı ayırmak)",
+      "Türkiye'ye ve bizim sektörlere uyarlamak",
+      "düşük maliyetle hızlı kurmak"
+    ],
+    "teknoloji": "Claude Code, n8n / otomasyon, sesli asistan, WhatsApp / Instagram, görsel-video yapay zekâları"
+  },
+  {
+    "anahtar": "disdeposu",
+    "ad": "Diş deposu (dental malzeme satıcısı)",
+    "ikon": "🦷",
+    "renk": "#0ea5e9",
+    "ozet": "Diş hekimlerine büyük-küçük alet, cihaz ve sarf malzemesi satan diş deposu (yeni müşteri adayı). Ona web sitesi/e-ticaret, özel panel ve programlar, reklam görselleri, kreatifler ve sosyal medya çekimleri yapacağız.",
+    "ozellikler": [],
+    "dertler": [
+      "diş hekimine online sipariş ve tekrar sipariş",
+      "binlerce ürünlü katalog ve stok",
+      "kliniklere özel fiyat/cari takibi",
+      "marka bilinirliği ve sosyal medya",
+      "ürün görseli ve reklam kreatifi"
+    ],
+    "teknoloji": "web sitesi/B2B e-ticaret, yönetim paneli, WhatsApp sipariş, yapay zekâ ürün görseli, motion/reels"
+  },
+  {
     "anahtar": "genel",
     "ad": "Genel / yeni fikir",
     "ikon": "✨",

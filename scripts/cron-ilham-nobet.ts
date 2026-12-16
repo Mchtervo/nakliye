@@ -32,7 +32,7 @@ const X_ARAMALAR = [
 ];
 const THREADS_ARAMALAR = ["claude code", "ai agent", "chatgpt", "gemini ai", "ai automation", "vibe coding", "yapay zeka", "built with ai", "ai video", "n8n otomasyon"];
 /** Vitrin (patron örnekleri: Claude ile 3D ev sitesi, Blender MCP, AI moda videosu…): en çok beğenilenler ("top") aranır */
-const THREADS_VITRIN = ["how I build with claude", "claude did this", "blender mcp", "three.js ai", "3d website claude", "ai website design", "floor plan 3d ai", "ai fashion video", "ai product video", "ai art", "made with ai", "claude fable", "gemini neon", "vibe coded app", "ai dashboard", "claude video edit", "edited by claude", "motion design ai", "product demo video", "launch video breakdown", "remotion video", "after effects ai", "reels edit ai", "ai render 3ds max", "sketch to render ai", "made with claude animation", "bento grid fable", "I built this with ai", "ai generated website", "ai ui design", "ai animation", "ai commercial", "ai automation workflow", "ai agent built", "before after ai", "raw vs edited", "prompt in comments", "made this with claude", "made this with gemini", "made this with chatgpt", "ai 3d model", "ai interior design", "ai architecture", "ai product photography", "product photo to studio ai", "furniture render ai", "ai furniture photo", "webar furniture", "ar product placement web", "3d product configurator", "three.js configurator", "model-viewer ar", "gaussian splat website", "scroll animation website gsap", "meta ads creative ai", "ai ad creatives", "corporate video ai", "factory brand film", "blender to seedance", "seedance 2.5 reference", "higgsfield blender", "ai commercial workflow", "ai ad film breakdown", "claude code video agent", "viral content agent", "ai scriptwriter agent", "youtube automation claude", "remotion cinematic", "drone commercial script", "ai storyboard to video", "ai hack", "ai tips and tricks", "ai side project", "I automated my business", "ai for small business", "open source ai app", "built this weekend ai", "ai tool I made", "yapay zeka ile yaptım", "yapay zeka uygulama yaptım"];
+const THREADS_VITRIN = ["how I build with claude", "claude did this", "blender mcp", "three.js ai", "3d website claude", "ai website design", "floor plan 3d ai", "ai fashion video", "ai product video", "ai art", "made with ai", "claude fable", "gemini neon", "vibe coded app", "ai dashboard", "claude video edit", "edited by claude", "motion design ai", "product demo video", "launch video breakdown", "remotion video", "after effects ai", "reels edit ai", "ai render 3ds max", "sketch to render ai", "made with claude animation", "bento grid fable", "I built this with ai", "ai generated website", "ai ui design", "ai animation", "ai commercial", "ai automation workflow", "ai agent built", "before after ai", "raw vs edited", "prompt in comments", "made this with claude", "made this with gemini", "made this with chatgpt", "ai 3d model", "ai interior design", "ai architecture", "ai product photography", "product photo to studio ai", "furniture render ai", "ai furniture photo", "webar furniture", "ar product placement web", "3d product configurator", "three.js configurator", "model-viewer ar", "gaussian splat website", "scroll animation website gsap", "meta ads creative ai", "ai ad creatives", "corporate video ai", "factory brand film", "blender to seedance", "seedance 2.5 reference", "higgsfield blender", "ai commercial workflow", "ai ad film breakdown", "claude code video agent", "viral content agent", "ai scriptwriter agent", "youtube automation claude", "remotion cinematic", "drone commercial script", "ai storyboard to video", "ai hack", "ai tips and tricks", "ai side project", "I automated my business", "ai for small business", "open source ai app", "built this weekend ai", "ai tool I made", "yapay zeka ile yaptım", "yapay zeka uygulama yaptım", "build in public ai", "ai side project revenue", "ai agency clients", "first paying customer ai", "yapay zeka ile para kazandım"];
 // Kısa kelimeler TAM kelime ("ai" → "said" değil), uzunlar kök
 const KONU = /\b(ai|a\.i|llm|llms|mcp|gpt|gpts|n8n|veo|sora|flux|grok|qwen|kimi|codex|cursor|claude|fable|astra|blender|three\.?js|webgl|webxr|gsap|spline|splat\w*|configurator|nano ?banana|seedance|higgsfield|hyperframes|chatgpt|openai|gemini|deepseek|kling|runway|midjourney|elevenlabs|remotion|seedance|agents?|agentic|ajan|vibe[- ]?cod\w*|yapay zek\w*|otomasyon|automation|automate[ds]?)\b/i;
 const YAS_SAAT = 48; // bundan eski paylaşım alınmaz (profil sabitleri, eski Threads sonuçları)
@@ -89,6 +89,9 @@ async function main() {
     ...(hesaplar.length ? [`https://x.com/${hesaplar[(n.tur * 2) % hesaplar.length]}`] : []),
     ...(hesaplar.length > 1 ? [`https://x.com/${hesaplar[(n.tur * 2 + 1) % hesaplar.length]}`] : []),
   ];
+  // 2026-12-15 hesap koruma: X engel (403) verdiyse 24 saat X'e HİÇ gidilmez (her 10 dk ret = hesabı işaretletir)
+  const xEngel = (n as { xEngel?: string }).xEngel;
+  if (xEngel && Date.now() - new Date(xEngel).getTime() < 24 * 3600e3) { xSayfalar.length = 0; durum.push("x:bekleme24s"); }
   // Threads: bir tur arama, bir tur takip listesindeki bir hesabın profili
   // Her tur: 1 vitrin araması (en beğenilenler) + sırayla 1 normal arama ya da takip listesinden 1 hesap
   const threadsSayfalar = [
@@ -108,7 +111,12 @@ async function main() {
 
     for (const adres of xSayfalar) {
       try {
-        await sayfa.goto(adres, { waitUntil: "domcontentloaded", timeout: 30000 });
+        const yanit = await sayfa.goto(adres, { waitUntil: "domcontentloaded", timeout: 30000 });
+        // X (Cloudflare) başsız tarayıcıya 403 veriyor (2026-12-13 teşhis: oturumsuz da 403) — boşuna bekleme, durumu açık yaz
+        if (yanit?.status() === 403 || /\/account\/access/.test(sayfa.url())) {
+          durum.push("x:engel403");
+          break;
+        }
         await sayfa.waitForSelector('article[data-testid="tweet"]', { timeout: 15000 }).catch(() => null);
         if (/\/login|\/i\/flow|\/account\/access/.test(sayfa.url())) {
           durum.push("x:dustu");
@@ -136,7 +144,12 @@ async function main() {
         }
         durum.push(`x:${l.length}`);
       } catch (e) {
-        durum.push(`x:hata ${e instanceof Error ? e.message.slice(0, 60) : ""}`);
+        const m = e instanceof Error ? e.message : "";
+        if (/ERR_HTTP_RESPONSE_CODE_FAILURE/.test(m)) {
+          durum.push("x:engel403");
+          break;
+        }
+        durum.push(`x:hata ${m.slice(0, 60)}`);
       }
       await sayfa.waitForTimeout(2000 + Math.random() * 3000);
     }
@@ -189,6 +202,7 @@ async function main() {
   n.gorulen = [...gorulen].slice(-4000);
   n.son = simdi;
   n.sonDurum = durum.join(" ");
+  if (durum.includes("x:engel403")) (n as { xEngel?: string }).xEngel = simdi;
   // Çok etkileşim alan yapay zekâ paylaşımlarının sahiplerini aday olarak takibe al (tur başına en fazla 3)
   const adaylar = yeni
     .filter((p) => p.begeni >= 1000 && p.metin.length >= 80)

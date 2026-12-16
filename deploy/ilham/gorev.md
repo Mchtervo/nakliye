@@ -152,6 +152,23 @@ ses getiren ürünler: X'te "$… MRR / aylık gelir" paylaşımları, Product H
 (https://www.producthunt.com — tarayıcıyla), Indie Hackers, "I built … with Claude" hikâyeleri. Ne yapıyor, nasıl
 para kazanıyor, nasıl yapılmış ve **Türkiye'de / bizim sektörlerde benzeri yapılabilir mi** — `projeler`: "yeniurun".
 
+**💰 H) PARA VE FIRSAT GÖZÜ (her turda en az 2, varsa) — `projeler`: "firsat":** Sosyal medyada (X, Threads, Show HN,
+Product Hunt, Reddit r/SideProject · r/Entrepreneur · r/SaaS, Indie Hackers) "şunu kurdum / yaptım, ayda şu kadar kazanıyor,
+ilk müşterimi aldım, X ödeyen müşterim var" diye paylaşılan, yapay zekâ araçlarını BİRLEŞTİREREK yapılmış ürün, hizmet ve
+küçük işler. Öncelik sırası: emlak, araç kiralama, düğün / foto-video, nakliye, yerel küçük işletme (berber, klinik, restoran,
+oto galeri…), ajans hizmeti. Arama terimleri: "MRR", "$/mo", "paying customers", "first customer", "made $", "side project",
+"#buildinpublic", "indie hacker", "AI agency", "real estate AI", "AI for car rental", "AI wedding", "AI receptionist revenue".
+Her fikirde: `ne_yapmislar` = NE yapmış ve KİM (hesap / kişi, link `paylasim` ya da `url`'de); `gelir_iddiasi` = paylaşımdaki
+gelir / müşteri iddiası ("ayda $4k MRR", "12 ödeyen müşteri") — yoksa boş; `gelir_kanit` = iddiayı destekleyen link (Stripe /
+gelir ekran görüntüsü olan paylaşım, IndieHackers / TrustMRR sayfası, vaka çalışması) — yoksa boş bırak, sistem "kanıtsız"
+yazar; `bize_fikir` = Türkiye'de bize NASIL uyar (hangi sektör, kime satarız, fiyat); `maliyet` = tahmini kurulum + aylık
+maliyet (API, araç, süre). Gelir rakamını süsleme, uydurma; "iddia ediyor" diye yaz. Etiketlere "para fikri" ekle.
+Tema genelde `para-urun`.
+
+**🕌 SÜNNET AYRIMI (SERT):** Sünnet, ibadet, namaz, hadis, zikir, tesbih, dua, Kur'an, Ramazan, İslami alışkanlık takibi
+içerikli her fikir `projeler`: "sunnet" (Sünnet Takip, aile ibadet PWA) olsun — "yeniurun"a ya da "genel"e YAZMA. Bu proje
+para / satış projesi değildir.
+
 **E) Yapay zekâ çalışanları / iş asistanları (her turda en az 2):** İnsanların kendi işi için kurduğu, işi
 fiilen YAPAN asistanlar: telefonla arayan / gelen aramayı karşılayan sesli asistan (randevu, sipariş, teklif),
 müşteriye WhatsApp / Instagram / e-postadan yazan satış ve takip asistanı, teklif / fatura / evrak hazırlayan,
@@ -341,6 +358,9 @@ Cevabının SONUNDA, başka hiçbir şey yazmadan, tek bir ```json kod bloğu ve
       "sure": "1 saat | yarım gün | 1 gün | 2-3 gün | 1 hafta",
       "parali": false,
       "kendimiz_yapariz": "parali=true ise ZORUNLU: aynısını kendimiz nasıl yaparız (açık kaynak + API + maliyet + kaç gün); değilse boş",
+      "gelir_iddiasi": "paylaşımda gelir / müşteri iddiası varsa aynen (ör. 'ayda $4k MRR', '12 ödeyen müşteri'); yoksa boş",
+      "gelir_kanit": "gelir iddiasını destekleyen link (gelir ekran görüntülü paylaşım, IndieHackers / TrustMRR sayfası); yoksa boş",
+      "maliyet": "firsat fikirlerinde tahmini kurulum + aylık maliyet (ör. '2 gün iş, ayda ~$30 API'); değilse boş",
       "etiketler": ["maliyet", "otomasyon", "müşteri", "satış"]
     }
   ]
@@ -355,7 +375,8 @@ fikirlerin en az yarısı Claude DIŞI yapay zekâlar / araçlar olsun (ChatGPT/
 açık kaynak modeller, video/görsel/ses modelleri). "Kodla video / Remotion / animasyon skill" temasından turda en fazla 1 fikir.
 **Tazelik kuralı:** GitHub projesi son 30 günde açılmış ya da son 7 günde büyük güncelleme almış olmalı; daha eskileri sistem
 zaten otomatik atıyor, boşuna getirme.
-`projeler`: yukarıdaki proje anahtarlarından (yukavci, redmedya, mertcanfilo, tft, nobetci, viral, yeniurun, ajans, kuruyemis, reklamfilm, genel) bir veya birkaçı.
+`projeler`: yukarıdaki proje anahtarlarından (yukavci, redmedya, mertcanfilo, tft, nobetci, viral, yeniurun, ajans, kuruyemis, reklamfilm, sunnet, firsat, genel) bir veya birkaçı.
+Sünnet / ibadet / namaz / hadis / zikir içerikli fikir → yalnız "sunnet" (asla "yeniurun"). Gelir iddialı "şunu kurdum, şu kadar kazanıyor" örnekleri → "firsat".
 `bize_fikir` içinde hangi projeye NE ekleneceğini açıkça yaz ("Mertcan Filo'ya şunu ekleriz: ...").
 `nasil`: bizim projede uygulamak için 3-5 kısa, somut adım (hangi ekran / hangi özellik değişir).
 `sure`: Claude Code ile yapılırsa yaklaşık ne kadar sürer.

@@ -24,14 +24,37 @@ async function main() {
   const liste = hafta
     .map((f) => `- [${f.kategori}] ${f.baslik} (fayda ${f.fayda}, zorluk ${f.zorluk}, ${fikirProjeleri(f).join("/")}${f.oy ? `, patron: ${f.oy}` : ""}) ${f.url}\n  ${f.bize_fikir.slice(0, 300)}`)
     .join("\n");
+  // 💰 Para ve fırsat gözü: "firsat" projesine ya da para-urun temasına düşen fikirler (gelir kanıtıyla)
+  const para = hafta
+    .filter((f) => fikirProjeleri(f).includes("firsat") || f.tema === "para-urun" || f.gelir_iddiasi)
+    .filter((f) => !fikirProjeleri(f).includes("sunnet"))
+    .sort((a, b) => b.fayda - a.fayda)
+    .slice(0, 12);
+  const paraListe = para
+    .map((f) => {
+      const kim = f.paylasim || f.url;
+      const kanit = f.gelir_kanit ? f.gelir_kanit : "kanıtsız";
+      return `- ${f.baslik} | kim / link: ${kim}${f.paylasim && f.url !== f.paylasim ? ` (kaynak: ${f.url})` : ""}
+  ne yapmış: ${f.ne_yapmislar.slice(0, 280)}
+  gelir iddiası: ${f.gelir_iddiasi || f.etki || "yok"} | gelir kanıtı: ${kanit}
+  bize: ${f.bize_fikir.slice(0, 260)} | sektör: ${f.sektor || "-"} | maliyet: ${f.maliyet || f.kendimiz_yapariz?.slice(0, 120) || "-"} | süre: ${f.sure || "-"}`;
+    })
+    .join("\n");
   const istem = `Sen patronun "ikinci beyni"sin. Aşağıda İlham Perisi'nin bu hafta bulduğu ${hafta.length} fikir var.
-Türkçe, sade esnaf diliyle, tek sayfalık "Haftanın efsaneleri" raporu yaz (markdown, en fazla ~450 kelime):
+Türkçe, sade esnaf diliyle, tek sayfalık "Haftanın efsaneleri" raporu yaz (markdown, en fazla ~700 kelime):
 1. **Bu hafta dünya nereye gitti:** 3-4 madde (yapay zekâda öne çıkan akım).
 2. **Haftanın en iyi 10'u:** her biri tek satır — ne + neden önemli (linkle).
 3. **Önce bunu yapalım:** projelerimiz için en kazançlı 3 iş, hangi projeye, tahmini süre. Patronun "yap" dediklerine öncelik ver.
-Sadece aşağıdaki listeye dayan, uydurma.
+4. **💰 Para fikirleri:** yalnız aşağıdaki "Para ve fırsat" listesinden en iyi 3-6 madde. Her madde: ne yapmış · kim (link) ·
+   gelir kanıtı (kanıt linki varsa link, yoksa açıkça "kanıtsız") · Türkiye'de bize nasıl uyar (hangi sektör: emlak, araç kiralama,
+   düğün / foto-video, nakliye, yerel işletme, ajans) · tahmini maliyet. Gelir rakamını süsleme; kanıtsızsa "iddia" de.
+   Liste boşsa "Bu hafta gelir kanıtlı para fikri gelmedi." yaz.
+Sadece aşağıdaki listelere dayan, uydurma.
 
-${liste}`;
+${liste}
+
+## Para ve fırsat listesi (${para.length})
+${paraListe || "(boş)"}`;
   const calisma = path.join(ILHAM_DIR, "calisma");
   mkdirSync(calisma, { recursive: true });
   const cikti = await new Promise<string>((coz) => {

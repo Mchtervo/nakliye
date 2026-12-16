@@ -42,7 +42,7 @@ export const TEMALAR: IlhamTema[] = [
   { kod: "arac-kiralama", ad: "Araç kiralama", renk: "#7c3aed", kelimeler: ["car rental", "arac kiralama", "rent a car", "rental", "hasar tespit", "damage detection", "filo kiralama"] },
   { kod: "dugun-foto", ad: "Düğün & fotoğraf", renk: "#be185d", kelimeler: ["dugun", "wedding", "gelin", "culling", "nisan", "dugun fotograf", "wedding photo", "fotografci", "photographer"] },
   { kod: "3d-mekan", ad: "3D, AR & sanal tur", renk: "#059669", kelimeler: ["3d", "gaussian", "splat", "nerf", "ar", "vr", "sanal tur", "mimar", "emlak", "real estate", "interior", "mobilya", "ic mimari"] },
-  { kod: "para-urun", ad: "Para kazanan ürünler", renk: "#16a34a", kelimeler: ["mrr", "gelir", "revenue", "saas", "startup", "abonelik", "per month", "aylik"] },
+  { kod: "para-urun", ad: "Para kazanan ürünler", renk: "#16a34a", kelimeler: ["mrr", "arr", "gelir", "revenue", "saas", "startup", "abonelik", "per month", "aylik", "$/mo", "/month","paying customer", "paying users", "first customer", "first sale", "made $", "making $", "side project", "build in public", "buildinpublic", "indie hacker", "bootstrapped", "solopreneur", "ai agency", "kazandim", "kazaniyor", "kazanc", "musterim", "ilk musteri", "ayda", "para kazan", "para fikri"] },
   { kod: "diger", ad: "Diğer", renk: "#64748b", kelimeler: [] },
 ];
 

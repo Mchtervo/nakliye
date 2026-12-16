@@ -108,8 +108,21 @@ const TOHUM: SosyalHafiza = {
     { metin: "#nanobanana", puan: 3 },
     { metin: "AI commercial", puan: 4 },
     { metin: "lip sync AI", puan: 3 },
+    // Para ve fırsat gözü (firsat): "şunu kurdum, şu kadar kazanıyor" paylaşımları — yalnız arama terimi, hesap adı değil
+    ...["MRR", "paying customers", "first customer", "indie hacker", "#indiehackers", "AI agency", "real estate AI", "side project", "$/mo"].map((metin) => ({ metin, puan: 4 })),
   ],
 };
+
+/** Para / fırsat aramaları: puan sıralamasından bağımsız, her turun istemine girer. */
+export const PARA_ARAMALARI = [
+  '#buildinpublic ("MRR" OR "$/mo" OR "paying customers")',
+  '"first customer" (AI OR agent OR automation)',
+  '"made $" ("side project" OR "built with AI" OR "vibe coded")',
+  '"indie hacker" AI revenue',
+  '"AI agency" (clients OR "per month" OR MRR)',
+  '"real estate AI" (built OR clients OR revenue)',
+  '(AI OR "voice agent" OR chatbot) ("car rental" OR wedding OR photographer OR trucking OR "local business") (clients OR revenue OR MRR)',
+];
 
 export async function sosyalHafizaOku(): Promise<SosyalHafiza> {
   let h: SosyalHafiza;
@@ -227,5 +240,8 @@ export async function sosyalIstemMetni(tur: number): Promise<string> {
     ``,
     `**Öğrenilmiş etiketler / konular (aramalarda kullan; X'te min_faves ile, Threads'te serp_type=recent):**`,
     etiket.map((e) => e.metin).join(", "),
+    ``,
+    `**Para ve fırsat aramaları (firsat projesi — gelir / müşteri iddialı "şunu kurdum" paylaşımları; X'te min_faves:50 ile):**`,
+    PARA_ARAMALARI.join(" · "),
   ].join("\n");
 }
