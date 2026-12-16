@@ -93,3 +93,11 @@ GUVENLI=/home/yukavci/muhasebbe/deploy/cron/_guvenli.sh
 10 5 * * * /bin/bash $GUVENLI ilham-radar-gunluk.sh
 # Radar "Şimdi tara" kuyruğu — 5 dakikada bir (kuyruk boşsa hemen çıkar)
 */5 * * * * /bin/bash $GUVENLI ilham-radar.sh
+# Peri köprüleri ve Büyük İş Radarı (betikler repo dışında: /home/yukavci/ilham/...; 17.12'de deploy crontab'ı
+# ezince silinmişlerdi, bu yüzden buraya yazıldı)
+# X köprüsü: X linklerini HN/AINews'ten bulur, gömme hizmetinden okur → nöbet kuyruğu
+35 9,13,17,21 * * * /bin/bash /home/yukavci/ilham/x-kopru/calis.sh
+# YouTube köprüsü: bu hafta en çok izlenen yapay zekâ deneme/demo videoları (girişsiz) → nöbet kuyruğu
+5 8,12,16,20 * * * /bin/bash /home/yukavci/ilham/yt-kopru/calis.sh
+# Büyük İş Radarı: konular.json sırasıyla (belediye, müteahhit, emlak, Vay avı, Uyarla avı...) saatte bir
+25 8-23 * * * /bin/bash /home/yukavci/ilham/buyuk-is/calis.sh
