@@ -799,6 +799,38 @@ async function akisKartlariniOku(
           .map((x) => {
             const yorumMu = (el: any) =>
               Boolean(el?.closest?.("[aria-label*='yorum' i], [aria-label*='comment' i], form"));
+            // innerText, çizilmemiş (ekran dışı) kutuda textContent gibi davranıp satır sonlarını yutuyor:
+            // "ANKARA > SAMSUN TIR ANKARA > İST GÖZTEPE TIR" tek satır olunca liste ilanları kaçıyordu (18.12).
+            // Satır sonu yoksa satırları DOM'dan kur (div/p/li ve br satır başı).
+            const satirliMetin = (el: any): string => {
+              const ic = String(el?.innerText || "");
+              if (!el || ic.includes("\n")) return ic;
+              let s = "";
+              const gez = (n: any): void => {
+                for (const c of Array.from(n?.childNodes || []) as any[]) {
+                  if (c.nodeType === 3) s += String(c.nodeValue || "");
+                  else if (c.nodeType === 1) {
+                    const ad = String(c.tagName || "").toUpperCase();
+                    if (ad === "BR") {
+                      s += "\n";
+                      continue;
+                    }
+                    if (ad === "SCRIPT" || ad === "STYLE") continue;
+                    if (ad === "IMG") {
+                      s += String(c.getAttribute?.("alt") || "");
+                      continue;
+                    }
+                    const blok = ad === "DIV" || ad === "P" || ad === "LI";
+                    if (blok) s += "\n";
+                    gez(c);
+                    if (blok) s += "\n";
+                  }
+                }
+              };
+              gez(el);
+              const kurulan = s.replace(/[ \t\u00a0]+\n/g, "\n").replace(/\n[ \t\u00a0]+/g, "\n").replace(/\n{2,}/g, "\n").trim();
+              return kurulan.includes("\n") ? kurulan : ic;
+            };
 
             const mesajKutulari = (
               Array.from(
@@ -807,7 +839,7 @@ async function akisKartlariniOku(
             ).filter((el) => !yorumMu(el));
 
             const mesajMetni = mesajKutulari
-              .map((el) => String(el?.innerText || "").trim())
+              .map((el) => satirliMetin(el).trim())
               .filter(Boolean)
               .join("\n");
 
@@ -821,7 +853,7 @@ async function akisKartlariniOku(
                   !el.closest?.("div[data-ad-preview=message], div[data-ad-comet-preview=message]") &&
                   !el.closest?.("h2, h3, h4")
               )
-              .map((el) => String(el?.innerText || "").trim())
+              .map((el) => satirliMetin(el).trim())
               .filter(
                 (s) =>
                   s.length >= 3 &&
