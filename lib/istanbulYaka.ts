@@ -10,10 +10,11 @@ import { rotaSatiriniBul, rotaSatirSayisi } from "@/lib/kaynaklar/rotaDogrula";
 export type IstanbulYaka = "ANADOLU" | "AVRUPA" | "BILINMIYOR";
 
 /**
- * 12.12.2026 patron kararı: "İstanbul yükleri bize lazım" → Avrupa yakası (Hadımköy, Esenyurt,
- * İkitelli...) artık ELENMEZ, çıkış da varış da kayda düşer. Eski davranış için false yap.
+ * 12.12.2026: Avrupa yakası açılmıştı. 18.12.2026 patron kararı (geri alındı): "Esenyurt, Bağcılar
+ * gibi karşı yaka semti yazıyorsa çekme; düz İstanbul yazıyorsa çek." → Avrupa semti ELENİR,
+ * ilçesiz "İstanbul" (BILINMIYOR) kalır. Açmak için true yap.
  */
-export const AVRUPA_YAKASI_ACIK = true;
+export const AVRUPA_YAKASI_ACIK = false;
 
 /** Anadolu yakası + Gebze hattına yakın semtler (İstanbul iline bağlı). */
 const ANADOLU_SEMTLER = [
