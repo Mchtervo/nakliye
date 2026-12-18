@@ -13,7 +13,26 @@ function istemci(url?: string): PrismaClient {
   });
 }
 
-export const anaPrisma = globalForPrisma.prisma ?? istemci();
+/**
+ * Web sunucusu (Next) için oturum havuzu (5432): pgbouncer modunda (6543) her
+ * sorgu ~290 ms sürüyordu (hazır sorgu önbelleği yok, birkaç gidiş-dönüş);
+ * oturum modunda ~60 ms. Sayfa açılışı 5 kat hızlanır. Yalnız web süreci
+ * kullanır (NEXT_RUNTIME); okuyucular/cron 6543'te kalır. Supavisor oturum
+ * havuzu küçük olduğu için bağlantı sayısı düşük tutulur.
+ * Kapatmak için .env'de WEB_DB_OTURUM=0 + pm2 restart.
+ */
+export function webOturumUrl(limit: number): string | undefined {
+  if (!process.env.NEXT_RUNTIME || process.env.WEB_DB_OTURUM === "0") return undefined;
+  const d = process.env.DIRECT_URL;
+  if (!d || !/:5432\//.test(d)) return undefined;
+  const u = new URL(d);
+  u.searchParams.delete("pgbouncer");
+  u.searchParams.set("connection_limit", String(limit));
+  u.searchParams.set("pool_timeout", "20");
+  return u.toString();
+}
+
+export const anaPrisma = globalForPrisma.prisma ?? istemci(webOturumUrl(7));
 // Netlify/serverless'ta da tek instance tutmaya çalış
 globalForPrisma.prisma = anaPrisma;
 
@@ -33,14 +52,18 @@ const uyeIstemcileri = (globalForPrisma.uyeIstemcileri ??= new Map());
 export function uyeIstemcisi(uyeId: number): PrismaClient {
   let c = uyeIstemcileri.get(uyeId);
   if (!c) {
-    const url = process.env.DATABASE_URL;
+    // Web sürecinde oturum havuzu (hızlı, ama bağlantı sayısı sınırlı → üye başına 2)
+    const web = webOturumUrl(2);
+    const url = web ?? process.env.DATABASE_URL;
     if (!url) throw new Error("DATABASE_URL yok");
-    // Üye başına küçük havuz. 2 iken ana sayfanın eşzamanlı sorguları sıraya
-    // girip 10 sn'de P2024 veriyordu (canlı logda yüzlerce; ekran kararıyordu).
-    // Supabase pgbouncer (6543) istemci bağlantısını ucuz tutar.
+    // Üye başına küçük havuz. pgbouncer'da 2 iken ana sayfanın eşzamanlı sorguları
+    // sıraya girip 10 sn'de P2024 veriyordu (sorgu ~290 ms). Oturum havuzunda
+    // sorgu ~60 ms olduğundan 2 yeter.
     const u = new URL(semaliUrl(url, uyeSemasi(uyeId)));
-    u.searchParams.set("connection_limit", "5");
-    u.searchParams.set("pool_timeout", "20");
+    if (!web) {
+      u.searchParams.set("connection_limit", "5");
+      u.searchParams.set("pool_timeout", "20");
+    }
     c = istemci(u.toString());
     uyeIstemcileri.set(uyeId, c);
   }
