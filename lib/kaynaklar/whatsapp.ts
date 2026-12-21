@@ -886,6 +886,7 @@ const BOLGE_GUN = 7;
 const BOLGE_MIN_MESAJ = 20;
 const BOLGE_DISI_ORAN = 0.5;
 const BOLGE_ICI_MAX_ORAN = 0.08;
+const BOLGE_ICI_MAX_ADET = 1;
 export function bolgeDisiHataMi(hata: string | null): boolean {
   if (!hata) return false;
   return (
@@ -900,7 +901,10 @@ export function bolgeDisiGrupMu(ms: { islendi: boolean; hata: string | null }[])
   if (ms.length < BOLGE_MIN_MESAJ) return null;
   const disi = ms.filter((m) => m.islendi && bolgeDisiHataMi(m.hata)).length;
   const ici = ms.filter((m) => m.islendi && (m.hata === null || m.hata.startsWith("Kayıt adayıydı") || m.hata.startsWith("ROTA_DEDUP"))).length;
-  if (disi / ms.length >= BOLGE_DISI_ORAN && ici / ms.length <= BOLGE_ICI_MAX_ORAN) return { disi, ici };
+  // 21.12.2026 patron: "yanlış gruplardan çıktın" — haftada 6 yük getiren Gelta / 7/24 kanalı, 2 yük getiren
+  // Gebze Nakliyeciler oranla çıkılmıştı. Bölge dışı gürültü bedava; bizim yükü getiren grup kalır.
+  // Eşik "verimsiz" kuralıyla aynı: 7 günde en çok 1 bölge içi yük → çık.
+  if (disi / ms.length >= BOLGE_DISI_ORAN && ici / ms.length <= BOLGE_ICI_MAX_ORAN && ici <= BOLGE_ICI_MAX_ADET) return { disi, ici };
   return null;
 }
 
