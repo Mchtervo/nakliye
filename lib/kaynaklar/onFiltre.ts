@@ -61,7 +61,8 @@ export function gucluYukMu(sade: string): boolean {
  * Komisyoncu listelerinin altındaki "boş araçlarınız için arayın" imzasını vurmamak için >=3 rotalı listelerde çalışmaz.
  */
 const BOS_ARAC_SOFOR_KALIP =
-  /\b(yuk ariyorum|yuk araniyor|yuk bakiyorum|yuk aramaktayim|bos aracim|bos tirim|bos kamyonum|aracim bos|tirim bos|kamyonum bos|bosum yuk|bos arac var(?! mi)|bos tir var(?! mi)|yuk degerlendirilir)\b/;
+  // 21.12.2026: "Temelli'den Gebze'ye boş arabam var işi olan varmı" yük diye düştü → arabam/aracımız/"işi olan var mı" eklendi
+  /\b(yuk ariyorum|yuk araniyor|yuk bakiyorum|yuk aramaktayim|bos aracim|bos aracimiz|bos arabam|bos arabamiz|bos tirim|bos tirimiz|bos kamyonum|bos dorsem|aracim bos|arabam bos|tirim bos|kamyonum bos|bosum yuk|bos arac var(?! ?mi)|bos araba var(?! ?mi)|bos tir var(?! ?mi)|yuk degerlendirilir|(isi|yuku|is|yuk) olan var ?mi|bos donuyorum|bos donecegim)\b/;
 
 export function bosAracYukAriyorMu(metin: string): boolean {
   const sade = sadelestir(metin);

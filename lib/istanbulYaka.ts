@@ -45,6 +45,8 @@ const AVRUPA_SEMTLER = [
   "bahcesehir", "ispartakule", "atisalani", "sultanciftligi", "hasdal", "kemerburgaz",
   // "Eyüp" tek başına kişi adı da olabilir; yalnız il/semt bağlamıyla
   "ist eyup", "istanbul eyup", "eyup sultan", "kucukkoy",
+  // 21.12.2026: "İst. Kağthane" yazım hatası Avrupa süzgecinden kaçtı → sık yazım hataları
+  "kagthane", "kagitane", "kaghane", "esenyrt", "beylikdz", "basaksehr", "bascelievler", "bahcelevler",
 ];
 
 const ANADOLU_SADE = ANADOLU_SEMTLER.map(sadelestir).filter(Boolean);

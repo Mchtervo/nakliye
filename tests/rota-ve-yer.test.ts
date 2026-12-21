@@ -780,3 +780,17 @@ test("illeriBul: Niğde Bor yalnız rota bağlamında tanınır; bor madeni / Et
   assert.deepEqual(illeriBul("Borçka Artvin"), ["Artvin"]);
   assert.deepEqual(illeriBul("Bora bey Ankara Konya"), ["Ankara", "Konya"]);
 });
+
+test("21.12: 'boş arabam var işi olan varmı' boş araç; yük listesi değil", async () => {
+  const { bosAracYukAriyorMu } = await import("../lib/kaynaklar/onFiltre");
+  assert.equal(bosAracYukAriyorMu("Selamın aleyküm Ankara temelliden Gebze’ye boş arabam var işi olan varmı"), true);
+  assert.equal(bosAracYukAriyorMu("Ankara Sincan boş aracımız var yükü olan var mı 0532 000 00 00"), true);
+  assert.equal(bosAracYukAriyorMu("ANKARA > İST GÖZTEPE AÇIK TIR\nTEL 0534 000 00 00"), false);
+  assert.equal(bosAracYukAriyorMu("Ankara İzmit yükümüz var boş aracı olan arasın 0532 000 00 00"), false);
+});
+
+test("21.12: 'İst. Kağthane' yazım hatası Avrupa sayılır", async () => {
+  const { istanbulYakaBul } = await import("../lib/istanbulYaka");
+  assert.equal(istanbulYakaBul("İst. Kağthane"), "AVRUPA");
+  assert.notEqual(istanbulYakaBul("İst Bostancı"), "AVRUPA");
+});
