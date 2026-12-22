@@ -398,14 +398,16 @@ async function rotaKayitliMi(
   });
 }
 
-/** Eşleşen ilanların sonGorulme'sini şimdiye çeker. */
+/** Eşleşen ilanların sonGorulme'sini mesajın paylaşıldığı ana çeker (yoksa şimdi); hiç geri almaz. */
 export async function sonGorulmeleriYenile(
-  idler: number[]
+  idler: number[],
+  zaman?: Date | null
 ): Promise<number> {
   if (idler.length === 0) return 0;
+  const an = zaman && zaman.getTime() < Date.now() ? zaman : new Date();
   const r = await prisma.yukIlani.updateMany({
-    where: { id: { in: idler } },
-    data: { sonGorulme: new Date() },
+    where: { id: { in: idler }, sonGorulme: { lt: an } },
+    data: { sonGorulme: an },
   });
   return r.count;
 }

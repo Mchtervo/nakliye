@@ -11,7 +11,6 @@ import { kaliteRedSebebi } from "@/lib/kaynaklar/kaliteKapisi";
 import { rotaSatiriniBul, rotaSatirSayisi } from "@/lib/kaynaklar/rotaDogrula";
 import { ilanYurtDisiMi } from "@/lib/kaynaklar/yurtDisi";
 import { guvenliKirp } from "@/lib/metin";
-import { YENI_ILAN_MS } from "@/lib/ilanTazelik";
 import { paylasimSay } from "@/lib/paylasimSayac";
 import { gorusmeKuyrugaAl } from "@/lib/kaynaklar/waGorusme";
 import { numaraAnahtari, yanlisNumaralar } from "@/lib/kaynaklar/yanlisNumara";
@@ -177,12 +176,13 @@ async function rotayiYenile(
     gonderenUserId?: string | null;
     kaynakMesajId?: number | null;
     hamMesajId?: number | null;
+    paylasim?: Date;
   }
 ): Promise<{ revived: boolean }> {
   const n = ilaniRotaNormalize(ilan);
   const mevcut = await prisma.yukIlani.findUnique({
     where: { id },
-    select: { durum: true },
+    select: { durum: true, sonGorulme: true },
   });
   // ARSIV/ELENDI tekrar görünce YENİ'ye çek — yoksa panel boş kalır.
   const revived =
@@ -191,7 +191,8 @@ async function rotayiYenile(
   await prisma.yukIlani.update({
     where: { id },
     data: {
-      sonGorulme: new Date(),
+      // Eski mesaj yeni görülmeyi geri almasın
+      sonGorulme: new Date(Math.max(mevcut?.sonGorulme.getTime() ?? 0, (kimlik?.paylasim ?? new Date()).getTime())),
       hamMetin: guvenliKirp(hamMetin, 4000),
       firmaAdi: n.firmaAdi ?? undefined,
       ilgiliKisi: n.ilgiliKisi ?? undefined,
@@ -248,6 +249,7 @@ async function yenileVeBelkiBildir(
     gonderenUserId?: string | null;
     kaynakMesajId?: number | null;
     hamMesajId?: number | null;
+    paylasim?: Date;
   },
   yeniler: KaydedilenIlan[]
 ): Promise<void> {
@@ -372,12 +374,12 @@ export async function ilanlariKaydet(
   const elendiMi = hedefDurum === "ELENDI";
   const yanlislar = await yanlisNumaralar();
   const aktifKoridor = new Set(koridorIlKumesi((await aiTercihleriOku()).koridorIller));
-  // Geç işlenen mesaj (AI kesintisi): ilan paylaşım anıyla yaşlansın, "yeni" diye bildirilmesin
+  // İlan her zaman PAYLAŞIM anıyla yaşlanır (geç okunan/geç işlenen mesaj "yeni" görünmesin, bildirilmesin)
   const hamIdler = bulunanlar.map((b) => b.hamMesajId).filter((id): id is number => id != null);
   const gecPaylasim = new Map<number, Date>();
   if (hamIdler.length > 0) {
     const gec = await prisma.hamMesaj.findMany({
-      where: { id: { in: hamIdler }, mesajZamani: { lt: new Date(Date.now() - YENI_ILAN_MS) } },
+      where: { id: { in: hamIdler }, mesajZamani: { lt: new Date() } },
       select: { id: true, mesajZamani: true },
     });
     for (const m of gec) if (m.mesajZamani) gecPaylasim.set(m.id, m.mesajZamani);
@@ -464,7 +466,12 @@ export async function ilanlariKaydet(
     }
 
     const dedupHash = dedupHashUret(ilan);
-    const kimlik = { gonderenUserId, kaynakMesajId, hamMesajId };
+    const kimlik = {
+      gonderenUserId,
+      kaynakMesajId,
+      hamMesajId,
+      paylasim: hamMesajId != null ? gecPaylasim.get(hamMesajId) : undefined,
+    };
 
     const ayniHash = await prisma.yukIlani.findUnique({
       where: { dedupHash },

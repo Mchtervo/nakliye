@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { illeriBul } from "@/lib/iller";
+import { FB_EN_ESKI_MS, fbHikayeleriTopla, fbKartZamani, type FbHikaye } from "@/lib/kaynaklar/fbZaman";
 import { FOTO_MAX_BAYT, fotoMetni, fotoOkunabilir } from "@/lib/kaynaklar/fotoOku";
 import { cepTelefonlariCikar, rotaSatirSayisi } from "@/lib/kaynaklar/onFiltre";
 
@@ -332,7 +333,7 @@ function tamTarihleriAt(metin: string): string {
   );
 }
 
-export type FbGonderi = { metin: string; anahtar: string; tazeMi?: boolean; bayatMi?: boolean };
+export type FbGonderi = { metin: string; anahtar: string; tazeMi?: boolean; bayatMi?: boolean; /** Gerçek paylaşım anı (ms); okunamadıysa null */ zamanMs?: number | null };
 export type FbOrtakGonderi = FbGonderi & {
   grupId: string | null;
   grupAdi: string | null;
@@ -426,15 +427,17 @@ const gorulenZaman = new Map<string, number>();
  * Daha önce görülmüş anahtar yine de "görüldü" sayılsın mı?
  * Taze (son ~4 saat) okunan kart 6 saatten önce görülmüşse aynı metinle atılmış yeni gönderidir → hayır.
  */
-export function gorulmeGecerliMi(gorulmeMs: number | undefined, tazeMi: boolean | undefined, simdiMs: number): boolean {
+export function gorulmeGecerliMi(gorulmeMs: number | undefined, tazeMi: boolean | undefined, simdiMs: number, zamanMs?: number | null): boolean {
+  // Gerçek saat biliniyorsa kesin: son görüldüğünden sonra paylaşılmışsa yeni gönderidir
+  if (zamanMs != null && gorulmeMs !== undefined) return zamanMs <= gorulmeMs;
   if (!tazeMi || gorulmeMs === undefined) return true;
   return simdiMs - gorulmeMs <= GORULEN_TAZE_YENIDEN_MS;
 }
 
 /** Gönderi bu grupta görülmüş mü? (gorulenOku sonrası; taze yeniden paylaşımı yeni sayar) */
-export function fbGorulmusMu(onceki: Set<string>, anahtar: string, tazeMi?: boolean): boolean {
+export function fbGorulmusMu(onceki: Set<string>, anahtar: string, tazeMi?: boolean, zamanMs?: number | null): boolean {
   if (!onceki.has(anahtar)) return false;
-  if (gorulmeGecerliMi(gorulenZaman.get(anahtar), tazeMi, Date.now())) return true;
+  if (gorulmeGecerliMi(gorulenZaman.get(anahtar), tazeMi, Date.now(), zamanMs)) return true;
   // Yeniden işlenecek: görülme zamanını şimdiye çek ki sonraki okumalarda tekrar yeni sayılmasın
   gorulenZaman.set(anahtar, Date.now());
   return false;
@@ -716,6 +719,27 @@ async function fbGorseliIndir(sayfa: Sayfa, url: string): Promise<{ buf: Buffer;
   return { buf, mime };
 }
 
+/** Sayfanın zaten aldığı yanıtlardan gönderi saatlerini biriktirir (ek istek yok). Her sayfada bir kez bağlanır. */
+const sayfaHikayeleri = new WeakMap<object, FbHikaye[]>();
+function hikayeDinle(sayfa: Sayfa): FbHikaye[] {
+  const mevcut = sayfaHikayeleri.get(sayfa);
+  if (mevcut) {
+    mevcut.length = 0; // yeni grup: önceki grubun gönderileri karışmasın
+    return mevcut;
+  }
+  const liste: FbHikaye[] = [];
+  sayfaHikayeleri.set(sayfa, liste);
+  sayfa.on("response", async (r: any) => {
+    if (!/\/api\/graphql/.test(String(r.url()))) return;
+    try {
+      liste.push(...fbHikayeleriTopla(await r.text()));
+    } catch {
+      /* yanıt gövdesi artık yok (sayfa değişti) */
+    }
+  });
+  return liste;
+}
+
 async function akisKartlariniOku(
   sayfa: Sayfa,
   kaydirma: number,
@@ -735,6 +759,18 @@ async function akisKartlariniOku(
 
   await sayfa.mouse.move(680, 450).catch(() => null);
   const toplanan = new Map<string, FbOrtakGonderi>();
+  const hikayeler = sayfaHikayeleri.get(sayfa) ?? [];
+  // İlk gönderiler sayfanın kendi içinde JSON olarak gelir
+  const icJson: string[] = await sayfa
+    .$$eval('script[type="application/json"]', (x: any[]) => x.map((e) => String(e.textContent || "")).filter((t) => t.includes("creation_time")))
+    .catch(() => []);
+  for (const j of icJson) hikayeler.push(...fbHikayeleriTopla(j));
+  const zamanKaynagi = new Map<string, { metin: string; gorseller: string[] }>();
+  const zamanDurumu = (zamanMs: number | null, yasMetni: string) => {
+    if (zamanMs == null) return { zamanMs, tazeMi: fbGonderiTazeMi(yasMetni), bayatMi: fbGonderiBayatMi(yasMetni) };
+    const bayatMi = Date.now() - zamanMs > FB_EN_ESKI_MS;
+    return { zamanMs, tazeMi: !bayatMi, bayatMi };
+  };
   let grupOcrSayac = 0;
   let ocrDegisti = false;
 
@@ -1037,8 +1073,8 @@ async function akisKartlariniOku(
 
       // Önce kalıcı bağlantının zaman metni, sonra kart üst metni
       const yasMetni = k.zamanMetni ? `${k.zamanMetni} · ${k.baslik}` : k.baslik;
-      const tazeMi = fbGonderiTazeMi(yasMetni);
-      const bayatMi = fbGonderiBayatMi(yasMetni);
+      const { zamanMs, tazeMi, bayatMi } = zamanDurumu(fbKartZamani(hikayeler, k.metin, k.gorselUrller), yasMetni);
+      zamanKaynagi.set(anahtar, { metin: k.metin, gorseller: k.gorselUrller });
       const dahaOnceGoruldu = bilinenAnahtarlar.has(anahtar);
       let metin = hamGovde;
       let ocrBasarili = false;
@@ -1105,6 +1141,7 @@ async function akisKartlariniOku(
           anahtar,
           tazeMi,
           bayatMi,
+          zamanMs,
           grupId: k.grupId,
           grupAdi: k.grupAdi,
         });
@@ -1119,16 +1156,24 @@ async function akisKartlariniOku(
     }
   }
   if (ocrDegisti) fbOcrOnbellekKaydet();
+  // Yanıtı karttan sonra gelen gönderiler: saati bulunamayanlara son bir bakış
+  for (const [anahtar, g] of toplanan) {
+    const kaynak = zamanKaynagi.get(anahtar);
+    if (g.zamanMs != null || !kaynak) continue;
+    const zamanMs = fbKartZamani(hikayeler, kaynak.metin, kaynak.gorseller);
+    if (zamanMs != null) Object.assign(g, zamanDurumu(zamanMs, ""));
+  }
   return [...toplanan.values()];
 }
 
 /** Grubun en yeni gönderileri (kronolojik sırayla; renkli arka plan kartları + yazar başlığı telefonu + çoklu görsel OCR dahil). */
 export async function grupGonderileri(sayfa: Sayfa, grupId: string, kaydirma = 5): Promise<FbGonderi[]> {
+  hikayeDinle(sayfa);
   await sayfa.goto(`https://www.facebook.com/groups/${grupId}/?sorting_setting=CHRONOLOGICAL`, { waitUntil: "domcontentloaded", timeout: 60000 });
   await bekle(rastgele(5000, 7000));
   oturumKontrol(sayfa);
   const kartlar = await akisKartlariniOku(sayfa, kaydirma, 10, grupId);
-  return kartlar.map(({ metin, anahtar, tazeMi, bayatMi }) => ({ metin, anahtar, tazeMi, bayatMi }));
+  return kartlar.map(({ metin, anahtar, tazeMi, bayatMi, zamanMs }) => ({ metin, anahtar, tazeMi, bayatMi, zamanMs }));
 }
 
 /**
@@ -1136,6 +1181,7 @@ export async function grupGonderileri(sayfa: Sayfa, grupId: string, kaydirma = 5
  * 500 gruba kadar tek sayfa yüklemesiyle en yeni gönderileri anında yakalar.
  */
 export async function ortakGrupAkisiOku(sayfa: Sayfa, kaydirma = 8): Promise<FbOrtakGonderi[]> {
+  hikayeDinle(sayfa);
   await sayfa.goto("https://www.facebook.com/groups/feed/?sorting_setting=CHRONOLOGICAL", {
     waitUntil: "domcontentloaded",
     timeout: 60000,

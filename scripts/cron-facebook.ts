@@ -46,6 +46,7 @@ import {
   fbVerimMiladiGaranti,
   type FbGrupVerim,
 } from "@/lib/kaynaklar/fbBudama";
+import { fbAdaylariAyir } from "@/lib/kaynaklar/fbZaman";
 import { MIN_TEKRAR_MS, fbKatmanHedefi, type FbKatman } from "@/lib/kaynaklar/fbRotasyon";
 import { hasatLinkleriniKaydet, linkleriHasatEt } from "@/lib/kaynaklar/linkHasat";
 import { mesajlariKuyrugaAl } from "@/lib/kaynaklar/telegramUye";
@@ -507,10 +508,11 @@ async function ortakAkisTara(
   const adMap = new Map(tumKayitlar.map((k) => [k.ad.toLocaleLowerCase("tr"), k]));
 
   let ortakYedekId: number | null = hedefMap.get(FACEBOOK_ORTAK_HEDEF)?.id ?? null;
-  const grupKovalari = new Map<number, { hedef: string; ad: string; metinler: string[] }>();
+  const grupKovalari = new Map<number, { hedef: string; ad: string; metinler: { metin: string; zaman: Date }[] }>();
 
-  for (const g of gonderiler) {
-    if (g.bayatMi) continue;
+  // Yalnız son 4 saatte paylaşılanlar; saati okunamayan tek tük kart sonraki tura kalır
+  const { aday } = fbAdaylariAyir(gonderiler, gonderiler, false);
+  for (const g of aday) {
 
     let kaynak =
       (g.grupId ? hedefMap.get(g.grupId) : undefined) ??
@@ -564,7 +566,7 @@ async function ortakAkisTara(
     }
 
     const onceki = new Set(gorulen[kaynak.hedef] ?? []);
-    if (fbGorulmusMu(onceki, g.anahtar, g.tazeMi)) continue;
+    if (fbGorulmusMu(onceki, g.anahtar, g.tazeMi, g.zamanMs)) continue;
     gorulen[kaynak.hedef] = [...(gorulen[kaynak.hedef] ?? []), g.anahtar];
 
     // Ortak akıştan gelen yeni gönderilerdeki WA/TG davet linklerini de topla
@@ -575,7 +577,7 @@ async function ortakAkisTara(
     }
 
     const kova = grupKovalari.get(kaynak.id) ?? { hedef: kaynak.hedef, ad: kaynak.ad, metinler: [] };
-    kova.metinler.push(g.metin);
+    kova.metinler.push({ metin: g.metin, zaman: new Date(g.zamanMs ?? Date.now()) });
     grupKovalari.set(kaynak.id, kova);
   }
 
@@ -584,11 +586,11 @@ async function ortakAkisTara(
     const rapor = await mesajlariKuyrugaAl(
       [...grupKovalari.entries()].map(([id, kova]) => ({
         id,
-        mesajlar: kova.metinler.map((metin) => ({
+        mesajlar: kova.metinler.map(({ metin, zaman }) => ({
           mesajId: null,
           metin,
           gonderenUserId: null,
-          zaman: new Date(),
+          zaman,
         })),
       })),
       { sonTaramaYazma: false }
@@ -596,7 +598,7 @@ async function ortakAkisTara(
     kuyruga = rapor.kuyruga;
   }
 
-  console.log(`[facebook] ortak akış: ${gonderiler.length} kart okundu, kuyruğa +${kuyruga}`);
+  console.log(`[facebook] ortak akış: ${gonderiler.length} kart okundu, son 4 saatten ${aday.length}, kuyruğa +${kuyruga}`);
   return { okunan: gonderiler.length, kuyruga };
 }
 
@@ -804,10 +806,12 @@ async function main() {
 
         const onceki = new Set(gorulenT[k.hedef] ?? []);
         const ilkKez = !(k.hedef in gorulenT);
-        const taze = gonderiler.filter((g) => !fbGorulmusMu(onceki, g.anahtar, g.tazeMi));
+        const taze = gonderiler.filter((g) => !fbGorulmusMu(onceki, g.anahtar, g.tazeMi, g.zamanMs));
+        const { aday: adayGonderiler, belirsiz } = fbAdaylariAyir(gonderiler, taze, ilkKez);
+        const belirsizler = new Set(belirsiz.map((g) => g.anahtar));
         // "Görüldü" işareti kuyruğa alındıktan SONRA: arada hata olursa gönderi kaybolmasın
         const gorulduIsaretle = () => {
-          gorulenT[k.hedef] = [...(gorulenT[k.hedef] ?? []), ...taze.map((g) => g.anahtar)];
+          gorulenT[k.hedef] = [...(gorulenT[k.hedef] ?? []), ...taze.filter((g) => !belirsizler.has(g.anahtar)).map((g) => g.anahtar)];
         };
         toplam += gonderiler.length;
 
@@ -834,9 +838,6 @@ async function main() {
         // Dedup öncesi grup verim istatistiğini işle
         fbGrupVerimGuncelleBellek(verimT, k.id, taze, koridor, yeniDavetAdet);
 
-        const adayGonderiler = ilkKez
-          ? taze.filter((g) => g.tazeMi)
-          : taze.filter((g) => !g.bayatMi);
         // Teşhis: Facebook gerçekten en yeni sırayla mı gösteriyor, kart yaşı okunabiliyor mu?
         const tazeSay = gonderiler.filter((g) => g.tazeMi).length;
         const bayatSay = gonderiler.filter((g) => g.bayatMi).length;
@@ -859,7 +860,7 @@ async function main() {
               mesajId: null,
               metin: g.metin,
               gonderenUserId: null,
-              zaman: new Date(),
+              zaman: new Date(g.zamanMs ?? Date.now()),
             })),
           },
         ]);

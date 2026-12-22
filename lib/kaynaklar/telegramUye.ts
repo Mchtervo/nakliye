@@ -163,9 +163,12 @@ const tazelemeZamani = new Map<string, number>();
 const TAZELEME_ARALIK_MS = 15 * 60 * 1000;
 
 /** Aynı mesaj için en çok 15 dk'da bir: kayıtlı rotaların son görülmesini yenile (AI yok). */
-async function tekrarIlanlariTazele(metin: string): Promise<void> {
+async function tekrarIlanlariTazele(metin: string, zaman?: Date | null): Promise<void> {
   const anahtar = metinHashUret(metin);
   const simdi = Date.now();
+  // Eski mesajı yeniden okumak "yeniden paylaşıldı" demek değildir: ilan paylaşım saatiyle tazelenir
+  const an = new Date(Math.min(simdi, zaman?.getTime() ?? simdi));
+  if (simdi - an.getTime() > SATIR_HASH_PENCERE_MS) return;
   if (simdi - (tazelemeZamani.get(anahtar) ?? 0) < TAZELEME_ARALIK_MS) return;
   tazelemeZamani.set(anahtar, simdi);
   if (tazelemeZamani.size > 5000) {
@@ -174,7 +177,7 @@ async function tekrarIlanlariTazele(metin: string): Promise<void> {
   try {
     const on = await aiOncesiHazirla(metin);
     if (on.yenilenen.length > 0) {
-      await sonGorulmeleriYenile(on.yenilenen);
+      await sonGorulmeleriYenile(on.yenilenen, an);
       return;
     }
     // Çok satırlı karma listelerde veya açık varışlı ("ANKARA YÜKLEMELİ") tek il ilanlarında
@@ -186,10 +189,10 @@ async function tekrarIlanlariTazele(metin: string): Promise<void> {
         where: {
           telefon: { in: teller },
           durum: { notIn: ["ARSIV", "ELENDI", "YUKE_DONDU", "ALINDI"] },
-          sonGorulme: { gte: new Date(simdi - SATIR_HASH_PENCERE_MS) },
+          sonGorulme: { gte: new Date(simdi - SATIR_HASH_PENCERE_MS), lt: an },
           OR: [{ cikisIl: { in: iller } }, { varisIl: { in: iller } }],
         },
-        data: { sonGorulme: new Date(simdi) },
+        data: { sonGorulme: an },
       });
     }
   } catch {
@@ -286,7 +289,7 @@ export async function mesajlariKuyrugaAl(
 
       // Tekrar paylaşılan ilan hâlâ geçerli demektir: kayıtlı ilanların "son görülme"si yenilenir
       // (yoksa ilan 2 saatte panelden düşüp 6 saatte siliniyordu, tekrarları da çöpe gidiyordu).
-      if (secim.atlanan > 0) await tekrarIlanlariTazele(m.metin);
+      if (secim.atlanan > 0) await tekrarIlanlariTazele(m.metin, m.zaman);
 
       if (!secim.metin) {
         eleGrup("SATIR_TEKRAR", m.metin);
@@ -296,18 +299,18 @@ export async function mesajlariKuyrugaAl(
       // AI öncesi: telefon+rota 48s içinde tamamen kayıtlıysa kuyruğa alma.
       const onDedup = await aiOncesiHazirla(secim.metin);
       if (onDedup.tur === "atla") {
-        await sonGorulmeleriYenile(onDedup.yenilenen);
+        await sonGorulmeleriYenile(onDedup.yenilenen, m.zaman);
         eleGrup("ROTA_DEDUP", m.metin, onDedup.rotaSayisi || 1);
         continue;
       }
       if (onDedup.yenilenen.length > 0) {
-        await sonGorulmeleriYenile(onDedup.yenilenen);
+        await sonGorulmeleriYenile(onDedup.yenilenen, m.zaman);
       }
 
       const kuyrukMetin = onDedup.metin;
       const hash = metinHashUret(kuyrukMetin);
       if (adaylar.some((a) => a.hash === hash)) {
-        await tekrarIlanlariTazele(m.metin);
+        await tekrarIlanlariTazele(m.metin, m.zaman);
         eleGrup("TEKRAR", m.metin);
         continue;
       }
@@ -346,7 +349,7 @@ export async function mesajlariKuyrugaAl(
       const temiz: typeof adaylar = [];
       for (const a of adaylar) {
         if (hashMevcut.has(a.hash)) {
-          await tekrarIlanlariTazele(a.metin);
+          await tekrarIlanlariTazele(a.metin, a.zaman);
           eleGrup("HASH_TEKRAR", a.metin);
           continue;
         }
@@ -730,6 +733,7 @@ async function partiSec(limit: number): Promise<
     denemeSayisi: number;
     gonderenUserId: string | null;
     mesajId: number | null;
+    mesajZamani: Date | null;
   }[]
 > {
   const havuz = await prisma.hamMesaj.findMany({
@@ -744,6 +748,7 @@ async function partiSec(limit: number): Promise<
       denemeSayisi: true,
       gonderenUserId: true,
       mesajId: true,
+      mesajZamani: true,
     },
   });
   if (havuz.length <= limit) return havuz;
@@ -867,6 +872,7 @@ export async function kuyrugunuCoz(
             denemeSayisi: true,
             gonderenUserId: true,
             mesajId: true,
+            mesajZamani: true,
           },
         })
       : await partiSec(hedefLimit);
@@ -936,7 +942,7 @@ export async function kuyrugunuCoz(
   for (const m of parti) {
     const on = await aiOncesiHazirla(m.metin);
     if (on.yenilenen.length > 0) {
-      await sonGorulmeleriYenile(on.yenilenen);
+      await sonGorulmeleriYenile(on.yenilenen, m.mesajZamani);
     }
     if (on.tur === "atla") {
       await prisma.hamMesaj.update({

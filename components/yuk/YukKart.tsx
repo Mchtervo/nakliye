@@ -283,8 +283,8 @@ export default function YukKart({ ilan, gorunum = "liste" }: { ilan: IlanKartVer
   const taze = tarihi(ilan.createdAt)!;
   const sonGorulme = tarihi(ilan.sonGorulme);
   const tekrar = sonGorulme && sonGorulme.getTime() - taze.getTime() > 30 * 60 * 1000 ? sonGorulme : null;
-  // Kartta tek zaman: en son paylaşıldığı an (tekrar paylaşıldıysa o) — iki zaman kafa karıştırıyordu
-  const sonZaman = tekrar ?? taze;
+  // Kartta tek zaman: en son paylaşıldığı an. Geç okunan ilanda bize geldiği an (createdAt) değil, gerçek paylaşım saati yazar
+  const sonZaman = sonGorulme ?? taze;
   const fiyat = fiyatParcalari(ilan);
   const cikis = ilan.nereden || ilan.cikisIl || "?";
   const varis = ilan.nereye || ilan.varisIl || null;
@@ -563,7 +563,7 @@ function IlanDetay({
     ilan.aracUzunluk != null
       ? { ikon: "uzunluk", deger: `${ilan.aracUzunluk.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} m`, ad: "Kasa uzunluğu" }
       : null,
-    { ikon: "takvim", deger: bugun ? "Bugün" : taze.toLocaleDateString("tr-TR"), ad: `İlk paylaşıldı · ${gecenSure(taze)}${tekrar ? ` · son görüldü ${gecenSure(tekrar)}` : ""}` },
+    { ikon: "takvim", deger: bugun ? "Bugün" : taze.toLocaleDateString("tr-TR"), ad: `İlk paylaşıldı · ${gecenSure(sonGorulme && sonGorulme < taze ? sonGorulme : taze)}${tekrar ? ` · son görüldü ${gecenSure(tekrar)}` : ""}` },
     ilan.yakinlik ? { ikon: "konum", deger: ilan.yakinlik, ad: "Yükleme yeri uzaklığı (kuş uçuşu, yaklaşık)" } : null,
     ilan.firmaAdi ? { ikon: "bina", deger: ilan.firmaAdi, ad: "Yük sahibi" } : null,
     ilan.yukTipi ? { ikon: "kutu", deger: ilan.yukTipi, ad: "Yük cinsi" } : null,
