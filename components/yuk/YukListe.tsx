@@ -1,7 +1,7 @@
 "use client";
 
 import { m } from "motion/react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import YukKart, { type IlanKartVeri } from "@/components/yuk/YukKart";
 
 const TAKIP_SUZGEC = [
@@ -13,11 +13,19 @@ const TAKIP_SUZGEC = [
   { kod: "ALINDI", ad: "Alındı", durumlar: ["ALINDI"] },
 ] as const;
 
+function BolumBasligi({ ad, sayi }: { ad: string; sayi: number }) {
+  return (
+    <h2 className="px-1 pt-1 text-[14.5px] font-extrabold text-[#3b4262] xl:col-span-2">
+      {ad} <span className="font-semibold text-[var(--a-ikincil)]">· {sayi > 0 ? `${sayi} yük` : "şu an yük yok"}</span>
+    </h2>
+  );
+}
+
 /**
  * İlan listesi. Takip görünümünde üstte durum süzgeci (sayılarıyla);
  * süzme tarayıcıda, veri ve sunucu filtreleri değişmez.
  */
-export default function YukListe({ ilanlar, gorunum }: { ilanlar: IlanKartVeri[]; gorunum: "liste" | "takip" | "donus" }) {
+export default function YukListe({ ilanlar, gorunum, bolumAdlari }: { ilanlar: IlanKartVeri[]; gorunum: "liste" | "takip" | "donus"; bolumAdlari?: string[] }) {
   const [suzgec, setSuzgec] = useState<string>("HEPSI");
   const secenekler =
     gorunum === "takip"
@@ -58,8 +66,15 @@ export default function YukListe({ ilanlar, gorunum }: { ilanlar: IlanKartVeri[]
         </div>
       )}
       <div className="space-y-3 xl:grid xl:grid-cols-2 xl:items-start xl:gap-3 xl:space-y-0">
-        {liste.map((ilan) => (
-          <YukKart key={ilan.id} ilan={ilan} gorunum={gorunum} />
+        {/* Bulunulan ilden yük yoksa bunu açıkça söyle: alttakiler başka ilden */}
+        {bolumAdlari && !liste.some((i) => i.bolum === bolumAdlari[0]) && <BolumBasligi ad={bolumAdlari[0]} sayi={0} />}
+        {liste.map((ilan, sira) => (
+          <Fragment key={ilan.id}>
+            {ilan.bolum && ilan.bolum !== liste[sira - 1]?.bolum && (
+              <BolumBasligi ad={ilan.bolum} sayi={liste.filter((i) => i.bolum === ilan.bolum).length} />
+            )}
+            <YukKart ilan={ilan} gorunum={gorunum} />
+          </Fragment>
         ))}
       </div>
     </div>

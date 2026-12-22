@@ -81,6 +81,8 @@ export type IlanKartVeri = {
   paylasYolu?: string | null;
   ucretYazi: string | null;
   odakli?: boolean;
+  /** Yük Bul listesindeki yakınlık bölümünün başlığı */
+  bolum?: string;
   soluk?: boolean;
   vurgulu?: boolean;
   kar?: IlanKartKar | null;

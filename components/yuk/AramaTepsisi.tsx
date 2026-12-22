@@ -83,13 +83,13 @@ export default function AramaTepsisi({
     baslat(() => router.push(`/ai/yukler?${p.toString()}`));
   }
 
-  // Son aramayı hatırla: ilana girip çıkınca / sayfaya dönünce aynı arama gelsin (6 saat)
+  // Son aramayı hatırla: ilana girip çıkınca / sayfaya dönünce aynı arama gelsin (10 dk; sonra bulunulan şehir önce)
   useEffect(() => {
     const p = new URLSearchParams();
     p.set("sekme", sekme);
     if (nereden) p.set("nereden", nereden);
     if (nereye) p.set("nereye", nereye);
-    document.cookie = `yb_son=${encodeURIComponent(p.toString())}; path=/; max-age=${6 * 3600}; samesite=lax`;
+    document.cookie = `yb_arama=${encodeURIComponent(p.toString())}; path=/; max-age=${10 * 60}; samesite=lax`;
   }, [sekme, nereden, nereye]);
 
   const filtreVar = Boolean(nereden || nereye);

@@ -33,9 +33,10 @@ import { daemonSorunlari, eslemeKodu } from "@/lib/kaynaklar/daemonNabiz";
 import { whatsappYeniKodIste } from "@/app/ai-actions";
 import WaQr from "@/components/yuk/WaQr";
 import type { Prisma } from "@prisma/client";
-import { aracHatModu, aracKonumu, aracYonleri, konumKosulu } from "@/lib/konum";
+import { aracHatModu, aracKonumu, aracYonleri, hatYonleri, konumKosulu } from "@/lib/konum";
+import { TELEFON_KONUM_CEREZI } from "@/lib/telefonKonum";
 import { yakaKaydaUygunMu } from "@/lib/istanbulYaka";
-import { yakinCevredeMi, yakinlikYazisi, yuklemeYakinligi } from "@/lib/yakinlik";
+import { YAKIN_CEVRE_KM, yakinCevredeMi, yakinlikKademesi, yakinlikYazisi, yuklemeYakinligi } from "@/lib/yakinlik";
 
 /** Yakın çevre için aday çıkış illeri (il merkezi km); asıl süzme ilçe mesafesiyle */
 const ADAY_IL_KM = 110;
@@ -137,7 +138,7 @@ export default async function AiYuklerSayfasi({
   const sp = await searchParams;
   // Parametresiz açılışta (menüden / geri dönüşte) son yapılan aramaya dön
   if (Object.keys(sp).length === 0) {
-    const son = (await cookies()).get("yb_son")?.value;
+    const son = (await cookies()).get("yb_arama")?.value;
     if (son) {
       const q = new URLSearchParams(son);
       const temiz = new URLSearchParams();
@@ -329,7 +330,11 @@ export default async function AiYuklerSayfasi({
   };
   // Araç konumu: varsayılan TÜM bölge (yakın çevre en üstte). Yalnız çevreyi görmek için "çevreye süz" (?yakin=1).
   // 23.11: varsayılan çevre süzgeciyken 99 uygun ilanın yalnız 3'ü görünüyordu ("panelde yük yok").
-  const [konum, yonler, bakilanlar, hatModu] = await Promise.all([aracKonumu(), aracYonleri(), import("@/lib/bakilanIlan").then((m) => m.bakilanIlanlar()), aracHatModu()]);
+  const [kayitliKonum, kayitliYonler, bakilanlar, hatModu] = await Promise.all([aracKonumu(), aracYonleri(), import("@/lib/bakilanIlan").then((m) => m.bakilanIlanlar()), aracHatModu()]);
+  // Telefonun bulunduğu il (varsa) yalnız BU EKRANIN sırasını belirler; bildirimler kayıtlı araç konumuna bakar.
+  const telefonIl = ilBul((await cookies()).get(TELEFON_KONUM_CEREZI)?.value);
+  const konum = telefonIl ?? kayitliKonum;
+  const yonler = hatModu ? hatYonleri(konum) : kayitliYonler;
   const yonCevreleri = Object.fromEntries(yonler.map((il) => [il, yakinIller(il).slice(1)]));
   // Varsayılan: TÜM koridor ilanları görünür (yakın olanlar en üstte sıralanır).
   // Yalnız kullanıcı bilerek «çevreye süz» (?yakin=1) dediğinde daraltılır; kimse farkında olmadan ilan kaçırmaz.
@@ -428,9 +433,8 @@ export default async function AiYuklerSayfasi({
       : null;
   // Yakın çevre: aday iller geniş alınır, yükleme noktası ~55 km içinde olanlar kalır (yalnız görüntü)
   const yakinOnce = konum && sekme === "YENI" && !rotaFiltresiVar && !konumFiltresi;
-  const yakinIdler = yakinOnce
-    ? new Set(ilanlarHam.filter((i) => yakinCevredeMi(konum, i)).map((i) => i.id))
-    : null;
+  const kademeler = yakinOnce ? new Map(ilanlarHam.map((i) => [i.id, yakinlikKademesi(konum, i)] as const)) : null;
+  const bolumAdlari = [`${konum} çıkışlı`, `${konum} çevresi (${YAKIN_CEVRE_KM} km)`, "Diğer iller"] as const;
   const siraliHam = ilanlarHam;
   // İstanbul karşı yaka (Avrupa) yükleri yönetici ve üye listesinde gösterilmez (kayıtta kaçanlar dahil)
   const ilanlar = (odakEk ? [odakEk, ...siraliHam] : siraliHam)
@@ -509,11 +513,10 @@ export default async function AiYuklerSayfasi({
       const bV = b.varisIl === varisIl ? 1 : 0;
       if (aV !== bV) return bV - aV;
     }
-    // Araç konumu / boşaltma yeri çevresindeki yükler üstte (tarih sırası bunu bozuyordu)
-    if (yakinIdler) {
-      const aY = yakinIdler.has(a.id) ? 1 : 0;
-      const bY = yakinIdler.has(b.id) ? 1 : 0;
-      if (aY !== bY) return bY - aY;
+    // Önce bulunulan ilden çıkanlar, sonra 55 km çevresi, sonra diğerleri; kendi içinde en yeni üstte
+    if (kademeler) {
+      const d = (kademeler.get(a.id) ?? 2) - (kademeler.get(b.id) ?? 2);
+      if (d !== 0) return d;
     }
     return b.createdAt.getTime() - a.createdAt.getTime();
   });
@@ -671,6 +674,8 @@ export default async function AiYuklerSayfasi({
           rozet: s.kod === "YENI" ? yeniSayisi : s.kod === "DONUS" ? donusSayisi : s.kod === "SUPHELI" ? supheliSayisi : null,
         })),
         konum,
+        telefonIl,
+        bolumAdlari: kademeler ? [...bolumAdlari] : undefined,
         yonler,
         yonCevreleri,
         hatModu,
@@ -722,6 +727,7 @@ export default async function AiYuklerSayfasi({
           paylasYolu: ilanPaylasYolu(ilan.id),
           ucretYazi: ilan.ucret !== null ? kurustanGiris(ilan.ucret) : null,
           odakli: odak === ilan.id,
+          bolum: kademeler && ilan.id !== odak ? bolumAdlari[kademeler.get(ilan.id) ?? 2] : undefined,
           bakildi: bakilanlar.has(ilan.id),
           soluk: solukMu(ilan.sonGorulme),
           vurgulu: iyiIsMi(ilan),

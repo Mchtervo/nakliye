@@ -20,6 +20,8 @@ const FIYATLAR: Record<string, ModelFiyat> = {
   "claude:claude-haiku-5-5": { girdi: 0.1, cikti: 0.5 },
   "claude:claude-sonnet-5-5": { girdi: 2.0, cikti: 10.0 },
   "claude:claude-opus-5-5": { girdi: 4.0, cikti: 20.0 },
+  "claude:claude-sonnet-5-6": { girdi: 2.0, cikti: 10.0 },
+  "claude:claude-opus-5-6": { girdi: 4.0, cikti: 20.0 },
 };
 
 /** Bilinmeyen modelde terra fiyatı (güvenli taraf). */

@@ -9,7 +9,7 @@
  * İlçe koordinatları yaklaşıktır (ilçe merkezi, ±3–5 km).
  */
 import { haversineKm, ilKoordinati } from "@/lib/ilMesafe";
-import { ilBul, sadelestir } from "@/lib/iller";
+import { ILLER, ilBul, sadelestir } from "@/lib/iller";
 
 export const YAKIN_CEVRE_KM = 55;
 
@@ -88,4 +88,34 @@ export function yakinlikYazisi(merkezIl: string, y: Yakinlik): string {
   if (y.km === null) return `${y.yer ?? merkezIl} ili içinde · mesafe belirsiz`;
   if (y.km === 0) return `${merkezIl} merkez`;
   return `${merkezIl} merkezine ~${y.km} km${y.tur === "il" ? " (il merkezi)" : ` · ${y.yer}`}`;
+}
+
+/**
+ * Yük Bul sırası: 0 = bulunulan ilden çıkan (ilin uzak ilçesi dahil),
+ * 1 = başka ilden ama ≤55 km, 2 = diğer.
+ */
+export function yakinlikKademesi(merkezIl: string, ilan: { nereden: string | null; cikisIl: string | null }): 0 | 1 | 2 {
+  const cikis = ilBul(ilan.cikisIl);
+  if (cikis !== null && cikis === ilBul(merkezIl)) return 0;
+  return yakinCevredeMi(merkezIl, ilan) ? 1 : 2;
+}
+
+/** Bilinen en yakın nokta bundan uzaksa (yurt dışı, deniz) il söylenmez */
+const EN_YAKIN_SINIR_KM = 120;
+
+/** Koordinatın ili: en yakın ilçe / il merkezine göre (il sınırında yaklaşıktır). */
+export function enYakinIl(enlem: number, boylam: number): string | null {
+  if (!Number.isFinite(enlem) || !Number.isFinite(boylam)) return null;
+  let enIyi: { il: string; km: number } | null = null;
+  const dene = (il: string, koord: [number, number]) => {
+    const km = haversineKm([enlem, boylam], koord);
+    if (!enIyi || km < enIyi.km) enIyi = { il, km };
+  };
+  for (const [, il, lat, lon] of ILCELER) dene(il, [lat, lon]);
+  for (const il of ILLER) {
+    const k = ilKoordinati(il);
+    if (k) dene(il, k);
+  }
+  const sonuc = enIyi as { il: string; km: number } | null;
+  return sonuc && sonuc.km <= EN_YAKIN_SINIR_KM ? sonuc.il : null;
 }

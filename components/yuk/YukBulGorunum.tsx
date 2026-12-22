@@ -11,6 +11,7 @@ import { anaYazi } from "@/components/ana/yazi";
 import AramaTepsisi, { type RotaCip, type SekmeOge } from "@/components/yuk/AramaTepsisi";
 import DorseSecici from "@/components/yuk/DorseSecici";
 import RotaCizgi from "@/components/yuk/RotaCizgi";
+import TelefonKonumu from "@/components/yuk/TelefonKonumu";
 import YukListe from "@/components/yuk/YukListe";
 import type { IlanKartVeri } from "@/components/yuk/YukKart";
 import { ILLER } from "@/lib/iller";
@@ -24,6 +25,10 @@ export type YukBulVeri = {
   cipler: RotaCip[];
   sekmeler: SekmeOge[];
   konum: string | null;
+  /** Telefon konumundan bulunan il; yoksa kayıtlı araç konumu kullanılıyor */
+  telefonIl?: string | null;
+  /** Yeni sekmesinde yakınlık bölümleri (sırayla) */
+  bolumAdlari?: string[];
   yonler: string[];
   yonCevreleri: Record<string, string[]>;
   /** Ankara ⇄ İstanbul hat modu (yön konuma göre otomatik) */
@@ -115,7 +120,7 @@ function Baslik({ v }: { v: YukBulVeri }) {
                     <circle cx="17.5" cy="17" r="2" />
                   </svg>
                   <span className="truncate">
-                    {v.konum ? `Aracım: ${v.konum}` : "Konum yok"}
+                    {v.konum ? `${v.telefonIl ? "Buradasın" : "Aracım"}: ${v.konum}` : "Konum yok"}
                     <span className="ml-1.5 font-medium text-[#a9b5f5]">· {v.konumFiltresi ? "tümünü göster" : "çevreye süz"}</span>
                   </span>
                   <span aria-hidden>›</span>
@@ -206,6 +211,8 @@ export default function YukBulGorunum({ v }: { v: YukBulVeri }) {
               </section>
             )}
 
+            {v.sekme === "YENI" && v.telefonIl !== undefined && <TelefonKonumu il={v.telefonIl} />}
+
             {v.yerHatasi && <p className="text-[12.5px] font-semibold text-[#dc2626]">{v.yerHatasi}</p>}
 
             <div className="flex items-center justify-between gap-3 px-1 pt-1">
@@ -245,7 +252,7 @@ export default function YukBulGorunum({ v }: { v: YukBulVeri }) {
                 )}
               </div>
             ) : (
-              <YukListe ilanlar={v.ilanlar} gorunum={gorunum} />
+              <YukListe ilanlar={v.ilanlar} gorunum={gorunum} bolumAdlari={v.bolumAdlari} />
             )}
 
             {donus && v.yolculuk && (
