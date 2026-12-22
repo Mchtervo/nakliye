@@ -49,6 +49,11 @@ import {
   katilimiBugunDurdur,
   kisitKaydet,
   siradakiDavet,
+  ayniSeriUyelik,
+  davetSonaBirak,
+  yukAciklamasiMi,
+  SERI_EN_COK,
+  SERI_SON_ONCELIK,
   siradakiKanalDavet,
   whatsappDavetleriniHasatEt,
   whatsappGruplariniEsitle,
@@ -641,7 +646,9 @@ async function gruplardanCik(sock: WASocket) {
       // Kanal: yalnız gerçekten takip eden hat takipten çıkar (bilinmiyorsa ya da takip etmiyorsa dokunma)
       if (aday.hedef.endsWith("@newsletter") && !takipKanallar?.has(aday.hedef)) continue;
       if (!aday.hedef.endsWith("@newsletter") && !uyeJidler.has(aday.hedef)) {
-        // Üye değiliz (eski numaradan kalma kayıt): çıkmaya gerek yok, sadece bir daha girme
+        // Üye değiliz (eski numaradan kalma kayıt). Okumadığımız grubun son 7 günü boştur; "az yük" denemez:
+        // 18.12'de ANKARA NET (335 yük) gibi verimli gruplar böyle kara listeye düştü. Yalnız adı uygunsuzsa kapat.
+        if (!girilmeyecekGrupAdiMi(aday.ad)) continue;
         await waGirmeIsaretle(aday);
         gruplar.delete(aday.hedef);
         log(`Girilmeyecek (üye değiliz): ${aday.ad} (${aday.sebep ?? ""})`);
@@ -738,15 +745,21 @@ async function davetlereGir(sock: WASocket) {
           }
         }
       }
-      // Adı yük grubu demeyen ama kalabalık (100+) gruplarda da ilan paylaşılıyor (patron 08.12):
-      // gir, 7 gün içinde yük çıkmazsa verimsiz çıkış zaten gruptan çıkarır.
-      // 11.12: kalabalık istisnası yalnız adında il geçen gruplara (Taktikal Kıyafet, Denizcilik,
-      // Arazi Finansmanı gibi alakasız kalabalık gruplar günlük 12 hakkı yiyordu).
-      const adindaIl = illeriBul(ad, { sadeceIlAdi: true }).length > 0;
-      if (!aday.elle && !yukGrubuAdiMi(ad) && !yukGrubuAdiMi(aciklama) && ((bilgi.size ?? 0) < 100 || !adindaIl)) {
+      // 22.12: "kalabalık + adında il geçen gruba gir" istisnası kalktı; hasta bakıcı, e-fatura, emlak
+      // grupları günlük 8 hakkı yiyordu. Adı ya da açıklaması yük grubu demeli.
+      if (!aday.elle && !yukGrubuAdiMi(ad) && !yukAciklamasiMi(aciklama)) {
         await davetKapat(aday.id, ad || "adsız grup", "Yük grubu değil — girilmedi");
         log(`Atlandı (yük grubu değil): ${ad || aday.kod}`);
         continue;
+      }
+      // Aynı firmanın numaralı kopyaları (KYR 1-8, BALPINAR 2-10) aynı yükü tekrar eder: 2'den fazlası sona kalır
+      if (!aday.elle && aday.oncelik > SERI_SON_ONCELIK) {
+        const uyeler = new Set([...uyeJidler, ...(await digerHatUyelikleri().catch(() => new Set<string>()))]);
+        if ((await ayniSeriUyelik(ad, uyeler)) >= SERI_EN_COK) {
+          await davetSonaBirak(aday.id, ad);
+          log(`Sona bırakıldı (kopya grup): ${ad}`);
+          continue;
+        }
       }
       await sock.groupAcceptInvite(aday.kod);
       await katilimHakkiKullan();

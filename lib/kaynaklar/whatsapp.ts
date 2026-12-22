@@ -30,12 +30,14 @@ const AGIR_VASITA_KALIP = /\b(tir|tirlar|kamyon|kamyoncu|kirkayak|dorse|tenteli|
  * Not: "TÜRKİYE TIR KAMYON KAMYONET YÜK GRUBU" veya "NAKLİYECİLER YÜK PAZARI" gibi karma tır grupları KORUNUR!
  */
 const KESIN_ALAKASIZ_KALIP =
-  /\b(evden eve|ev tasima|alim satim|alim satimi|satilik|ikinci el|2 el|oto pazar|oto pazari|arac pazar|arac pazari|sofor is|sofor araniyor|tamir|tamirci|tamircileri|kurtarici|oto kurtarma|yedek parca|sigorta|kiralik|tir pazari|kamyon pazari|dorse pazari|arac vitrini|aracvitrini|ilan pazari|firsat araclari|gorselleri|is ilanlari)\b/;
+  /\b(evden eve|ev tasima|alim satim|alim satimi|satilik|ikinci el|2 el|oto pazar|oto pazari|arac pazar|arac pazari|sofor is|sofor araniyor|tamir|tamirci|tamircileri|kurtarici|oto kurtarma|yedek parca|sigorta|kiralik|tir pazari|kamyon pazari|dorse pazari|arac vitrini|aracvitrini|ilan pazari|firsat araclari|gorselleri|hasta bakici|hasta bakicisi|emlak|gayrimenkul|arsa|arazi|e fatura|e-fatura|efatura|garson|garsonlar|pideciler|kebabcilar)\b/;
 const HAFIF_TICARI_KALIP = /\b(kamyonet|panelvan|panel van|minivan|moto kurye)\b/;
 
 export function alakasizGrupAdiMi(ad: string): boolean {
   const sade = sadelestir(ad);
   if (KESIN_ALAKASIZ_KALIP.test(sade)) return true;
+  // "Yük Var: Nakliye İş İlanları" en verimli grubumuz: "iş ilanları" yalnız yük/nakliye demeyen adda alakasızdır
+  if (/\bis ilanlari\b/.test(sade) && !/\b(yuk|nakliye|nakliyat|lojistik)/.test(sade)) return true;
   if (HAFIF_TICARI_KALIP.test(sade) && !AGIR_VASITA_KALIP.test(sade)) return true;
   return false;
 }
@@ -43,6 +45,41 @@ export function alakasizGrupAdiMi(ad: string): boolean {
 export function yukGrubuAdiMi(ad: string): boolean {
   const sade = sadelestir(ad);
   return YUK_GRUBU_KALIP.test(sade) && !alakasizGrupAdiMi(ad);
+}
+
+/** Davet açıklamasına bakarken tek "araç" kelimesi yetmez ("yatırım aracı"): en az iki ayrı yük kelimesi. */
+export function yukAciklamasiMi(aciklama: string): boolean {
+  if (!yukGrubuAdiMi(aciklama)) return false;
+  const k = sadelestir(aciklama).match(new RegExp(YUK_GRUBU_KALIP.source, "g")) ?? [];
+  return new Set(k).size >= 2;
+}
+
+/** "KYR TAŞIMACILIK SEVKİYAT 7" → "kyr tasimacilik sevkiyat": aynı firmanın numaralı grupları tek seri. */
+export function grupSerisi(ad: string): string {
+  return sadelestir(ad).replace(/[^a-z\s]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** Aynı seriden en çok bu kadar gruba girilir; fazlası aynı yükü tekrar eder, sıranın sonuna kalır. */
+export const SERI_EN_COK = 2;
+export const SERI_SON_ONCELIK = -50;
+
+/** Üye olunan gruplardan kaçı aynı seriden. */
+export async function ayniSeriUyelik(ad: string, uyeler: Iterable<string>): Promise<number> {
+  const seri = grupSerisi(ad);
+  if (!seri) return 0;
+  const g = await prisma.ilanKaynagi.findMany({
+    where: { tur: WHATSAPP_GRUP, hedef: { in: [...uyeler] } },
+    select: { ad: true },
+  });
+  return g.filter((x) => grupSerisi(x.ad) === seri).length;
+}
+
+/** Seri kopyası: davet kapanmaz, sıranın sonuna iner. */
+export async function davetSonaBirak(id: number, ad: string): Promise<void> {
+  await prisma.ilanKaynagi.update({
+    where: { id },
+    data: { ad: ad.slice(0, 120), oncelik: SERI_SON_ONCELIK, sonHata: "Sırada — aynı firmanın kopya grubu, sona bırakıldı" },
+  });
 }
 
 export type WhatsappGrubu = { jid: string; ad: string; uyeSayisi: number | null };
@@ -337,7 +374,7 @@ export async function katilimHakkiKullan(tip: WhatsappLinkTip = "grup"): Promise
 /** Kullanıcının elle verdiği linkler: ad kontrolüne takılmadan girilir. */
 export const ELLE_ONCELIK = 100;
 
-export async function siradakiDavet(): Promise<{ id: number; kod: string; elle: boolean; sonHata: string | null } | null> {
+export async function siradakiDavet(): Promise<{ id: number; kod: string; elle: boolean; oncelik: number; sonHata: string | null } | null> {
   const adaylar = await prisma.ilanKaynagi.findMany({
     where: {
       tur: WHATSAPP_GRUP,
@@ -347,7 +384,7 @@ export async function siradakiDavet(): Promise<{ id: number; kod: string; elle: 
     },
     orderBy: [{ oncelik: "desc" }, { id: "asc" }],
     select: { id: true, hedef: true, oncelik: true, ad: true, sonHata: true },
-    take: 200,
+    take: 1000,
   });
   // Başka hattın şu an denediği davet atlanır (davetSahiplen)
   const simdi = Date.now();
@@ -359,7 +396,7 @@ export async function siradakiDavet(): Promise<{ id: number; kod: string; elle: 
   if (!aday) return null;
   const kod = aday.hedef.replace(/\/+$/, "").split("/").pop()?.split("?")[0] || "";
   if (!kod) return null;
-  return { id: aday.id, kod, elle: (aday.oncelik ?? 0) >= ELLE_ONCELIK, sonHata: aday.sonHata };
+  return { id: aday.id, kod, elle: (aday.oncelik ?? 0) >= ELLE_ONCELIK, oncelik: aday.oncelik ?? 0, sonHata: aday.sonHata };
 }
 
 /**
