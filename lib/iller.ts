@@ -377,6 +377,19 @@ const SMALL_CAPS: Record<string, string> = {
 };
 const SMALL_CAPS_RE = /[ᴀʙᴄᴅᴇꜰғɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡʏᴢ]/gu;
 
+/** Sonucu yalnız girdiye bağlı hesapların belleği; dolunca baştan başlar (bellek sınırlı kalır). */
+function hatirla<T>(bellek: Map<string, T>, sinir: number, anahtar: string, hesap: () => T): T {
+  const kayitli = bellek.get(anahtar);
+  if (kayitli !== undefined) return kayitli;
+  const sonuc = hesap();
+  if (bellek.size >= sinir) bellek.clear();
+  bellek.set(anahtar, sonuc);
+  return sonuc;
+}
+const SADE_BELLEK = new Map<string, string>();
+const ILLER_BELLEK = new Map<string, readonly string[]>();
+const BITISIK_BELLEK = new Map<string, readonly string[]>();
+
 /**
  * Türkçe normalizasyon:
  * - NFKC (süslü/matematik harfler) + small-caps eşleme + şapkalı ünlü sadeleştirme (Elâzığ, Hakkâri)
@@ -386,6 +399,10 @@ const SMALL_CAPS_RE = /[ᴀʙᴄᴅᴇꜰғɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛ�
  * - Apostrof (iPhone kıvrık kesme ’ dahil): Gebze’den → gebzeden
  */
 export function sadelestir(metin: string): string {
+  return metin.length > 500 ? sadeHesapla(metin) : hatirla(SADE_BELLEK, 10000, metin, () => sadeHesapla(metin));
+}
+
+function sadeHesapla(metin: string): string {
   return metin
     // NFKC: süslü yazı (matematik kalın/italik 𝐀𝐍𝐊𝐀𝐑𝐀, tam genişlik ＡＮＫＡＲＡ) düz harfe döner
     .normalize("NFKC")
@@ -448,13 +465,11 @@ const EKLER = [
   "a", "e", // İstanbula, Bursaya (kısa ek; sadece uzun kökte — "i/u" iyelik "pazarı/merkezi" çakışması yapmasın)
 ];
 
-const EK_KUMESI = new Set(EKLER);
-
 /** Kelime bir yer adının çekimli hâli mi? ("Gebzeden", "Ankaradan") */
 function kokBul(kelime: string): string | null {
   if (TEK_KELIME.has(kelime)) return kelime;
 
-  // 1) Bilinen ek listesi (sondan)
+  // Bilinen ek listesi (sondan)
   for (const ek of EKLER) {
     if (!kelime.endsWith(ek)) continue;
     const kok = kelime.slice(0, -ek.length);
@@ -469,19 +484,7 @@ function kokBul(kelime: string): string | null {
       return kok;
     }
   }
-
-  // 2) Önek eşlemesi: en uzun bilinen yer adı + kalan ek gibi görünüyor
-  let enIyi: string | null = null;
-  for (const ad of TEK_KELIME.keys()) {
-    if (ad.length < 3) continue;
-    if (!kelime.startsWith(ad) || kelime.length <= ad.length) continue;
-    const ek = kelime.slice(ad.length);
-    if (!EK_KUMESI.has(ek)) continue;
-    if (ek.length === 1 && ad.length < 4) continue;
-    if (ad === "can" && (ek === "da" || ek === "de")) continue;
-    if (!enIyi || ad.length > enIyi.length) enIyi = ad;
-  }
-  return enIyi;
+  return null;
 }
 
 /**
@@ -498,8 +501,18 @@ const EK_DESENI = `(?:${EKLER.join("|")})?`;
  * Son kelimesi Türkçe çekim eki almış yazımları da yakalar ("ostim osbden", "ikitelli osbye").
  */
 function cokKelimeKonum(sade: string, kalip: string): number {
+  if (!sade.includes(kalip)) return -1;
   const m = new RegExp(`(^|\\s)(${kalip})${EK_DESENI}(\\s|$)`).exec(sade);
   return m ? m.index + m[1].length : -1;
+}
+
+/** Çok kelimeli kalıpların hazır arama ifadeleri: her çağrıda yüzlercesini yeniden kurmak Yük bul'u 20 sn bekletiyordu. */
+const COK_KELIME_RE = new Map<string, RegExp>();
+function cokKelimeRe(kalip: string): RegExp {
+  let re = COK_KELIME_RE.get(kalip);
+  if (!re) COK_KELIME_RE.set(kalip, (re = new RegExp(`(^|\\s)(${kalip}${EK_DESENI})(?=\\s|$)`, "g")));
+  re.lastIndex = 0;
+  return re;
 }
 
 /**
@@ -531,14 +544,23 @@ export function illeriBul(
   secenek: { sadeceIlAdi?: boolean } = {}
 ): string[] {
   if (!metin) return [];
+  const sadeceIlAdi = Boolean(secenek.sadeceIlAdi);
+  // Aynı ilan satırı bir sayfa açılışında defalarca sorulur. Kopya döner: çağıran diziyi değiştirebilir.
+  if (metin.length > 2000) return illeriHesapla(metin, sadeceIlAdi);
+  return [...hatirla(ILLER_BELLEK, 5000, (sadeceIlAdi ? "1" : "0") + metin, () => illeriHesapla(metin, sadeceIlAdi))];
+}
+
+function illeriHesapla(metin: string, sadeceIlAdi: boolean): string[] {
   const sade = sadelestir(metin);
   if (!sade) return [];
 
   const adaylar: { poz: number; uz: number; il: string }[] = [];
 
   for (const { kalip, il } of COK_KELIME) {
-    if (secenek.sadeceIlAdi && sadelestir(il) !== kalip) continue;
-    const re = new RegExp(`(^|\\s)(${kalip}${EK_DESENI})(?=\\s|$)`, "g");
+    // Ucuz ön eleme: kalıp metinde hiç geçmiyorsa ifade çalıştırılmaz (sonuç aynı)
+    if (!sade.includes(kalip)) continue;
+    if (sadeceIlAdi && sadelestir(il) !== kalip) continue;
+    const re = cokKelimeRe(kalip);
     let m: RegExpExecArray | null;
     while ((m = re.exec(sade)) !== null) {
       const poz = m.index + m[1].length;
@@ -554,19 +576,19 @@ export function illeriBul(
     if (adaylar.some((a) => poz >= a.poz && poz < a.poz + a.uz)) continue;
 
     // Niğde Bor: "bor" tek başına bor madeni/yükü olabilir; yalnız rota işaretiyle yazılmışsa ilçe say
-    if ((kelime === "bor" || kelime === "bordan") && !secenek.sadeceIlAdi && BOR_ROTA.test(metin)) {
+    if ((kelime === "bor" || kelime === "bordan") && !sadeceIlAdi && BOR_ROTA.test(metin)) {
       adaylar.push({ poz, uz: kelime.length, il: "Niğde" });
       continue;
     }
     const kok = kokBul(kelime);
     if (kok) {
       const il = TEK_KELIME.get(kok);
-      if (il && (!secenek.sadeceIlAdi || sadelestir(il) === kok)) {
+      if (il && (!sadeceIlAdi || sadelestir(il) === kok)) {
         adaylar.push({ poz, uz: kelime.length, il });
         continue;
       }
     }
-    const bitisik = bitisikIller(kelime, secenek.sadeceIlAdi);
+    const bitisik = kelime.length < 8 ? [] : hatirla(BITISIK_BELLEK, 10000, (sadeceIlAdi ? "1" : "0") + kelime, () => bitisikIller(kelime, sadeceIlAdi));
     for (let i = 0; i < bitisik.length; i++) {
       adaylar.push({ poz: poz + i, uz: kelime.length, il: bitisik[i] });
     }
