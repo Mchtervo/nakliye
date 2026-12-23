@@ -926,12 +926,19 @@ export function hatDisiGrupAdiMi(ad: string): boolean {
   return AD_HAT_DISI.test(sade) && !AD_TIR_ALTERNATIF.test(sade);
 }
 
+/** Telefonsuz, "linke tıkla" ilanı atan siteler: mesajları onFiltre.yemIlanMi zaten çöpe atıyor, girmek boşa hak harcar. */
+const AD_LINK_SITESI = /(^|\s)(kamyoon|haulika|herisburda|yukvar|yukyolda|seyirgo)(\s|$)/;
+export function linkSitesiGrupAdiMi(ad: string): boolean {
+  return AD_LINK_SITESI.test(sadelestir(ad));
+}
+
 export function girilmeyecekGrupAdiMi(ad: string): string | null {
   const duz = ad.replace(/€/g, "e");
   const sade = sadelestir(duz);
   if (AD_YABANCI.test(sade) || ARAP_HARF.test(duz) || yabanciBayrakVar(duz)) return "Yurt dışı grubu";
   if (alakasizGrupAdiMi(duz)) return "Alakasız grup (kamyonet / alım satım)";
   if (hatDisiGrupAdiMi(duz)) return "Damper / frigo / parça yük grubu";
+  if (linkSitesiGrupAdiMi(duz)) return "Telefonsuz link sitesi grubu";
   return null;
 }
 
@@ -1030,7 +1037,7 @@ export async function waCikisAdaylari(): Promise<WaCikisAdayi[]> {
     if (!k.hedef.includes("@")) continue;
     // Adı zaten "yurt dışı" diyorsa 1 gün / 5 mesaj yeter; diğerleri 3 gün / 15 mesaj
     const adYurtDisi = /\b(yurt ?disi|uluslararasi|international)\b/.test(sadelestir(k.ad));
-    const adYabanci = AD_YABANCI.test(sadelestir(k.ad)) || ARAP_HARF.test(k.ad) || alakasizGrupAdiMi(k.ad) || hatDisiGrupAdiMi(k.ad);
+    const adYabanci = AD_YABANCI.test(sadelestir(k.ad)) || ARAP_HARF.test(k.ad) || alakasizGrupAdiMi(k.ad) || hatDisiGrupAdiMi(k.ad) || linkSitesiGrupAdiMi(k.ad);
     if (!adYurtDisi && !adYabanci && k.createdAt > bas) continue;
     const ms = await prisma.hamMesaj.findMany({
       where: { kaynakId: k.id, createdAt: { gte: bas } },
@@ -1039,7 +1046,8 @@ export async function waCikisAdaylari(): Promise<WaCikisAdayi[]> {
     if (adYabanci) {
       const yararAd = ms.filter(yararliHamMesajMi).length;
       if (yararAd <= AD_YABANCI_MAX_YARAR) {
-        adaylar.push({ id: k.id, hedef: k.hedef, ad: k.ad, oran: 1, mesaj: ms.length, yarar: yararAd });
+        const sebep = `${girilmeyecekGrupAdiMi(k.ad) ?? "Alakasız grup"} — 3 günde ${ms.length} mesaj, ${yararAd} yük`;
+        adaylar.push({ id: k.id, hedef: k.hedef, ad: k.ad, oran: 1, mesaj: ms.length, yarar: yararAd, sebep });
       }
       continue;
     }
