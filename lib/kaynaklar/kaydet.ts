@@ -3,9 +3,10 @@ import { prisma } from "@/lib/prisma";
 import type { CozulmusIlan } from "@/lib/ai/ilanCozumle";
 import { kucukAracYukuMu } from "@/lib/arac";
 import { aiTercihleriOku } from "@/lib/ayarlar";
-import { ilBul, illeriBul, sadelestir } from "@/lib/iller";
+import { ilBul, sadelestir } from "@/lib/iller";
 import { yakaKaydaUygunMu } from "@/lib/istanbulYaka";
-import { koridorIlKumesi, koridorKaydaAlinirMi, koridorTipiBelirle } from "@/lib/koridor";
+import { koridorIlKumesi, koridorKaydaAlinirMi,
+  ucundaKoridorDisiIlVarMi, koridorTipiBelirle } from "@/lib/koridor";
 import { parcaYukMu } from "@/lib/kaynaklar/parcaYuk";
 import { kaliteRedSebebi } from "@/lib/kaynaklar/kaliteKapisi";
 import { rotaSatiriniBul, rotaSatirSayisi } from "@/lib/kaynaklar/rotaDogrula";
@@ -373,7 +374,8 @@ export async function ilanlariKaydet(
   const hedefDurum = opts?.durum || "YENI";
   const elendiMi = hedefDurum === "ELENDI";
   const yanlislar = await yanlisNumaralar();
-  const aktifKoridor = new Set(koridorIlKumesi((await aiTercihleriOku()).koridorIller));
+  const { koridorIller, seferCikisIller } = await aiTercihleriOku();
+  const aktifKoridor = new Set(koridorIlKumesi(koridorIller));
   // İlan her zaman PAYLAŞIM anıyla yaşlanır (geç okunan/geç işlenen mesaj "yeni" görünmesin, bildirilmesin)
   const hamIdler = bulunanlar.map((b) => b.hamMesajId).filter((id): id is number => id != null);
   const gecPaylasim = new Map<number, Date>();
@@ -426,11 +428,10 @@ export async function ilanlariKaydet(
     }
     // Merkezi koridor + İstanbul Anadolu yakası kapısı: web/bot/yuklegel dahil hiçbir kanaldan koridor dışı ilan kayda giremez!
     if (aktifKoridor.size > 0) {
-      ilan.koridorTipi = koridorTipiBelirle(aktifKoridor, ilan.cikisIl, ilan.varisIl);
-      const ucIller = [...illeriBul(ilan.nereden), ...illeriBul(ilan.nereye)];
+      ilan.koridorTipi = koridorTipiBelirle(aktifKoridor, ilan.cikisIl, ilan.varisIl, seferCikisIller);
       if (
-        !koridorKaydaAlinirMi(aktifKoridor, ilan.cikisIl, ilan.varisIl) ||
-        ucIller.some((il) => !aktifKoridor.has(il)) ||
+        !koridorKaydaAlinirMi(aktifKoridor, ilan.cikisIl, ilan.varisIl, seferCikisIller) ||
+        ucundaKoridorDisiIlVarMi(aktifKoridor, ilan.nereden, ilan.nereye, seferCikisIller) ||
         !yakaKaydaUygunMu(
           {
             cikisIl: ilan.cikisIl,

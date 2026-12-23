@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { yemIlanMi } from "@/lib/kaynaklar/onFiltre";
-import { yakinCevredeMi } from "@/lib/yakinlik";
+import { yakinCevredeMi, yerNoktasi } from "@/lib/yakinlik";
 import { sadelestir } from "@/lib/iller";
 import { aiTercihleriOku } from "@/lib/ayarlar";
 import { htmlKacis, telegramGonder, telegramKullanilabilir } from "@/lib/bildirim/telegram";
@@ -15,7 +15,7 @@ import type { KaydedilenIlan } from "@/lib/kaynaklar/kaydet";
 import { karHesapla } from "@/lib/karHesap";
 import { tlYaz } from "@/lib/para";
 import { donusBasligi, donusEslesmeleriniTara } from "@/lib/donus";
-import { aracKonumu, aracYonleri, konumKosulu } from "@/lib/konum";
+import { aracMerkezi, aracYonleri, konumKosulu } from "@/lib/konum";
 import { whatsappMesajUrl } from "@/lib/whatsapp";
 import { YENI_ILAN_MS, yeniIlanSinir } from "@/lib/ilanTazelik";
 import { telegramKanalBozuk } from "@/lib/kaynaklar/akisDenetim";
@@ -240,7 +240,8 @@ export async function bekleyenBildirimleriIsle(
 
   const tercih = await aiTercihleriOku();
   // Araç konumu: yalnız bulunduğu il + 60 km çevresinden çıkan yükler
-  const konum = await aracKonumu();
+  // Açık sefer varsa merkez boşaltma yeridir (Tosya), yoksa aracın ili
+  const { merkez, seferId } = await aracMerkezi();
   const yonler = await aracYonleri();
   // 4 saatten eski paylaşım bildirilmez (gece 23:00 sonrası ilanları sabah 10:00 TR'ye kadar korur)
   const sinir = yeniIlanSinir();
@@ -255,7 +256,7 @@ export async function bekleyenBildirimleriIsle(
       sonGorulme: { gte: sinir },
       guvenSkoru: { gte: LISTE_GUVEN },
       durum: { notIn: ["ARSIV", "ELENDI"] },
-      ...konumKosulu(konum, yonler),
+      ...konumKosulu(merkez, yonler),
     },
     orderBy: [{ guvenSkoru: "desc" }, { sonGorulme: "desc" }],
     take: adayLimit,
@@ -271,7 +272,7 @@ export async function bekleyenBildirimleriIsle(
       : ilgiliMi(kayit, tercih);
     // Site/uygulama reklamı ilanları (herisburda, yukvar…) bildirilmez
     // Konum çevresi ilçe düzeyinde (55 km): il düzeyi süzgeç İzmit, Gölcük gibi uzak ilçeleri de geçiriyordu
-    const uzak = Boolean(konum) && !i.donusTalebiId && !yakinCevredeMi(konum!, i);
+    const uzak = merkez !== null && !(seferId !== null && i.donusTalebiId === seferId) && !yakinCevredeMi(merkez, i);
     if (!uygun || uzak || yemIlanMi(sadelestir(i.hamMetin))) {
       sonuc.atlanan += 1;
       continue;
@@ -296,13 +297,13 @@ export async function bekleyenBildirimleriIsle(
 
   // Yolculuk hedefi: "Düzce'de yük bulundu" / "Düzce yakını (40 km): Bolu'da yük"
   const talepIdler = [...new Set(kuyruk.map((s) => s.donusTalebiId).filter((x): x is number => Boolean(x)))];
-  const talepIl = new Map(
+  const talepYeri = new Map(
     (
       await prisma.donusTalebi.findMany({
         where: { id: { in: talepIdler } },
-        select: { id: true, cikisIl: true },
+        select: { id: true, cikis: true, cikisIl: true },
       })
-    ).map((t) => [t.id, t.cikisIl])
+    ).map((t) => [t.id, yerNoktasi(t.cikis)?.il === t.cikisIl ? t.cikis : t.cikisIl])
   );
 
   for (const satir of kuyruk) {
@@ -311,10 +312,10 @@ export async function bekleyenBildirimleriIsle(
     const ilan = satir.kayit;
 
     const donusMu = Boolean(satir.donusTalebiId);
-    const hedefIl = satir.donusTalebiId ? talepIl.get(satir.donusTalebiId) : undefined;
+    const hedefYer = satir.donusTalebiId ? talepYeri.get(satir.donusTalebiId) : undefined;
     const baslik = donusMu
-      ? hedefIl
-        ? donusBasligi(hedefIl, ilan.cikisIl)
+      ? hedefYer
+        ? donusBasligi(hedefYer, ilan)
         : "Dönüş yükü bulundu"
       : "Yeni yük bulundu";
     const metinHtml = donusMu
@@ -454,6 +455,7 @@ export async function sabahOzetBildir(): Promise<{
   }
 
   const sinir = yeniIlanSinir();
+  const { merkez: ozetMerkez, seferId: ozetSefer } = await aracMerkezi();
   const bekleyen = await prisma.yukIlani.findMany({
     where: {
       bildirildi: false,
@@ -461,7 +463,7 @@ export async function sabahOzetBildir(): Promise<{
       guvenSkoru: { gte: LISTE_GUVEN },
       sonGorulme: { gte: sinir },
       durum: { in: ["YENI", "ILGILENIYOR"] },
-      ...konumKosulu(await aracKonumu(), await aracYonleri()),
+      ...konumKosulu(ozetMerkez, await aracYonleri()),
     },
     orderBy: [{ guvenSkoru: "desc" }, { sonGorulme: "desc" }],
     take: 25,
@@ -471,11 +473,10 @@ export async function sabahOzetBildir(): Promise<{
   if (bekleyen.length === 0) return { adet: 0, gonderildi: false };
 
   const tercih = await aiTercihleriOku();
-  const ozetKonum = await aracKonumu();
   const uygun = bekleyen
     .filter((i) => {
       // Tek tek bildirimdeki süzgeçlerin aynısı: 55 km dışı ve site reklamı özete girmesin
-      if (ozetKonum && !i.donusTalebiId && !yakinCevredeMi(ozetKonum, i)) return false;
+      if (ozetMerkez && !(ozetSefer !== null && i.donusTalebiId === ozetSefer) && !yakinCevredeMi(ozetMerkez, i)) return false;
       if (yemIlanMi(sadelestir(i.hamMetin))) return false;
       const kayit = kaydaDon(i);
       return i.kaynak?.tur === "WEB"

@@ -50,7 +50,9 @@ async function main() {
     await verimsizKaynaklariGuncelle();
     const kapanan = await sessizMesajlariKapat();
     if (kapanan > 0) console.log(`[cron-ai-kuyruk] sessiz kaynak: ${kapanan} mesaj AI'siz kapandı`);
-    const { koridorDisiMesajlariKapat, jevKoridorEle, yanikDenemeleriIadeEt } = await import("@/lib/kaynaklar/koridorOnEleme");
+    const { koridorDisiMesajlariKapat, jevKoridorEle, seferCevresiniYenidenOku, yanikDenemeleriIadeEt } = await import("@/lib/kaynaklar/koridorOnEleme");
+    const sefer = await seferCevresiniYenidenOku();
+    if (sefer > 0) console.log(`[cron-ai-kuyruk] sefer çevresi: ${sefer} mesaj yeniden okunacak`);
     const iade = await yanikDenemeleriIadeEt();
     if (iade > 0) console.log(`[cron-ai-kuyruk] yarıda kalan ${iade} mesajın deneme hakkı iade edildi`);
     const disi = await koridorDisiMesajlariKapat();

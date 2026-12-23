@@ -7,7 +7,8 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ilBul } from "@/lib/iller";
-import { yakinIller } from "@/lib/donus";
+import { TALEP_OMUR_MS, cikisIlleri, yakinIller } from "@/lib/donus";
+import { yerNoktasi, type Merkez } from "@/lib/yakinlik";
 
 const ANAHTAR = "arac_konum";
 const YON_ANAHTAR = "arac_yon_iller";
@@ -34,8 +35,12 @@ export async function aracHatModuYaz(acik: boolean): Promise<void> {
   });
 }
 
-/** Hat modunda konuma göre yönler: konumun kendisi hariç hattaki iller. */
+/**
+ * Hat modunda konuma göre yönler: konumun kendisi hariç hattaki iller.
+ * Araç hattın dışındaysa (sefer Tosya'ya, İzmir'e) yön kısıtlanmaz: oradan koridora giden her yük işe yarar.
+ */
 export function hatYonleri(konum: string | null): string[] {
+  if (konum && !(HAT_ILLER as readonly string[]).includes(konum)) return [];
   return HAT_ILLER.filter((il) => il !== konum);
 }
 
@@ -60,6 +65,28 @@ export async function aracKonumu(): Promise<string | null> {
   if (yolculuk?.cikisIl) return yolculuk.cikisIl;
   const anaUs = await prisma.ayar.findUnique({ where: { anahtar: "ai_ana_us" } });
   return ilBul(anaUs?.deger) ?? "Ankara";
+}
+
+export type AracMerkezi = {
+  konum: string | null;
+  /** Uzaklık buradan ölçülür: açık seferde boşaltma yeri (ilçe), değilse il */
+  merkez: Merkez | null;
+  /** Açık seferin dönüş araması; sefer yoksa null */
+  seferId: number | null;
+};
+
+/** Aracın konumu + açık sefer varsa boşaltma noktası (Karabük → Tosya: Tosya; il merkezi Kastamonu değil). */
+export async function aracMerkezi(): Promise<AracMerkezi> {
+  const konum = await aracKonumu();
+  if (!konum) return { konum, merkez: null, seferId: null };
+  const talep = await prisma.donusTalebi.findFirst({
+    where: { aktif: true, cikisIl: konum, createdAt: { gte: new Date(Date.now() - TALEP_OMUR_MS) } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, cikis: true },
+  });
+  if (!talep) return { konum, merkez: konum, seferId: null };
+  const nokta = yerNoktasi(talep.cikis);
+  return { konum, merkez: nokta?.il === konum ? nokta : konum, seferId: talep.id };
 }
 
 /** il → o konum; null → bilerek tüm bölge. */
@@ -106,7 +133,7 @@ export function yonIlleri(yonler: string[]): string[] {
  * Yön seçiliyken varışı yazmayan ilan gelmez.
  */
 export function konumKosulu(
-  konum: string | null,
+  konum: Merkez | null,
   yonler: string[] = [],
   /** Çıkış için aday il çapı (il merkezi km). Varsayılan bildirimlerle aynı; Yük Bul geniş aday alıp ilçe mesafesiyle süzer */
   cikisKm?: number
@@ -114,7 +141,7 @@ export function konumKosulu(
   if (!konum && yonler.length === 0) return {};
   const yon: Prisma.YukIlaniWhereInput =
     yonler.length > 0 ? { varisIl: { in: yonIlleri(yonler) } } : {};
-  const cikis: Prisma.YukIlaniWhereInput = konum ? { cikisIl: { in: yakinIller(konum, cikisKm) } } : {};
+  const cikis: Prisma.YukIlaniWhereInput = konum ? { cikisIl: { in: cikisIlleri(konum, cikisKm) } } : {};
   // İstisna yok: dönüş eşleşmesi de konumun çevresinden çıkmalı (yoksa
   // Düzce'deyken eski Ankara aramasının ilanları sızıyordu).
   return { AND: [cikis, yon] };

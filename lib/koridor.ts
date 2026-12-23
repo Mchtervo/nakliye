@@ -2,7 +2,7 @@
  * Ankara–İstanbul koridoru: AI prompt + sunucu filtresi aynı liste.
  * Panelden (`ai_koridor_iller`) genişletilir/daraltılır.
  */
-import { ilBul } from "@/lib/iller";
+import { ilBul, illeriBul } from "@/lib/iller";
 
 /**
  * Çalışılan bölge (41 il):
@@ -82,7 +82,9 @@ export type KoridorTipi = "TAM" | "VARIS" | "CIKIS" | "DISI";
 export function koridorTipiBelirle(
   koridorIller: string[] | Set<string> | null | undefined,
   cikisIl: string | null | undefined,
-  varisIl: string | null | undefined
+  varisIl: string | null | undefined,
+  /** Açık seferin boşaltma çevresi: koridor dışı olsa da YALNIZ çıkış olarak kabul (varış yine koridorda olmalı) */
+  yalnizCikis: readonly string[] = []
 ): KoridorTipi {
   const kapsam =
     koridorIller instanceof Set
@@ -95,7 +97,7 @@ export function koridorTipiBelirle(
   // Varış yok: koridor çıkışlı yükleme ilanı
   if (cikis && !varis) return kapsam.has(cikis) ? "CIKIS" : "DISI";
   if (!cikis && varis) return kapsam.has(varis) ? "VARIS" : "DISI";
-  const cOk = kapsam.has(cikis!);
+  const cOk = kapsam.has(cikis!) || (kapsam.has(varis!) && yalnizCikis.includes(cikis!));
   const vOk = kapsam.has(varis!);
   if (cOk && vOk) return "TAM";
   if (vOk) return "VARIS";
@@ -107,9 +109,10 @@ export function koridorTipiBelirle(
 export function koridoraUyuyorMu(
   koridorIller: string[],
   cikisIl: string | null | undefined,
-  varisIl: string | null | undefined
+  varisIl: string | null | undefined,
+  yalnizCikis: readonly string[] = []
 ): boolean {
-  return koridorTipiBelirle(koridorIller, cikisIl, varisIl) === "TAM";
+  return koridorTipiBelirle(koridorIller, cikisIl, varisIl, yalnizCikis) === "TAM";
 }
 
 /**
@@ -120,10 +123,24 @@ export function koridoraUyuyorMu(
 export function koridorKaydaAlinirMi(
   koridorIller: string[] | Set<string> | null | undefined,
   cikisIl: string | null | undefined,
-  varisIl: string | null | undefined
+  varisIl: string | null | undefined,
+  yalnizCikis: readonly string[] = []
 ): boolean {
   if (!ilBul(cikisIl) || !ilBul(varisIl)) return false;
-  return koridorTipiBelirle(koridorIller, cikisIl, varisIl) === "TAM";
+  return koridorTipiBelirle(koridorIller, cikisIl, varisIl, yalnizCikis) === "TAM";
+}
+
+/** Çok noktalı uçlarda ("Gebze + Çorlu") tek bir koridor dışı il bile var mı? Çıkış ucunda sefer çevresi serbesttir. */
+export function ucundaKoridorDisiIlVarMi(
+  kapsam: Set<string>,
+  nereden: string | null | undefined,
+  nereye: string | null | undefined,
+  yalnizCikis: readonly string[] = []
+): boolean {
+  return (
+    illeriBul(nereden).some((il) => !kapsam.has(il) && !yalnizCikis.includes(il)) ||
+    illeriBul(nereye).some((il) => !kapsam.has(il))
+  );
 }
 
 /** Panel placeholder / doğrulama için. */

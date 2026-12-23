@@ -93,7 +93,7 @@ export function ilgiliMi(ilan: KaydedilenIlan, tercih: AiTercihleri): boolean {
     return false;
   }
   if (
-    !koridoraUyuyorMu(tercih.koridorIller, ilan.cikisIl, ilan.varisIl)
+    !koridoraUyuyorMu(tercih.koridorIller, ilan.cikisIl, ilan.varisIl, tercih.seferCikisIller)
   ) {
     return false;
   }
@@ -155,7 +155,7 @@ export function webIlanGorunurMu(
   tercih: AiTercihleri
 ): boolean {
   if (ilan.guvenSkoru < LISTE_GUVEN) return false;
-  const tip = koridorTipiBelirle(tercih.koridorIller, ilan.cikisIl, ilan.varisIl);
+  const tip = koridorTipiBelirle(tercih.koridorIller, ilan.cikisIl, ilan.varisIl, tercih.seferCikisIller);
   if (tip !== "TAM" && !(tip === "CIKIS" && !ilan.varisIl)) return false;
   return yakaKaydaUygunMu(
     {
@@ -212,7 +212,7 @@ export function tercihKosulu(
   const iller = koridorIlKumesi(tercih.koridorIller);
   if (iller.length > 0) {
     kosullar.push(
-      { cikisIl: { in: iller } },
+      { cikisIl: { in: [...iller, ...tercih.seferCikisIller] } },
       { varisIl: { in: iller } },
     );
   } else {

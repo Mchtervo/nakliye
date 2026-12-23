@@ -539,12 +539,13 @@ type PartiMesaj = { id: number; metin: string };
 function koridorVeYakaUygunMu(
   ilan: CozulmusIlan,
   koridorSet: Set<string>,
-  hamMetin?: string
+  hamMetin?: string,
+  seferCikisIller: readonly string[] = []
 ): boolean {
   if (!ilan.cikisIl) return false;
   const tip =
     ilan.koridorTipi ||
-    koridorTipiBelirle(koridorSet, ilan.cikisIl, ilan.varisIl);
+    koridorTipiBelirle(koridorSet, ilan.cikisIl, ilan.varisIl, seferCikisIller);
   ilan.koridorTipi = tip;
   // Yalnız TAM (iki uç da koridorda) ve gerçek varışsız CIKIS (varisIl === null) kayda alınır.
   const koridorGecerli =
@@ -570,7 +571,7 @@ function ilanKaydaUygunMu(
   koridorSet: Set<string>,
   hamMetin?: string
 ): boolean {
-  if (!koridorVeYakaUygunMu(ilan, koridorSet, hamMetin)) return false;
+  if (!koridorVeYakaUygunMu(ilan, koridorSet, hamMetin, tercih.seferCikisIller)) return false;
   if (!araciUyuyorMu(ilan, tercih, hamMetin)) return false;
   return true;
 }
@@ -1042,7 +1043,7 @@ export async function kuyrugunuCoz(
   const kapsam = koridorIlKumesi(tercih.koridorIller);
   const anaUs = tercih.anaUs || ilBul(tercih.sehir);
   // Prompt ve sunucu filtresi AYNI koridor listesi (iki uç zorunlu).
-  const filtre: CozumFiltre = { filtreIlleri: kapsam, anaUs, ...(secenek.model ? { model: secenek.model } : {}) };
+  const filtre: CozumFiltre = { filtreIlleri: kapsam, seferCikisIller: tercih.seferCikisIller, anaUs, ...(secenek.model ? { model: secenek.model } : {}) };
   const bitis = Date.now() + COZUM_BUTCE_MS;
 
   const cozum = await bolerekCozumle(
@@ -1125,7 +1126,7 @@ export async function kuyrugunuCoz(
     const hamMetin = hamTam.get(anahtar) ?? metinler.get(anahtar) ?? "";
     // ÖNCE KORİDOR + YAKA KONTROLÜ: Sivas/Çanakkale/Malatya/Samsun vb. koridor dışı ilanlar
     // tonaj/parça/araç reddiyle bile ELENDI olarak veritabanına ASLA yazılmaz!
-    if (!koridorVeYakaUygunMu(ilan, koridorSet, hamMetin)) {
+    if (!koridorVeYakaUygunMu(ilan, koridorSet, hamMetin, tercih.seferCikisIller)) {
       const tip = koridorTipiBelirle(koridorSet, ilan.cikisIl, ilan.varisIl);
       if (tip === "CIKIS" && ilan.varisIl) {
         cikisMesaj.add(anahtar);

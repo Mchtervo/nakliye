@@ -27,6 +27,8 @@ export type YukBulVeri = {
   konum: string | null;
   /** Telefon konumundan bulunan il; yoksa kayıtlı araç konumu kullanılıyor */
   telefonIl?: string | null;
+  /** Açık seferin boşaltma yeri: varsa liste telefona değil buraya göre sıralı */
+  seferYeri?: string | null;
   /** Yeni sekmesinde yakınlık bölümleri (sırayla) */
   bolumAdlari?: string[];
   yonler: string[];
@@ -120,7 +122,7 @@ function Baslik({ v }: { v: YukBulVeri }) {
                     <circle cx="17.5" cy="17" r="2" />
                   </svg>
                   <span className="truncate">
-                    {v.konum ? `${v.telefonIl ? "Buradasın" : "Aracım"}: ${v.konum}` : "Konum yok"}
+                    {v.seferYeri ? `Boşaltma: ${v.seferYeri}` : v.konum ? `${v.telefonIl ? "Buradasın" : "Aracım"}: ${v.konum}` : "Konum yok"}
                     <span className="ml-1.5 font-medium text-[#a9b5f5]">· {v.konumFiltresi ? "tümünü göster" : "çevreye süz"}</span>
                   </span>
                   <span aria-hidden>›</span>

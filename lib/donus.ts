@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { ILLER, ilBul } from "@/lib/iller";
 import { ilMesafesiKm } from "@/lib/ilMesafe";
+import { noktaIlleri, yakinCevredeMi, yerNoktasi, yuklemeYakinligi, type Merkez, type Nokta } from "@/lib/yakinlik";
 import type { KaydedilenIlan } from "@/lib/kaynaklar/kaydet";
 
 /** Boşaltılan ile bu kadar (il merkezi, kuş uçuşu) yakın çıkışlar da sayılır. */
@@ -28,6 +29,24 @@ export function yakinIller(il: string, sinirKm = YAKIN_KM): string[] {
   return [il, ...bitisik, ...yakin];
 }
 
+/**
+ * Merkezin çevresindeki aday çıkış illeri. İlçe noktasında (Tosya) il merkezi yanıltır:
+ * Kastamonu merkezine göre komşu yok, Tosya'ya göre Çankırı ve Çorum'un kuzeyi yanı başında.
+ */
+export function cikisIlleri(merkez: Merkez, sinirKm?: number): string[] {
+  if (typeof merkez === "string") return yakinIller(merkez, sinirKm);
+  const ilMerkezi = merkez.ad === merkez.il;
+  return [...new Set([...(ilMerkezi || sinirKm ? yakinIller(merkez.il, sinirKm) : [merkez.il]), ...noktaIlleri(merkez)])];
+}
+
+/** İlan bu boşaltma yerinin dönüş yükü sayılır mı? Kendi ili her zaman; komşu il gerçekten yakınsa. */
+export function donuseUyarMi(nokta: Nokta, ilan: { nereden: string | null; cikisIl: string | null }): boolean {
+  if (!ilan.cikisIl) return false;
+  if (ilan.cikisIl === nokta.il) return true;
+  if (nokta.ad === nokta.il && yakinIller(nokta.il).includes(ilan.cikisIl)) return true;
+  return yakinCevredeMi(nokta, ilan);
+}
+
 /** "Düzce'de", "Bolu'da", "Kocaeli'nde" değil "Kocaeli'de" — bulunma eki. */
 export function ilde(il: string): string {
   const unluler = il.toLocaleLowerCase("tr-TR").match(/[aıoueiöü]/g) || [];
@@ -37,11 +56,16 @@ export function ilde(il: string): string {
   return `${il}'${sert ? "t" : "d"}${kalin ? "a" : "e"}`;
 }
 
-/** Bildirim başlığı: "Düzce'de yük bulundu" / "Düzce'ye 40 km: Bolu'da yük". */
-export function donusBasligi(hedefIl: string, ilanCikisIl: string | null): string {
-  if (!ilanCikisIl || ilanCikisIl === hedefIl) return `${ilde(hedefIl)} yük bulundu`;
-  const km = ilMesafesiKm(hedefIl, ilanCikisIl);
-  return `${hedefIl} yakını${km ? ` (${km} km)` : ""}: ${ilde(ilanCikisIl)} yük`;
+/** Bildirim başlığı: "Tosya'da yük bulundu" / "Tosya yakını (36 km): Ilgaz'da yük". */
+export function donusBasligi(hedef: string, ilan: { nereden: string | null; cikisIl: string | null }): string {
+  const nokta = yerNoktasi(hedef);
+  const hedefIl = nokta?.il ?? hedef;
+  if (!ilan.cikisIl || !nokta) return `${ilde(hedefIl)} yük bulundu`;
+  const y = yuklemeYakinligi(nokta, ilan);
+  const yer = y.tur === "ilce" && y.yer ? y.yer : ilan.cikisIl;
+  if (yer === nokta.ad || (ilan.cikisIl === hedefIl && y.km === null)) return `${ilde(yer)} yük bulundu`;
+  const km = y.km ?? ilMesafesiKm(hedefIl, ilan.cikisIl);
+  return `${nokta.ad} yakını${km ? ` (${km} km)` : ""}: ${ilde(yer)} yük`;
 }
 
 /** Yükleme → boşaltma yolculuğu: boşaltma ve çevresinden yük aranır. */
@@ -82,7 +106,14 @@ export async function donusTalebiOlustur(
     where: { aktif: true, cikisIl, varisIl },
     select: { id: true },
   });
-  if (acikTalep) return acikTalep.id;
+  if (acikTalep) {
+    // Aynı rotaya yeni sefer: süre (36 saat) ve ilçe yeni sefere göre başlasın
+    await prisma.donusTalebi.update({
+      where: { id: acikTalep.id },
+      data: { createdAt: new Date(), cikis: nereye, varis: nereden, ...(yukId && yukId > 0 ? { yukId } : {}) },
+    });
+    return acikTalep.id;
+  }
 
   const talep = await prisma.donusTalebi.create({
     data: {
@@ -166,7 +197,7 @@ export async function donusEslesmeleriniTara(): Promise<KaydedilenIlan[]> {
 
   const talepler = await prisma.donusTalebi.findMany({
     where: { aktif: true },
-    select: { id: true, cikisIl: true, varisIl: true },
+    select: { id: true, cikis: true, cikisIl: true, varisIl: true },
   });
   if (talepler.length === 0) return [];
 
@@ -174,20 +205,23 @@ export async function donusEslesmeleriniTara(): Promise<KaydedilenIlan[]> {
   const eslesenler: KaydedilenIlan[] = [];
 
   for (const talep of talepler) {
-    const cevre = yakinIller(talep.cikisIl);
-    const adaylar = await prisma.yukIlani.findMany({
+    const bulunan = yerNoktasi(talep.cikis);
+    const nokta = bulunan?.il === talep.cikisIl ? bulunan : yerNoktasi(talep.cikisIl);
+    if (!nokta) continue;
+    const hepsi = await prisma.yukIlani.findMany({
       where: {
         donusTalebiId: null,
         durum: "YENI",
-        cikisIl: { in: cevre },
+        cikisIl: { in: cikisIlleri(nokta) },
         createdAt: { gte: birGunOnce },
       },
       orderBy: [{ guvenSkoru: "desc" }, { createdAt: "desc" }],
-      take: 30,
+      take: 200,
     });
+    const adaylar = hepsi.filter((i) => donuseUyarMi(nokta, i));
     // Önce boşaltılan ilin kendisi, sonra eve (yükleme iline) dönen, sonra yakınlık
     const puan = (i: (typeof adaylar)[number]) =>
-      (i.cikisIl === talep.cikisIl ? 0 : 10 + cevre.indexOf(i.cikisIl || "")) -
+      (i.cikisIl === talep.cikisIl ? 0 : 10 + (yuklemeYakinligi(nokta, i).km ?? 60) / 10) -
       (i.varisIl === talep.varisIl ? 5 : 0);
     const ilanlar = adaylar.sort((a, b) => puan(a) - puan(b)).slice(0, 10);
 

@@ -20,7 +20,7 @@ const KAMYON_YALNIZ = /\b(kamyonet|panelvan|pikap|frigo)\b/i;
 
 export async function ikinciSansTur(limit = 12): Promise<{ denenen: number; yeniIlan: number }> {
   const tercih = await aiTercihleriOku();
-  const koridor = new Set(koridorIlKumesi(tercih.koridorIller));
+  const koridor = new Set([...koridorIlKumesi(tercih.koridorIller), ...tercih.seferCikisIller]);
   const havuz = await prisma.hamMesaj.findMany({
     where: {
       islendi: true,

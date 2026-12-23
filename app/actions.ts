@@ -5,7 +5,7 @@ import { aktifArac, formdakiAracId } from "@/lib/aktifArac";
 import { kdvHesapla, seferKdvOrani, tlKurusaCevir, tlYaz } from "@/lib/para";
 import { GIDER_KATEGORILERI } from "@/lib/sabitler";
 import { fisKaydet, fisSil } from "@/lib/fis";
-import { digerYolculuklariKapat, donusTalebiOlustur } from "@/lib/donus";
+import { seferKonumunuIsle } from "@/lib/seferKonum";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -180,19 +180,9 @@ export async function yukEkle(
     console.warn("[yukEkle] bildirim", e instanceof Error ? e.message : e);
   }
 
-  // Boş dönmemek için ters yönde dönüş yükü araması açılır.
-  const talepId = await donusTalebiOlustur(yeniYuk.id, nereden, nereye).catch(() => null);
-  // Bugün/dün tarihli sefer = şu anki yolculuk: araç boşaltma yerinde,
-  // bildirimler oradan (+60 km) gelsin; eski aramalar kapansın.
-  // Şehir içi seferde dönüş araması açılmaz ama araç yine boşaltma ilinde: konum her durumda güncellenir
-  // ("tüm bölge" seçili kalmışsa da) — bildirimler yalnız bulunulan il + 60 km'den gelsin.
-  if (Date.now() - tarih.getTime() < 2 * 24 * 60 * 60 * 1000) {
-    const { aracKonumuYaz } = await import("@/lib/konum");
-    const { ilBul } = await import("@/lib/iller");
-    if (talepId) await digerYolculuklariKapat(talepId).catch(() => null);
-    if (ilBul(nereye)) await aracKonumuYaz(nereye).catch(() => null);
-    revalidatePath("/ai/yukler");
-  }
+  // Boşaltma yeri ve çevresinin yükleri öne gelsin (liste + bildirim)
+  await seferKonumunuIsle(yeniYuk.id, nereden, nereye, tarih);
+  revalidatePath("/ai/yukler");
 
   revalidatePath("/");
   revalidatePath("/yukler");
@@ -269,6 +259,16 @@ export async function yukGuncelle(
       aracId: await formdakiAracId(formData.get("aracId"), async () => mevcut.aracId),
     },
   });
+
+  // Son seferin yeri düzeltildiyse yük araması da yeni boşaltma yerine geçsin
+  if (mevcut.nereden !== nereden || mevcut.nereye !== nereye) {
+    const son = await prisma.yuk.findFirst({ orderBy: { id: "desc" }, select: { id: true } });
+    if (son?.id === id) {
+      await seferKonumunuIsle(id, nereden, nereye, tarih);
+      revalidatePath("/ai/yukler");
+      revalidatePath("/ai/donus");
+    }
+  }
 
   revalidatePath("/");
   revalidatePath("/yukler");

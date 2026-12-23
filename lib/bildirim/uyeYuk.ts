@@ -12,7 +12,7 @@ import { anaPrisma } from "@/lib/prismaAna";
 import { aiTercihleriOku } from "@/lib/ayarlar";
 import { bildirimSessizMi, kaydaDon } from "@/lib/bildirim/gonder";
 import { pushGonder, pushKullanilabilir } from "@/lib/bildirim/push";
-import { aracKonumu, aracYonleri, konumKosulu } from "@/lib/konum";
+import { aracMerkezi, aracYonleri, konumKosulu } from "@/lib/konum";
 import { gorunurDurumKosulu, ilgiliMi, LISTE_GUVEN } from "@/lib/kaynaklar/filtre";
 import { YENI_ILAN_MS } from "@/lib/ilanTazelik";
 import { uyeIlanDurumlari, yuklerAcikMi } from "@/lib/uyeIlan";
@@ -49,14 +49,14 @@ export async function uyeYukBildir(): Promise<number> {
   const sonId = Number(sonKayit.deger) || 0;
   if (enSon.id <= sonId) return 0;
 
-  const [konum, yonler, durumlar, engelli, genelEngel] = await Promise.all([aracKonumu(), aracYonleri(), uyeIlanDurumlari(), kisiselEngelliler(), yanlisNumaralar()]);
+  const [{ merkez }, yonler, durumlar, engelli, genelEngel] = await Promise.all([aracMerkezi(), aracYonleri(), uyeIlanDurumlari(), kisiselEngelliler(), yanlisNumaralar()]);
   const adaylar = await anaPrisma.yukIlani.findMany({
     where: {
       id: { gt: sonId },
       sonGorulme: { gte: new Date(Date.now() - YENI_ILAN_MS) },
       guvenSkoru: { gte: LISTE_GUVEN },
       ...gorunurDurumKosulu(true),
-      ...konumKosulu(konum, yonler),
+      ...konumKosulu(merkez, yonler),
     },
     orderBy: { id: "asc" },
     take: 200,
@@ -73,7 +73,7 @@ export async function uyeYukBildir(): Promise<number> {
     .filter((k) => ilgiliMi(k, tercih))
     // Yalnız aracın bulunduğu yerden çıkan yük (yöneticiyle aynı kural): konumKosulu komşu illeri de getirir,
     // araç Ankara'dayken Bolu / İstanbul çıkışlı yük telefona düşmesin. "Tüm Türkiye" seçiliyse süzülmez.
-    .filter((k) => !konum || yakinCevredeMi(konum, k));
+    .filter((k) => !merkez || yakinCevredeMi(merkez, k));
   if (uygun.length === 0) return 0;
 
   const rota = (k: (typeof uygun)[number]) => `${k.nereden || k.cikisIl || "?"} → ${k.nereye || k.varisIl || "?"}`;

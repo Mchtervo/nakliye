@@ -33,10 +33,10 @@ import { daemonSorunlari, eslemeKodu } from "@/lib/kaynaklar/daemonNabiz";
 import { whatsappYeniKodIste } from "@/app/ai-actions";
 import WaQr from "@/components/yuk/WaQr";
 import type { Prisma } from "@prisma/client";
-import { aracHatModu, aracKonumu, aracYonleri, hatYonleri, konumKosulu } from "@/lib/konum";
+import { aracHatModu, aracMerkezi, aracYonleri, hatYonleri, konumKosulu } from "@/lib/konum";
 import { TELEFON_KONUM_CEREZI } from "@/lib/telefonKonum";
 import { yakaKaydaUygunMu } from "@/lib/istanbulYaka";
-import { YAKIN_CEVRE_KM, yakinCevredeMi, yakinlikKademesi, yakinlikYazisi, yuklemeYakinligi } from "@/lib/yakinlik";
+import { cevreKm, merkezAdi, yakinCevredeMi, yakinlikKademesi, yakinlikYazisi, yuklemeYakinligi, type Merkez } from "@/lib/yakinlik";
 
 /** Yakın çevre için aday çıkış illeri (il merkezi km); asıl süzme ilçe mesafesiyle */
 const ADAY_IL_KM = 110;
@@ -182,7 +182,7 @@ export default async function AiYuklerSayfasi({
   const koridorSikiKosul: Prisma.YukIlaniWhereInput =
     koridorIllerListe.length > 0
       ? {
-          cikisIl: { in: koridorIllerListe },
+          cikisIl: { in: [...koridorIllerListe, ...tercih.seferCikisIller] },
           varisIl: { in: koridorIllerListe },
         }
       : { cikisIl: { not: null }, varisIl: { not: null } };
@@ -330,10 +330,13 @@ export default async function AiYuklerSayfasi({
   };
   // Araç konumu: varsayılan TÜM bölge (yakın çevre en üstte). Yalnız çevreyi görmek için "çevreye süz" (?yakin=1).
   // 23.11: varsayılan çevre süzgeciyken 99 uygun ilanın yalnız 3'ü görünüyordu ("panelde yük yok").
-  const [kayitliKonum, kayitliYonler, bakilanlar, hatModu] = await Promise.all([aracKonumu(), aracYonleri(), import("@/lib/bakilanIlan").then((m) => m.bakilanIlanlar()), aracHatModu()]);
-  // Telefonun bulunduğu il (varsa) yalnız BU EKRANIN sırasını belirler; bildirimler kayıtlı araç konumuna bakar.
+  const [arac, kayitliYonler, bakilanlar, hatModu] = await Promise.all([aracMerkezi(), aracYonleri(), import("@/lib/bakilanIlan").then((m) => m.bakilanIlanlar()), aracHatModu()]);
+  // Açık sefer varsa boşaltma yeri her şeyin önünde (patron 23.12). Sefer yoksa telefonun bulunduğu il
+  // yalnız BU EKRANIN sırasını belirler; bildirimler kayıtlı araç konumuna bakar.
   const telefonIl = ilBul((await cookies()).get(TELEFON_KONUM_CEREZI)?.value);
-  const konum = telefonIl ?? kayitliKonum;
+  const seferde = arac.seferId !== null;
+  const konum = seferde ? arac.konum : (telefonIl ?? arac.konum);
+  const merkez: Merkez | null = seferde ? arac.merkez : konum;
   const yonler = hatModu ? hatYonleri(konum) : kayitliYonler;
   const yonCevreleri = Object.fromEntries(yonler.map((il) => [il, yakinIller(il).slice(1)]));
   // Varsayılan: TÜM koridor ilanları görünür (yakın olanlar en üstte sıralanır).
@@ -352,7 +355,7 @@ export default async function AiYuklerSayfasi({
       rotaKosul,
       tazelikKosul,
       numaraKosul,
-      konumFiltresi ? konumKosulu(konum, yonler, ADAY_IL_KM) : {},
+      konumFiltresi ? konumKosulu(merkez, yonler, ADAY_IL_KM) : {},
     ],
   };
   const tekSehirArama = Boolean(
@@ -386,7 +389,7 @@ export default async function AiYuklerSayfasi({
             sayacTazelik,
             tercihKosulu(tercih, { webDahil: true }),
             // Liste konuma göre süzülüyorsa sayaç da aynı ilanları saysın
-            konumFiltresi ? konumKosulu(konum, yonler, ADAY_IL_KM) : {},
+            konumFiltresi ? konumKosulu(merkez, yonler, ADAY_IL_KM) : {},
           ],
         },
       }),
@@ -432,13 +435,28 @@ export default async function AiYuklerSayfasi({
         })
       : null;
   // Yakın çevre: aday iller geniş alınır, yükleme noktası ~55 km içinde olanlar kalır (yalnız görüntü)
-  const yakinOnce = konum && sekme === "YENI" && !rotaFiltresiVar && !konumFiltresi;
-  const kademeler = yakinOnce ? new Map(ilanlarHam.map((i) => [i.id, yakinlikKademesi(konum, i)] as const)) : null;
-  const bolumAdlari = [`${konum} çıkışlı`, `${konum} çevresi (${YAKIN_CEVRE_KM} km)`, "Diğer iller"] as const;
-  const siraliHam = ilanlarHam;
+  const yakinOnce = merkez && sekme === "YENI" && !rotaFiltresiVar && !konumFiltresi;
+  // Liste en yeni 300 ilanla sınırlı: yakındaki daha eski ilan (4 saat içinde) sınıra takılıp kaybolmasın
+  const yakinEk =
+    yakinOnce && ilanlarHam.length >= 300
+      ? await ilanDb.yukIlani.findMany({
+          where: { AND: [filtre, konumKosulu(merkez), { id: { notIn: ilanlarHam.map((i) => i.id) } }] },
+          orderBy: [{ sonGorulme: "desc" }, { createdAt: "desc" }],
+          take: 100,
+          include: { kaynak: { select: { ad: true, tur: true } } },
+        })
+      : [];
+  const siraliHam = [...ilanlarHam, ...yakinEk];
+  const kademeler = yakinOnce ? new Map(siraliHam.map((i) => [i.id, yakinlikKademesi(merkez, i)] as const)) : null;
+  const yerAdi = merkez ? merkezAdi(merkez) : "";
+  const bolumAdlari = [
+    yerAdi === konum ? `${konum} çıkışlı` : `${yerAdi} ve ${konum} çıkışlı`,
+    `${yerAdi} çevresi (${merkez ? cevreKm(merkez) : 0} km)`,
+    "Diğer iller",
+  ] as const;
   // İstanbul karşı yaka (Avrupa) yükleri yönetici ve üye listesinde gösterilmez (kayıtta kaçanlar dahil)
   const ilanlar = (odakEk ? [odakEk, ...siraliHam] : siraliHam)
-    .filter((i) => !konumFiltresi || !konum || i.id === odak || yakinCevredeMi(konum, i))
+    .filter((i) => !konumFiltresi || !merkez || i.id === odak || yakinCevredeMi(merkez, i))
     .filter((i) => i.id === odak || yakaKaydaUygunMu(i, tercih.koridorIller));
 
   const gorusmeMap = new Map<number, string>();
@@ -675,6 +693,7 @@ export default async function AiYuklerSayfasi({
         })),
         konum,
         telefonIl,
+        seferYeri: seferde ? yerAdi : null,
         bolumAdlari: kademeler ? [...bolumAdlari] : undefined,
         yonler,
         yonCevreleri,
@@ -717,7 +736,7 @@ export default async function AiYuklerSayfasi({
           // Telegram kimliği yöneticinin hesabıyla mesaj için: üyede yok
           gonderenUserId: uye ? null : ilan.gonderenUserId,
           uye,
-          yakinlik: konum ? yakinlikYazisi(konum, yuklemeYakinligi(konum, ilan)) : null,
+          yakinlik: merkez ? yakinlikYazisi(merkez, yuklemeYakinligi(merkez, ilan)) : null,
           guvenSkoru: ilan.guvenSkoru,
           hamMetin: ilan.hamMetin.startsWith(ARAC_ELENDI_ONEK) ? ilan.hamMetin.slice(ARAC_ELENDI_ONEK.length) : ilan.hamMetin,
           createdAt: ilan.createdAt,

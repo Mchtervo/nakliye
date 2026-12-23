@@ -43,9 +43,57 @@ const ILCELER: [string, string, number, number][] = [
   ["Ereğli", "Konya", 37.51, 34.05], ["Akşehir", "Konya", 38.36, 31.42], ["Cihanbeyli", "Konya", 38.66, 32.92], ["Kulu", "Konya", 39.09, 33.08],
   ["Develi", "Kayseri", 38.39, 35.49], ["Talas", "Kayseri", 38.69, 35.55], ["İncesu", "Kayseri", 38.62, 35.18],
   ["Tavşanlı", "Kütahya", 39.54, 29.49],
+  // 23.12: sefer boşaltma yerleri (Karabük → Tosya) il merkezinden ölçülünce çevresi boş kalıyordu
+  ["Tosya", "Kastamonu", 41.02, 34.04], ["Taşköprü", "Kastamonu", 41.51, 34.21], ["İnebolu", "Kastamonu", 41.97, 33.76],
+  ["Cide", "Kastamonu", 41.89, 33.0], ["Daday", "Kastamonu", 41.48, 33.47], ["Devrekani", "Kastamonu", 41.6, 33.84],
+  ["Ilgaz", "Çankırı", 40.92, 33.63], ["Kurşunlu", "Çankırı", 40.84, 33.26], ["Çerkeş", "Çankırı", 40.81, 32.89],
+  ["Şabanözü", "Çankırı", 40.48, 33.28], ["Yapraklı", "Çankırı", 40.76, 33.78],
+  ["Osmancık", "Çorum", 40.97, 34.8], ["İskilip", "Çorum", 40.74, 34.47], ["Kargı", "Çorum", 41.14, 34.49],
+  ["Sungurlu", "Çorum", 40.16, 34.37], ["Alaca", "Çorum", 40.17, 34.84], ["Mecitözü", "Çorum", 40.52, 35.3],
+  ["Safranbolu", "Karabük", 41.25, 32.69], ["Eskipazar", "Karabük", 40.97, 32.53],
+  ["Ereğli", "Zonguldak", 41.28, 31.42], ["Çaycuma", "Zonguldak", 41.43, 32.08], ["Devrek", "Zonguldak", 41.22, 31.96],
+  ["Bandırma", "Balıkesir", 40.35, 27.97], ["Gönen", "Balıkesir", 40.1, 27.65], ["Edremit", "Balıkesir", 39.6, 27.02], ["Susurluk", "Balıkesir", 39.91, 28.16],
+  ["Aliağa", "İzmir", 38.8, 26.97], ["Kemalpaşa", "İzmir", 38.43, 27.42], ["Torbalı", "İzmir", 38.15, 27.36], ["Menemen", "İzmir", 38.61, 27.07],
+  ["Turgutlu", "Manisa", 38.5, 27.7], ["Akhisar", "Manisa", 38.92, 27.84], ["Soma", "Manisa", 39.19, 27.61], ["Salihli", "Manisa", 38.48, 28.14],
+  ["Bodrum", "Muğla", 37.03, 27.43], ["Milas", "Muğla", 37.32, 27.78], ["Fethiye", "Muğla", 36.62, 29.12],
+  ["Tarsus", "Mersin", 36.92, 34.9], ["Silifke", "Mersin", 36.38, 33.93], ["Ceyhan", "Adana", 37.03, 35.82],
 ];
 
 const ILCE_DESEN = ILCELER.map(([ad, il, lat, lon]) => ({ ad, il, koord: [lat, lon] as [number, number], desen: new RegExp(`(^|[^a-z])${sadelestir(ad)}([^a-z]|$)`) }));
+
+/** Açık seferin boşaltma yeri çevresi (dönüş araması ile aynı çap; "60 km çevresi"). */
+export const SEFER_CEVRE_KM = 65;
+
+/** Belirli bir yer: ilçesi biliniyorsa ilçe, bilinmiyorsa il merkezi. */
+export type Nokta = { ad: string; il: string; koord: [number, number] };
+/** Uzaklığın ölçüldüğü yer: il adı (il merkezi, 55 km) ya da sefer noktası (65 km) */
+export type Merkez = string | Nokta;
+
+export const merkezIli = (m: Merkez): string => (typeof m === "string" ? m : m.il);
+export const merkezAdi = (m: Merkez): string => (typeof m === "string" ? m : m.ad);
+export const cevreKm = (m: Merkez): number => (typeof m === "string" ? YAKIN_CEVRE_KM : SEFER_CEVRE_KM);
+
+/** "Tosya" → Tosya ilçe merkezi; tabloda yoksa bağlı ilin merkezi; il tanınmazsa null. */
+export function yerNoktasi(yer: string | null | undefined): Nokta | null {
+  const il = ilBul(yer);
+  if (!il) return null;
+  const metin = sadelestir(yer ?? "");
+  const ilce = ILCE_DESEN.find((d) => d.il === il && d.desen.test(metin));
+  if (ilce) return { ad: ilce.ad, il, koord: ilce.koord };
+  const koord = ilKoordinati(il);
+  return koord ? { ad: il, il, koord } : null;
+}
+
+/** Noktanın çevresine (65 km) merkezi ya da bilinen bir ilçesi giren iller; noktanın kendi ili ilk sırada. */
+export function noktaIlleri(nokta: Nokta): string[] {
+  const iller = new Set<string>([nokta.il]);
+  for (const il of ILLER) {
+    const k = ilKoordinati(il);
+    if (k && haversineKm(nokta.koord, k) <= SEFER_CEVRE_KM) iller.add(il);
+  }
+  for (const [, il, lat, lon] of ILCELER) if (haversineKm(nokta.koord, [lat, lon]) <= SEFER_CEVRE_KM) iller.add(il);
+  return [...iller];
+}
 
 export type Yakinlik = {
   /** Kuş uçuşu km (yaklaşık); belirsizse null */
@@ -56,9 +104,9 @@ export type Yakinlik = {
   yer: string | null;
 };
 
-/** İlanın yükleme noktasının seçilen il merkezine uzaklığı. */
-export function yuklemeYakinligi(merkezIl: string, ilan: { nereden: string | null; cikisIl: string | null }): Yakinlik {
-  const merkez = ilKoordinati(merkezIl);
+/** İlanın yükleme noktasının seçilen il merkezine / sefer noktasına uzaklığı. */
+export function yuklemeYakinligi(merkezYer: Merkez, ilan: { nereden: string | null; cikisIl: string | null }): Yakinlik {
+  const merkez = typeof merkezYer === "string" ? ilKoordinati(merkezYer) : merkezYer.koord;
   if (!merkez) return { km: null, tur: "belirsiz", yer: null };
   const metin = sadelestir(ilan.nereden ?? "");
   const cikis = ilBul(ilan.cikisIl);
@@ -78,26 +126,27 @@ export function yuklemeYakinligi(merkezIl: string, ilan: { nereden: string | nul
  * ilin içindeyse gösterilir (mesafe "belirsiz" diye işaretlenir), komşu ilde
  * kesin olmadığı için gösterilmez.
  */
-export function yakinCevredeMi(merkezIl: string, ilan: { nereden: string | null; cikisIl: string | null }, y = yuklemeYakinligi(merkezIl, ilan)): boolean {
-  if (y.km !== null) return y.km <= YAKIN_CEVRE_KM;
-  return ilBul(ilan.cikisIl) === ilBul(merkezIl);
+export function yakinCevredeMi(merkez: Merkez, ilan: { nereden: string | null; cikisIl: string | null }, y = yuklemeYakinligi(merkez, ilan)): boolean {
+  if (y.km !== null) return y.km <= cevreKm(merkez);
+  return ilBul(ilan.cikisIl) === ilBul(merkezIli(merkez));
 }
 
 /** Kartta gösterilecek kısa açıklama */
-export function yakinlikYazisi(merkezIl: string, y: Yakinlik): string {
-  if (y.km === null) return `${y.yer ?? merkezIl} ili içinde · mesafe belirsiz`;
-  if (y.km === 0) return `${merkezIl} merkez`;
-  return `${merkezIl} merkezine ~${y.km} km${y.tur === "il" ? " (il merkezi)" : ` · ${y.yer}`}`;
+export function yakinlikYazisi(merkez: Merkez, y: Yakinlik): string {
+  const ad = merkezAdi(merkez);
+  if (y.km === null) return `${y.yer ?? merkezIli(merkez)} ili içinde · mesafe belirsiz`;
+  if (y.km === 0) return `${ad} merkez`;
+  return `${ad} merkezine ~${y.km} km${y.tur === "il" ? " (il merkezi)" : ` · ${y.yer}`}`;
 }
 
 /**
  * Yük Bul sırası: 0 = bulunulan ilden çıkan (ilin uzak ilçesi dahil),
- * 1 = başka ilden ama ≤55 km, 2 = diğer.
+ * 1 = başka ilden ama ≤55 km (seferde 65), 2 = diğer.
  */
-export function yakinlikKademesi(merkezIl: string, ilan: { nereden: string | null; cikisIl: string | null }): 0 | 1 | 2 {
+export function yakinlikKademesi(merkez: Merkez, ilan: { nereden: string | null; cikisIl: string | null }): 0 | 1 | 2 {
   const cikis = ilBul(ilan.cikisIl);
-  if (cikis !== null && cikis === ilBul(merkezIl)) return 0;
-  return yakinCevredeMi(merkezIl, ilan) ? 1 : 2;
+  if (cikis !== null && cikis === ilBul(merkezIli(merkez))) return 0;
+  return yakinCevredeMi(merkez, ilan) ? 1 : 2;
 }
 
 /** Bilinen en yakın nokta bundan uzaksa (yurt dışı, deniz) il söylenmez */

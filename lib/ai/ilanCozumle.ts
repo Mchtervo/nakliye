@@ -21,7 +21,7 @@ import {
 } from "@/lib/arac";
 import { yaklasikKarayoluKm, VARIS_UZA_KM } from "@/lib/ilMesafe";
 import { ilBul, illeriBul, sadelestir } from "@/lib/iller";
-import { koridorTipiBelirle, type KoridorTipi } from "@/lib/koridor";
+import { koridorTipiBelirle, ucundaKoridorDisiIlVarMi, type KoridorTipi } from "@/lib/koridor";
 import { kopruGecisliMi } from "@/lib/istanbulYaka";
 import {
   AI_MAX_ROTA_PARCA,
@@ -675,6 +675,8 @@ function yuklemeOlarakKurtar(
 export type CozumFiltre = {
   /** Kayıt filtresi (çekirdek bölge). Yoksa prompt kapsamı kullanılır. */
   filtreIlleri?: string[];
+  /** Açık seferin boşaltma çevresi: koridor dışı ama yalnız ÇIKIŞ olarak kabul edilen iller. */
+  seferCikisIller?: string[];
   anaUs?: string | null;
   /** A/B test: varsayılan MODEL_HIZLI yerine bu model. */
   model?: string;
@@ -881,7 +883,7 @@ async function tekParcaCozumle(
       JSON.stringify(girdi.slice(0, 280))
   );
   const cikti = await ilanJson<IlanCikti>(filtre, {
-    sistem: `${SISTEM}${kapsamTalimati(promptIlleri)}`,
+    sistem: `${SISTEM}${kapsamTalimati(promptIlleri, filtre.seferCikisIller)}`,
     metin: `Bugünün tarihi: ${new Date().toISOString().slice(0, 10)}\n\nMETİN:\n${girdi}`,
     semaAdi: "yuk_ilanlari",
     sema: ILAN_LISTESI_SEMASI,
@@ -955,7 +957,7 @@ async function tekParcaCozumle(
       );
       continue;
     }
-    const { ele: kapsamEle, tip } = kapsamEleVeTip(ilan, filtreSet, parca);
+    const { ele: kapsamEle, tip } = kapsamEleVeTip(ilan, filtreSet, parca, filtre.seferCikisIller);
     ele.modelCikti += 1;
     if (kapsamEle === "DISI") {
       // Telefon + koridor çıkış → yükleme kurtar
@@ -1109,7 +1111,7 @@ export type MesajCozumRaporu = {
  * Çözümleme kapsamı — prompt ve sunucu AYNI liste.
  * İki uç da hattın içindeyse yaz. Doğu ucu ve İstanbul Avrupa yakası yazılmaz.
  */
-function kapsamTalimati(iller: string[]): string {
+function kapsamTalimati(iller: string[], seferCikis: string[] = []): string {
   if (iller.length === 0 || iller.length >= 70) return "";
   return `
 
@@ -1124,7 +1126,8 @@ KAPSAM (KORİDOR — HEM ÇIKIŞ HEM VARIŞ LİSTEDE OLMALI):
   Gerede=Bolu, Gebze=Kocaeli, Pendik=İstanbul, Nilüfer=Bursa, Aliağa=İzmir,
   Tosçelik=Osmaniye, Hendek=Sakarya, Kemalpaşa=İzmir, M.Kemalpaşa=Bursa, Muradiye OSB=Manisa,
   Ereğli tek başına belirsiz: Kdz. Ereğli=Zonguldak, Konya Ereğli=Konya).
-İller: ${iller.join(", ")}
+İller: ${iller.join(", ")}${seferCikis.length > 0 ? `
+EK (araç şu an orada): ${seferCikis.join(", ")} yalnız YÜKLEME (çıkış) yeri ise ve varış yukarıdaki listedeyse YAZ. Bu illere GİDEN yükü yazma.` : ""}
 İlçe/semt → bağlı il (Ostim→Ankara, Gebze→Kocaeli, Tuzla→İstanbul,
 Yahşihan→Kırıkkale, Gölbaşı→Ankara, Beypazarı→Ankara, Gerede→Bolu).`;
 }
@@ -1137,9 +1140,10 @@ Yahşihan→Kırıkkale, Gölbaşı→Ankara, Beypazarı→Ankara, Gerede→Bolu
 function kapsamEleVeTip(
   ilan: CozulmusIlan,
   iller: Set<string>,
-  hamMetin?: string | null
+  hamMetin?: string | null,
+  seferCikis: string[] = []
 ): { ele: "DISI" | null; tip: KoridorTipi } {
-  const tip = koridorTipiBelirle(iller, ilan.cikisIl, ilan.varisIl);
+  const tip = koridorTipiBelirle(iller, ilan.cikisIl, ilan.varisIl, seferCikis);
   ilan.koridorTipi = tip;
   if (!ilan.cikisIl || !ilan.varisIl || tip !== "TAM") {
     return { ele: "DISI", tip };
@@ -1149,8 +1153,7 @@ function kapsamEleVeTip(
   }
   // Çok noktalı çıkış/varış ("Gebze + Çorlu" veya "Aksaray + Diyarbakır") içinde tek bir koridor dışı il bile varsa ele!
   if (iller.size > 0 && iller.size < 70) {
-    const ucIller = [...illeriBul(ilan.nereden), ...illeriBul(ilan.nereye)];
-    if (ucIller.some((il) => !iller.has(il))) {
+    if (ucundaKoridorDisiIlVarMi(iller, ilan.nereden, ilan.nereye, seferCikis)) {
       return { ele: "DISI", tip: "DISI" };
     }
   }
@@ -1236,7 +1239,7 @@ async function partiPaketiCozumle(
 
 Mesajlar [1], [2] gibi numaralarla ayrılmıştır. Her ilan için mesajNo
 alanına ilanın alındığı mesajın numarasını yaz. Bir mesajda birden fazla
-ilan varsa hepsini ayrı ayrı listele.${kapsamTalimati(promptIlleri)}`,
+ilan varsa hepsini ayrı ayrı listele.${kapsamTalimati(promptIlleri, filtre.seferCikisIller)}`,
     metin: `Bugünün tarihi: ${new Date().toISOString().slice(0, 10)}\n\nMESAJLAR:\n${govde}`,
     semaAdi: "mesaj_yuk_ilanlari",
     sema: MESAJ_ILAN_SEMASI,
@@ -1303,7 +1306,7 @@ ilan varsa hepsini ayrı ayrı listele.${kapsamTalimati(promptIlleri)}`,
     }
     modelCikti += 1;
     ele.modelCikti += 1;
-    const { ele: kapsamEle, tip } = kapsamEleVeTip(ilan, filtreSet, kaynakMesaj.metin);
+    const { ele: kapsamEle, tip } = kapsamEleVeTip(ilan, filtreSet, kaynakMesaj.metin, filtre.seferCikisIller);
     if (kapsamEle === "DISI") {
       const kurtar = yuklemeOlarakKurtar(ilan, kaynakMesaj.metin, filtreSet);
       if (kurtar) {
@@ -1619,7 +1622,7 @@ export async function mesajlariCozumle(
         yukTipi: null,
         guvenSkoru: 55,
       };
-      if (filtreSetSon.size > 0 && kapsamEleVeTip(aday, filtreSetSon, m.metin).ele === "DISI") continue;
+      if (filtreSetSon.size > 0 && kapsamEleVeTip(aday, filtreSetSon, m.metin, filtre.seferCikisIller).ele === "DISI") continue;
       ilanlar.push({ anahtar: m.anahtar, ilan: aday });
       console.log(`[ilanCozumle] ALT_ALTA_ROTA_KURTAR #${m.anahtar} ${rota.cikisIl}→${rota.varisIl}`);
       continue;
@@ -1631,7 +1634,7 @@ export async function mesajlariCozumle(
       if (telefonlar.has(tel)) continue;
       telefonlar.add(tel);
       const aday: CozulmusIlan = { ...x.ilan, ...rota, koridorTipi: null };
-      if (filtreSetSon.size > 0 && kapsamEleVeTip(aday, filtreSetSon, m.metin).ele === "DISI") continue;
+      if (filtreSetSon.size > 0 && kapsamEleVeTip(aday, filtreSetSon, m.metin, filtre.seferCikisIller).ele === "DISI") continue;
       onarilan.push({ anahtar: m.anahtar, ilan: aday });
     }
     for (const x of ait) ilanlar.splice(ilanlar.indexOf(x), 1);
@@ -1720,7 +1723,7 @@ export async function mesajlariCozumle(
         koridorTipi: null,
         guvenSkoru: Math.max(45, Math.min(sablon.ilan.guvenSkoru, 65)),
       };
-      if (filtreSetSon.size > 0 && kapsamEleVeTip(yeniIlan, filtreSetSon, m.metin).ele === "DISI") continue;
+      if (filtreSetSon.size > 0 && kapsamEleVeTip(yeniIlan, filtreSetSon, m.metin, filtre.seferCikisIller).ele === "DISI") continue;
       mevcut.add(`${r.cikisIl}|${r.varisIl}`);
       ilanlar.push({ anahtar: m.anahtar, ilan: yeniIlan });
       eklenen += 1;

@@ -9,12 +9,12 @@
  */
 import { prisma } from "@/lib/prisma";
 import { aiTercihleriOku } from "@/lib/ayarlar";
-import { illeriBul } from "@/lib/iller";
+import { illeriBul, sadelestir } from "@/lib/iller";
 import { koridorIlKumesi } from "@/lib/koridor";
 import { rotaSatiriMi, satirlaraBol, telefonVarMi } from "@/lib/kaynaklar/onFiltre";
 import { satirYonuSec } from "@/lib/kaynaklar/onDedup";
 
-export function hepsiKoridorDisiMi(metin: string, koridor: Set<string>): boolean {
+export function hepsiKoridorDisiMi(metin: string, koridor: Set<string>, seferCikis: readonly string[] = []): boolean {
   if (koridor.size === 0 || koridor.size >= 70) return false;
   const satirlar = satirlaraBol(metin);
   const rotalar = satirlar.filter(rotaSatiriMi);
@@ -22,7 +22,7 @@ export function hepsiKoridorDisiMi(metin: string, koridor: Set<string>): boolean
   // Rota sayılmayan kısa satırlarda koridor ili geçiyorsa ("ANKARA YÜKLEMELİ:\nBURSA\nERZURUM-AĞRI") mesajı kapatma!
   const digerSatirdaKoridorVar = satirlar
     .filter((s) => !rotaSatiriMi(s))
-    .some((s) => illeriBul(s).some((il) => koridor.has(il)));
+    .some((s) => illeriBul(s).some((il) => koridor.has(il) || seferCikis.includes(il)));
   if (digerSatirdaKoridorVar && rotalar.length < satirlar.length - 1) {
     // Yalnız en az bir rota satırı koridor dışına gidiyor ama tek-il varış satırları da olabilir:
     const tekIlVarisSatiri = satirlar.some((s) => !rotaSatiriMi(s) && illeriBul(s).length === 1 && koridor.has(illeriBul(s)[0]!));
@@ -33,25 +33,74 @@ export function hepsiKoridorDisiMi(metin: string, koridor: Set<string>): boolean
     if (iller.length !== 2) return false;
     // HEM çıkış HEM varış koridorda olmalı; tek ucu bile koridor dışıysa (örn. Samsun→Ankara, Malatya→Kayseri, Ankara→Sivas) kapat!
     const yon = satirYonuSec(s, iller[0], iller[1]);
-    return !koridor.has(yon.cikisIl) || !koridor.has(yon.varisIl);
+    return !(koridor.has(yon.cikisIl) || seferCikis.includes(yon.cikisIl)) || !koridor.has(yon.varisIl);
   });
 }
 
 /** Bekleyen kuyrukta koridor dışı mesajları AI'siz kapatır; kapatılan adedi döner. */
 export async function koridorDisiMesajlariKapat(): Promise<number> {
-  const koridor = new Set(koridorIlKumesi((await aiTercihleriOku()).koridorIller));
+  const tercih = await aiTercihleriOku();
+  const koridor = new Set(koridorIlKumesi(tercih.koridorIller));
   const bekleyen = await prisma.hamMesaj.findMany({
     where: { islendi: false },
     select: { id: true, metin: true },
     take: 500,
   });
-  const idler = bekleyen.filter((m) => hepsiKoridorDisiMi(m.metin, koridor)).map((m) => m.id);
+  const idler = bekleyen.filter((m) => hepsiKoridorDisiMi(m.metin, koridor, tercih.seferCikisIller)).map((m) => m.id);
   if (idler.length === 0) return 0;
   const r = await prisma.hamMesaj.updateMany({
     where: { id: { in: idler }, islendi: false },
     data: { islendi: true, hata: "KORIDOR_DISI_ROTA" },
   });
   return r.count;
+}
+
+/** Mesajda sefer çevresinden (Kastamonu…) koridora giden yük var gibi mi? Yalnız yeniden okuma seçimi için. */
+export function seferCikisiVarMi(metin: string, koridor: Set<string>, seferCikis: readonly string[]): boolean {
+  return satirlaraBol(metin).some((s) => {
+    const iller = [...new Set(illeriBul(s))];
+    if (iller.length === 2) {
+      const yon = satirYonuSec(s, iller[0]!, iller[1]!);
+      return seferCikis.includes(yon.cikisIl) && koridor.has(yon.varisIl);
+    }
+    // "KASTAMONU TOSYA'DAN" / "Tosya yükleme" başlığı, varışlar alt satırlarda
+    return iller.length === 1 && seferCikis.includes(iller[0]!) && /(dan|den|tan|ten)\b|yukle|cikis/.test(sadelestir(s));
+  });
+}
+
+const SEFER_OKUNAN_ANAHTAR = "sefer_cikis_okunan";
+
+/**
+ * Koridor dışına (Tosya) sefer girilince: son 4 saatte "koridor dışı" diye kapanmış,
+ * o çevreden çıkan mesajlar bir kez yeniden okunur; yük aramak için yeni mesaj beklenmez.
+ */
+export async function seferCevresiniYenidenOku(): Promise<number> {
+  const tercih = await aiTercihleriOku();
+  if (tercih.seferCikisIller.length === 0) return 0;
+  const imza = [...tercih.seferCikisIller].sort().join(",");
+  const kayit = await prisma.ayar.findUnique({ where: { anahtar: SEFER_OKUNAN_ANAHTAR } });
+  const [eskiImza, eskiZaman] = (kayit?.deger ?? "").split("|");
+  const { YENI_ILAN_MS } = await import("@/lib/ilanTazelik");
+  // Aynı bölge açık kaldıkça bir kez; imza silinmediği için 36 saatten eskiyse yeni sefer sayılır
+  if (eskiImza === imza && Date.now() - Number(eskiZaman) < 36 * 3600e3) return 0;
+  const koridor = new Set(koridorIlKumesi(tercih.koridorIller));
+  const aday = await prisma.hamMesaj.findMany({
+    where: {
+      islendi: true,
+      createdAt: { gte: new Date(Date.now() - YENI_ILAN_MS) },
+      OR: ["KORIDOR_DISI_ROTA", "JEV_KORIDOR", "AI rota yok", "AI boş ilan", "AI satır"].map((h) => ({ hata: { startsWith: h } })),
+    },
+    orderBy: { createdAt: "desc" },
+    take: 1500,
+    select: { id: true, metin: true },
+  });
+  const idler = aday.filter((m) => telefonVarMi(m.metin) && seferCikisiVarMi(m.metin, koridor, tercih.seferCikisIller)).map((m) => m.id).slice(0, 40);
+  if (idler.length > 0) {
+    await prisma.hamMesaj.updateMany({ where: { id: { in: idler } }, data: { islendi: false, hata: null, denemeSayisi: 0 } });
+  }
+  const deger = `${imza}|${Date.now()}`;
+  await prisma.ayar.upsert({ where: { anahtar: SEFER_OKUNAN_ANAHTAR }, create: { anahtar: SEFER_OKUNAN_ANAHTAR, deger }, update: { deger } });
+  return idler.length;
 }
 
 const JEV_SORULAN_ANAHTAR = "jev_koridor_sorulan";
@@ -65,8 +114,10 @@ export async function jevKoridorEle(): Promise<{ soru: number; elenen: number }>
   if (!jevKullanilabilir()) return { soru: 0, elenen: 0 };
   const { YENI_ILAN_MS } = await import("@/lib/ilanTazelik");
   const sinir = new Date(Date.now() - YENI_ILAN_MS);
-  const iller = koridorIlKumesi((await aiTercihleriOku()).koridorIller);
-  if (iller.length === 0 || iller.length >= 70) return { soru: 0, elenen: 0 };
+  const tercih = await aiTercihleriOku();
+  const koridorIller = koridorIlKumesi(tercih.koridorIller);
+  if (koridorIller.length === 0 || koridorIller.length >= 70) return { soru: 0, elenen: 0 };
+  const iller = [...koridorIller, ...tercih.seferCikisIller];
 
   const kayit = await prisma.ayar.findUnique({ where: { anahtar: JEV_SORULAN_ANAHTAR } });
   let sorulan: number[] = [];

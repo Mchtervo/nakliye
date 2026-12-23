@@ -186,6 +186,11 @@ export type AiTercihleri = {
    * İki uç da bu listede olmalı.
    */
   koridorIller: string[];
+  /**
+   * Açık seferin boşaltma yeri ve çevresinden koridor DIŞI kalan iller (Tosya → Kastamonu).
+   * Yalnız ÇIKIŞ olarak, yalnız sefer açıkken (en fazla 36 saat) kabul edilir; kalıcı koridor değişmez.
+   */
+  seferCikisIller: string[];
   telegramChatId: string | null;
   telegramAcik: boolean;
   pushAcik: boolean;
@@ -286,6 +291,25 @@ async function aractanAracTipleri(): Promise<AracTipiKodu[]> {
   return kodlar.size > 0 ? [...kodlar] : [...STANDART_TIR_KODLARI];
 }
 
+/** Patronun açık seferinin boşaltma çevresinden koridorda olmayan iller. Hata olursa boş (koridor daralmaz, genişlemez). */
+async function seferCikisIlleriOku(koridorIller: string[]): Promise<string[]> {
+  if (koridorIller.length === 0) return [];
+  try {
+    const talep = await anaPrisma.donusTalebi.findFirst({
+      where: { aktif: true, createdAt: { gte: new Date(Date.now() - 36 * 60 * 60 * 1000) } },
+      orderBy: { createdAt: "desc" },
+      select: { cikis: true, cikisIl: true },
+    });
+    if (!talep) return [];
+    const { noktaIlleri, yerNoktasi } = await import("@/lib/yakinlik");
+    const bulunan = yerNoktasi(talep.cikis);
+    const nokta = bulunan?.il === talep.cikisIl ? bulunan : yerNoktasi(talep.cikisIl);
+    return nokta ? noktaIlleri(nokta).filter((il) => !koridorIller.includes(il)) : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function aiTercihleriOku(): Promise<AiTercihleri> {
   const a = await ayarlariOku([
     AYAR_ANAHTARLARI.aiSehir,
@@ -376,6 +400,7 @@ export async function aiTercihleriOku(): Promise<AiTercihleri> {
   for (const il of ekIller) {
     if (!koridorIller.includes(il)) koridorIller.push(il);
   }
+  const seferCikisIller = await seferCikisIlleriOku(koridorIller);
 
   function sayiOku(ham: string | undefined, varsayilan: number): number {
     if (ham === undefined || ham === "") return varsayilan;
@@ -422,6 +447,7 @@ export async function aiTercihleriOku(): Promise<AiTercihleri> {
     anaUs: ilBul(a[AYAR_ANAHTARLARI.aiAnaUs]),
     ekIller: [...new Set(ekIller)],
     koridorIller,
+    seferCikisIller,
     telegramChatId: a[AYAR_ANAHTARLARI.telegramChatId] || null,
     // Varsayılan açık: kullanıcı kapatmadıkça bildirim gitsin.
     telegramAcik: a[AYAR_ANAHTARLARI.bildirimTelegram] !== "0",

@@ -7,7 +7,7 @@ import YonSecici from "@/components/YonSecici";
 import AksiyonButonu from "@/components/AksiyonButonu";
 import YolculukFormu from "@/components/YolculukFormu";
 import { aktifYolculuklar, ilde, yakinIller } from "@/lib/donus";
-import { ilMesafesiKm } from "@/lib/ilMesafe";
+import { cevreKm, yerNoktasi, yuklemeYakinligi } from "@/lib/yakinlik";
 import { ILLER } from "@/lib/iller";
 import { tlYazKisa } from "@/lib/para";
 
@@ -100,7 +100,7 @@ export function YolculukGorunum({
         )}
 
         {yolculuklar.map((y) => {
-          const cevre = yakinIller(y.cikisIl).slice(1);
+          const nokta = yerNoktasi(y.cikis);
           return (
             <div key={y.id} className="mt-4">
               {/* Rota: yükleme ●- - - tır - - -● boşaltma */}
@@ -124,7 +124,7 @@ export function YolculukGorunum({
 
               <div className="ana-tarama">
                 <span className="min-w-0 truncate">
-                  {cevre.length > 0 ? `${y.cikisIl} ve 60 km çevresi taranıyor` : `${ilde(y.cikisIl)} taranıyor`}
+                  {nokta ? `${nokta.ad} ve ${cevreKm(nokta)} km çevresi taranıyor` : `${ilde(y.cikisIl)} taranıyor`}
                 </span>
                 <AksiyonButonu
                   calistir={donusTalebiKapat.bind(null, y.id)}
@@ -139,7 +139,7 @@ export function YolculukGorunum({
               ) : (
                 <ul className="mt-3 space-y-2">
                   {y.ilanlar.map((i) => {
-                    const km = i.cikisIl && i.cikisIl !== y.cikisIl ? ilMesafesiKm(y.cikisIl, i.cikisIl) : null;
+                    const km = nokta ? yuklemeYakinligi(nokta, i).km || null : null;
                     const tutar = i.ucret ?? i.fiyatTon;
                     return (
                       <li key={i.id}>
