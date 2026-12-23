@@ -9,7 +9,6 @@ import { ISTENMEYEN_TERIMLER, yukBasligiMi } from "@/lib/bolgeler";
 import { koridorIlKumesi } from "@/lib/koridor";
 import { illeriBul, sadelestir } from "@/lib/iller";
 import { TELEGRAM_UYE } from "@/lib/kaynaklar/telegramUye";
-import { telegramGonder, htmlKacis } from "@/lib/bildirim/telegram";
 import { bugunAnahtar } from "@/lib/kaynaklar/elemeSayac";
 import { grupSonMesajToplu } from "@/lib/kaynaklar/grupSonMesaj";
 import { grupOkumaToplu } from "@/lib/kaynaklar/grupOkumaSayac";
@@ -29,9 +28,9 @@ export const GRUP_CIKIS_ERTELEME_ANAHTAR = "grup_cikis_erteleme";
 /** Günde max çıkış — boş havuzu hızlı temizle (FloodWait’e dikkat). */
 export const CIKIS_GUNLUK_LIMIT = 8;
 export const CIKIS_ARA_MS = 30 * 60 * 1000;
-const ERTELEME_GUN = 3;
 
 const GUN_MS = 24 * 60 * 60 * 1000;
+const KONU_DISI_BASLIK = "konu dışı / nakliye değil";
 
 export type CikisAdayi = {
   id: number;
@@ -45,14 +44,6 @@ export type CikisAdayi = {
   ilanSayisi: number;
   isabetYuzde: number | null;
 };
-
-export type CikisOnayKayit =
-  | { tur: "bos" }
-  | {
-      tur: "bekliyor";
-      adaylar: CikisAdayi[];
-      zaman: string;
-    };
 
 export type CikisKuyrukKayit = {
   idler: number[];
@@ -161,6 +152,8 @@ export async function cikisAdaylariniBul(): Promise<CikisAdayi[]> {
     grupOkumaToplu(grupIds),
   ]);
   const adaylar: CikisAdayi[] = [];
+  const okumaSaglam =
+    (await prisma.hamMesaj.count({ where: { kaynakId: { in: grupIds }, createdAt: { gte: sessizSinir } } })) >= 100;
 
   for (const g of gruplar) {
     const ertIso = ertelenen[String(g.id)];
@@ -203,11 +196,13 @@ export async function cikisAdaylariniBul(): Promise<CikisAdayi[]> {
         }),
       ]);
 
+    // Tarama zamanı "aktivite" değildir: sessiz grup da her tur tarandığı için hiç sessiz sayılmıyordu
     const sonAktivite = Math.max(
-      g.sonTarama?.getTime() ?? 0,
       sonHam?.createdAt.getTime() ?? 0,
       g.createdAt.getTime()
     );
+    // Okuma çalışmıyorsa sessizlik gruptan değil bizdendir
+    const okunuyor = okumaSaglam && simdi - (g.sonTarama?.getTime() ?? 0) < 2 * GUN_MS;
     const sessizGunGecen = (simdi - sonAktivite) / GUN_MS;
 
     const base = {
@@ -242,7 +237,7 @@ export async function cikisAdaylariniBul(): Promise<CikisAdayi[]> {
     if (istenmeyenBaslikMi(g.ad)) {
       adaylar.push({
         ...base,
-        sebep: "konu dışı / nakliye değil",
+        sebep: KONU_DISI_BASLIK,
         pencereGun: 0,
         mesajSayisi: hamSessiz,
       });
@@ -250,7 +245,7 @@ export async function cikisAdaylariniBul(): Promise<CikisAdayi[]> {
     }
 
     // 2) sessizGun boyunca HİÇ mesaj (HamMesaj) — sayaç beklemez
-    if (hamSessiz === 0 && sessizGunGecen >= sessizGun) {
+    if (okunuyor && hamSessiz === 0 && sessizGunGecen >= sessizGun) {
       adaylar.push({
         ...base,
         sebep: `${sessizGun} gün 0 mesaj`,
@@ -515,32 +510,6 @@ async function dusukIsabetCikisAdaylari(
   return sonuc;
 }
 
-export async function cikisOnayOku(): Promise<CikisOnayKayit> {
-  const k = await prisma.ayar.findUnique({
-    where: { anahtar: GRUP_CIKIS_ONAY_ANAHTAR },
-  });
-  if (!k?.deger) return { tur: "bos" };
-  try {
-    return JSON.parse(k.deger) as CikisOnayKayit;
-  } catch {
-    return { tur: "bos" };
-  }
-}
-
-async function onayYaz(d: CikisOnayKayit | null): Promise<void> {
-  if (!d || d.tur === "bos") {
-    await prisma.ayar.deleteMany({
-      where: { anahtar: GRUP_CIKIS_ONAY_ANAHTAR },
-    });
-    return;
-  }
-  await prisma.ayar.upsert({
-    where: { anahtar: GRUP_CIKIS_ONAY_ANAHTAR },
-    create: { anahtar: GRUP_CIKIS_ONAY_ANAHTAR, deger: JSON.stringify(d) },
-    update: { deger: JSON.stringify(d) },
-  });
-}
-
 export async function cikisKuyrukOku(): Promise<CikisKuyrukKayit> {
   const k = await prisma.ayar.findUnique({
     where: { anahtar: GRUP_CIKIS_KUYRUK_ANAHTAR },
@@ -567,122 +536,49 @@ async function kuyrukYaz(d: CikisKuyrukKayit): Promise<void> {
   });
 }
 
+/** Bugüne kadar bu kadar yük getirmiş grup, sakin bir haftada kendiliğinden bırakılmaz. */
+const KORUNAN_ILAN = 20;
+
 /**
- * Tek grup için Telegram onay iste (rakamlı + 3 buton).
- * Zaten bekleyen onay varsa tekrar gönderme.
+ * Gruptan sormadan çıkılsın mı? Konu dışı başlık her zaman; geri kalanı ancak hiç yük
+ * getirmediyse ve bunu söyleyecek kadar mesaj görüldüyse (ya da grup tamamen sessizse).
  */
-/** Cevapsız kalan onay — bu süre sonra otomatik «Evet» (çıkış kuyruğu). */
-const ONAY_ZAMAN_ASIMI_MS = 36 * 60 * 60 * 1000;
+export function otomatikCikilirMi(
+  a: Pick<CikisAdayi, "sebep" | "ilanSayisi" | "mesajSayisi">,
+  toplamIlan: number
+): boolean {
+  if (a.sebep === KONU_DISI_BASLIK) return true;
+  if (toplamIlan >= KORUNAN_ILAN || a.ilanSayisi > 0) return false;
+  return a.mesajSayisi === 0 || a.mesajSayisi >= 10;
+}
 
-export async function cikisOnayiIste(): Promise<{
-  aday: number;
-  gonderildi: boolean;
-}> {
-  const mevcut = await cikisOnayOku();
-  if (mevcut.tur === "bekliyor" && mevcut.adaylar.length > 0) {
-    const yas = Date.now() - Date.parse(mevcut.zaman);
-    if (Number.isFinite(yas) && yas >= ONAY_ZAMAN_ASIMI_MS) {
-      // Kullanıcı onay vermeden otomatik gruptan ÇIKMA! Süresi dolan onay listesini temizle ki güncel verilerle yeniden sorulsun.
-      console.warn(
-        `[grup-temizlik] çıkış onayı ${Math.round(yas / 3600e3)}s cevapsız → otomatik çıkış yapılmadı, onay yenileniyor`
-      );
-      await onayYaz({ tur: "bos" });
-    } else {
-      return { aday: mevcut.adaylar.length, gonderildi: false };
-    }
-  }
-
+/**
+ * Verimsiz grupları çıkış kuyruğuna alır (cron-grup-cik günde en çok 8, 30 dk arayla çıkar).
+ * Önceden Telegram'dan onay beklenirdi; cevap gelmeyince soru yenileniyor, hiçbir gruptan
+ * çıkılmıyordu. Kullanıcı kararı 23.12: saçma gruplardan sormadan çık.
+ */
+export async function verimsizleriKuyrugaAl(): Promise<{ aday: number; eklenen: number }> {
+  await prisma.ayar.deleteMany({ where: { anahtar: GRUP_CIKIS_ONAY_ANAHTAR } });
   const kuyruk = await cikisKuyrukOku();
-  const adaylar = (await cikisAdaylariniBul()).filter(
-    (a) => !kuyruk.idler.includes(a.id)
+  const adaylar = (await cikisAdaylariniBul()).filter((a) => !kuyruk.idler.includes(a.id));
+  if (adaylar.length === 0) return { aday: 0, eklenen: 0 };
+  const toplam = new Map(
+    (
+      await prisma.ilanKaynagi.findMany({
+        where: { id: { in: adaylar.map((a) => a.id) } },
+        select: { id: true, bulunanAdet: true },
+      })
+    ).map((g) => [g.id, g.bulunanAdet])
   );
-  if (adaylar.length === 0) return { aday: 0, gonderildi: false };
-
-  // Tüm adaylar tek onayda (max 12 — Telegram mesaj boyutu)
-  const dilim = adaylar.slice(0, 12);
-  await onayYaz({
-    tur: "bekliyor",
-    adaylar: dilim,
-    zaman: new Date().toISOString(),
-  });
-
-  const tercih = await aiTercihleriOku();
-  if (!tercih.telegramChatId) {
-    console.warn("[grup-temizlik] telegram_chat_id yok — onay bekliyor DB'de");
-    return { aday: dilim.length, gonderildi: false };
-  }
-
-  const satirlar = dilim.map((a, i) => {
-    const isabetYazi =
-      a.isabetYuzde !== null ? `isabet %${a.isabetYuzde}` : "isabet —";
-    const gunYazi = a.pencereGun > 0 ? `${a.pencereGun}g` : "şimdi";
-    return (
-      `${i + 1}) #${a.id} ${htmlKacis(a.ad)}` +
-      `${a.kullaniciAdi ? ` (@${htmlKacis(a.kullaniciAdi)})` : ""}\n` +
-      `   ${gunYazi} ${a.mesajSayisi} msg, ${a.ilanSayisi} ilan, ${isabetYazi}\n` +
-      `   → ${htmlKacis(a.sebep)}`
-    );
-  });
-
-  const metin =
-    `<b>Grup çıkış onayı</b> (${dilim.length} aday)\n\n` +
-    satirlar.join("\n\n") +
-    `\n\nHepsi için çıkalım mı?`;
-
-  await telegramGonder(tercih.telegramChatId, metin, [
-    { metin: "Evet (hepsi)", callback: "gcik:evet" },
-    { metin: "Hayır", callback: "gcik:hayir" },
-    { metin: "3 gün daha bekle", callback: "gcik:bekle" },
-  ]);
-
-  return { aday: dilim.length, gonderildi: true };
-}
-
-/**
- * Callback: evet → kuyruk; hayır → iptal; bekle → 3 gün ertele.
- */
-export async function cikisOnayiniIsle(
-  karar: "evet" | "hayir" | "bekle"
-): Promise<{ ok: boolean; mesaj: string }> {
-  const mevcut = await cikisOnayOku();
-  if (mevcut.tur !== "bekliyor" || mevcut.adaylar.length === 0) {
-    return { ok: false, mesaj: "Bekleyen onay yok." };
-  }
-
-  if (karar === "hayir") {
-    await onayYaz(null);
-    return { ok: true, mesaj: "İptal — gruplardan çıkılmayacak." };
-  }
-
-  if (karar === "bekle") {
-    const map = await ertelemeOku();
-    const bitis = new Date(
-      Date.now() + ERTELEME_GUN * GUN_MS
-    ).toISOString();
-    for (const a of mevcut.adaylar) {
-      map[String(a.id)] = bitis;
-    }
-    await ertelemeYaz(map);
-    await onayYaz(null);
-    return {
-      ok: true,
-      mesaj: `${mevcut.adaylar.length} grup — ${ERTELEME_GUN} gün ertelendi, tekrar sorulmayacak.`,
-    };
-  }
-
-  const kuyruk = await cikisKuyrukOku();
-  for (const a of mevcut.adaylar) {
-    if (!kuyruk.idler.includes(a.id)) kuyruk.idler.push(a.id);
+  const cikilacak = adaylar.filter((a) => otomatikCikilirMi(a, toplam.get(a.id) ?? 0));
+  for (const a of cikilacak) {
+    kuyruk.idler.push(a.id);
     kuyruk.sebepler[String(a.id)] = a.sebep;
+    console.log(`[grup-temizlik] çıkış kuyruğunda: #${a.id} ${a.ad} (${a.sebep})`);
   }
-  await kuyrukYaz(kuyruk);
-  await onayYaz(null);
-  return {
-    ok: true,
-    mesaj: `${mevcut.adaylar.length} grup çıkış kuyruğuna alındı (günde max ${CIKIS_GUNLUK_LIMIT}, 30 dk ara).`,
-  };
+  if (cikilacak.length > 0) await kuyrukYaz(kuyruk);
+  return { aday: adaylar.length, eklenen: cikilacak.length };
 }
-
 
 export function cikisGunlukOku(ham: string | null): {
   gun: string;

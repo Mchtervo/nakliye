@@ -310,7 +310,7 @@ const YUK_KELIME = new RegExp(
   `(^|\\s)(${[...new Set(YUK_SADE)]
     .map((t) =>
       t === "yuk"
-        ? "yuk(?!s|a)"
+        ? "yuk(?!s|a|i|o)"
         : t === "tir"
           ? "tir(?!aj|at|e|s|y)"
           : t === "filo"

@@ -38,6 +38,8 @@ test("seyrek sayacı sonHata'dan okunur, eşikte PASIF", () => {
 test("yukBasligiMi: YUKA / yukarı / yüksek / tiraj yük terimi değil, gerçek ekler korunur", () => {
   assert.equal(yukBasligiMi("YUKA ISTANBUL Wholesale Store"), false);
   assert.equal(yukBasligiMi("Yukarı Mahalle Dayanışma"), false);
+  assert.equal(yukBasligiMi("Yukimitsu Usaka"), false);
+  assert.equal(yukBasligiMi("Yukitaite ^"), false);
   assert.equal(yukBasligiMi("Yüksek Lisans Grubu"), false);
   assert.equal(yukBasligiMi("Tiraj Haber"), false);
   assert.equal(yukBasligiMi("İzmir/Ankara/istanbul Yük"), true);

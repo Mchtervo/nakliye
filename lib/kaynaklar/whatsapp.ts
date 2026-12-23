@@ -444,6 +444,44 @@ export async function digerHatDavetleriniAc(uyeOlunanlar: Set<string>): Promise<
   return r.count;
 }
 
+export const DOLU_NOTU = "Grup dolu";
+/** Dolu gruba bu kadar sonra yeniden bakılır (biri çıkınca yer açılır). */
+const DOLU_TEKRAR_MS = 12 * 60 * 60 * 1000;
+/** Grup eşitlemesi başına (30 dk) en çok bu kadar dolu grup yeniden sıraya girer. */
+const DOLU_TUR_EN_COK = 3;
+
+export function doluGrupNotu(simdi = new Date()): string {
+  return `${DOLU_NOTU} (1024 üye) — tekrar denenecek · ${simdi.toISOString()}`;
+}
+
+/** Dolu olduğu için girilemeyen davet yeniden denensin mi? (yük grubu + son denemeden 12 saat geçmiş) */
+export function doluTekrarDenensinMi(d: { ad: string; oncelik: number; sonHata: string | null }, simdi = Date.now()): boolean {
+  if (!d.sonHata?.startsWith(DOLU_NOTU)) return false;
+  if (d.oncelik < ELLE_ONCELIK && (!yukGrubuAdiMi(d.ad) || girilmeyecekGrupAdiMi(d.ad))) return false;
+  const son = Date.parse(d.sonHata.split("· ")[1] ?? "");
+  return !Number.isFinite(son) || simdi - son >= DOLU_TEKRAR_MS;
+}
+
+/**
+ * Dolu gruplar kalıcı kapanıyordu; ANKARA NET (335 yük), İNEGÖL KAPI ÖNÜ (303) gibi en verimliler
+ * hep dolu olduğundan bir daha hiç denenmedi. Artık yer açıldı mı diye düzenli bakılır.
+ */
+export async function doluDavetleriAc(simdi = Date.now()): Promise<number> {
+  const satirlar = await prisma.ilanKaynagi.findMany({
+    where: { tur: WHATSAPP_GRUP, durum: "PASIF", sonHata: { startsWith: DOLU_NOTU }, hedef: { startsWith: "https://chat.whatsapp.com/" } },
+    select: { id: true, ad: true, oncelik: true, sonHata: true },
+    orderBy: [{ oncelik: "desc" }, { id: "asc" }],
+    take: 500,
+  });
+  const acilacak = satirlar.filter((s) => doluTekrarDenensinMi(s, simdi)).slice(0, DOLU_TUR_EN_COK).map((s) => s.id);
+  if (acilacak.length === 0) return 0;
+  const r = await prisma.ilanKaynagi.updateMany({
+    where: { id: { in: acilacak }, durum: "PASIF" },
+    data: { durum: "ADAY", aktif: false, sonHata: "Sırada — doluydu, yer açıldı mı bakılacak" },
+  });
+  return r.count;
+}
+
 /** Elle verilen linkle girilen grup daha önce PASIF yapılmışsa (çıkıldı / girilmez) yeniden okunsun. */
 export async function elleGirilenGrubuAc(jid: string): Promise<number> {
   const r = await prisma.ilanKaynagi.updateMany({

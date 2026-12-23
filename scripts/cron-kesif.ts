@@ -206,8 +206,8 @@ async function main() {
   }
 
   try {
-    const { cikisOnayiIste } = await import("@/lib/kaynaklar/grupTemizlik");
-    const t = await cikisOnayiIste();
+    const { verimsizleriKuyrugaAl } = await import("@/lib/kaynaklar/grupTemizlik");
+    const t = await verimsizleriKuyrugaAl();
     console.log(JSON.stringify({ temizlik: t }));
   } catch (e) {
     if (timeoutMu(e)) {

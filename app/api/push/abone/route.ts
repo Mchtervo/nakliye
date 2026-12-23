@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { AYAR_ANAHTARLARI, ayarYaz } from "@/lib/ayarlar";
+import { aktifBaglam } from "@/lib/baglam";
 import { pushAcikAnahtar } from "@/lib/bildirim/push";
+import { cihaziDigerHesaplardanCikar } from "@/lib/bildirim/pushSahip";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +44,13 @@ export async function POST(request: Request) {
     return Response.json({ hata: "Abonelik bilgisi eksik." }, { status: 400 });
   }
 
+  // Yönetici üye ekranına bakarken kendi telefonu üyenin bildirimlerine kaydolmasın
+  const baglam = await aktifBaglam();
+  if (baglam.yoneticiGoruyor) {
+    return Response.json({ hata: "Üye görünümünde bildirim açılamaz." }, { status: 400 });
+  }
+  const kayitli = await prisma.pushAbone.findUnique({ where: { endpoint }, select: { id: true } });
+
   await prisma.pushAbone.upsert({
     where: { endpoint },
     create: {
@@ -52,6 +61,9 @@ export async function POST(request: Request) {
     },
     update: { p256dh: keys.p256dh, auth: keys.auth },
   });
+
+  // Bir telefon tek hesaba ait: bu hesaba yeni geçtiyse önceki hesabın bildirimleri kesilir
+  if (!kayitli) await cihaziDigerHesaplardanCikar(endpoint, baglam.uyeId);
 
   // Cihaz abone olunca tercih de açık olsun — aksi halde gönderim atlanır.
   await ayarYaz(AYAR_ANAHTARLARI.bildirimPush, "1");

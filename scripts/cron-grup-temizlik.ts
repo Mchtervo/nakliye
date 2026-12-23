@@ -1,5 +1,5 @@
 /**
- * Keşiften sonra: ölü/alakasız grup adaylarını Telegram'da onaylat.
+ * Keşiften sonra: ölü/alakasız grupları çıkış kuyruğuna al (onay sorulmaz).
  *   npm run ts -- scripts/cron-grup-temizlik.ts
  */
 import { prisma } from "@/lib/prisma";
@@ -11,7 +11,7 @@ import {
 import {
   aktifGrupOncelikGuncelle,
   cikisAdaylariniBul,
-  cikisOnayiIste,
+  verimsizleriKuyrugaAl,
 } from "@/lib/kaynaklar/grupTemizlik";
 import { bugunAnahtar } from "@/lib/kaynaklar/elemeSayac";
 
@@ -53,12 +53,12 @@ async function main() {
     })
   );
 
-  const r = await cikisOnayiIste();
+  const r = await verimsizleriKuyrugaAl();
   console.log(
     JSON.stringify({
       ok: true,
       aday: r.aday,
-      gonderildi: r.gonderildi,
+      eklenen: r.eklenen,
     })
   );
 }

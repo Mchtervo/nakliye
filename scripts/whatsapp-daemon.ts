@@ -95,6 +95,8 @@ import {
   davetBirak,
   davetSahiplen,
   digerHatDavetleriniAc,
+  doluDavetleriAc,
+  doluGrupNotu,
   digerHatUyelikleri,
   elleGirilenGrubuAc,
   hatUyelikYaz,
@@ -249,6 +251,8 @@ async function gruplariEsitle(sock: WASocket) {
     // Öbür hat üye diye kapatılan davetler: grup artık hiçbir hatta yoksa yeniden sıraya
     const acilan = await digerHatDavetleriniAc(new Set([...uyeJidler, ...digerHat])).catch(() => 0);
     if (acilan > 0) log(`Diğer hattın üyeliği biten ${acilan} davet yeniden sırada`);
+    const dolu = await doluDavetleriAc().catch(() => 0);
+    if (dolu > 0) log(`Dolu olan ${dolu} grup yeniden sırada (yer açıldı mı bakılacak)`);
     const yuk = await whatsappGruplariniEsitle(liste);
     gruplar = await aktifWhatsappGruplari();
     // Takipte görünen ama artık üyesi olmadığımız gruplar (yönetici çıkarmış / grup kapanmış)
@@ -689,9 +693,11 @@ async function davetlereGir(sock: WASocket) {
     // Atomik sahiplen: öbür hat aynı daveti aynı anda seçtiyse yalnız biri dener
     const isaret = await davetSahiplen(aday.id, aday.sonHata).catch(() => null);
     if (!isaret) continue;
+    let grupAdi = "";
     try {
       const bilgi = await sock.groupGetInviteInfo(aday.kod);
       const ad = (bilgi.subject || "").trim();
+      grupAdi = ad;
       if (bilgi.id && uyeJidler.has(bilgi.id)) {
         await davetKapat(aday.id, ad || "WA grup", "Zaten üye olunan grup");
         continue;
@@ -712,11 +718,6 @@ async function davetlereGir(sock: WASocket) {
       }
       if (!aday.elle && bilgi.id && (await waPasifGrupMu(bilgi.id))) {
         await davetKapat(aday.id, ad || "adsız grup", "Daha önce çıkılmış grup — girilmedi");
-        continue;
-      }
-      if ((bilgi.size ?? 0) >= 1024) {
-        await davetKapat(aday.id, ad || "WA grup", "Grup dolu (1024 üye) — girilmedi");
-        log(`Atlandı (grup dolu): ${ad || aday.kod}`);
         continue;
       }
       // Sahte (yem) ilan şebekesinin grupları: günlük katılma hakkını harcamasın
@@ -752,6 +753,12 @@ async function davetlereGir(sock: WASocket) {
         log(`Atlandı (yük grubu değil): ${ad || aday.kod}`);
         continue;
       }
+      // Ad süzgeçlerinden sonra: alakasız dolu grup kalıcı kapansın, yalnız yük grubu yeniden denensin
+      if ((bilgi.size ?? 0) >= 1024) {
+        await davetKapat(aday.id, ad || "WA grup", doluGrupNotu());
+        log(`Atlandı (grup dolu): ${ad || aday.kod}`);
+        continue;
+      }
       // Aynı firmanın numaralı kopyaları (KYR 1-8, BALPINAR 2-10) aynı yükü tekrar eder: 2'den fazlası sona kalır
       if (!aday.elle && aday.oncelik > SERI_SON_ONCELIK) {
         const uyeler = new Set([...uyeJidler, ...(await digerHatUyelikleri().catch(() => new Set<string>()))]);
@@ -774,7 +781,7 @@ async function davetlereGir(sock: WASocket) {
     } catch (e) {
       const mesaj = e instanceof Error ? e.message : String(e);
       if (/resource[-_\s]?limit|participant[-_\s]?limit/i.test(mesaj)) {
-        await davetKapat(aday.id, "WA grup", "Grup dolu — girilmedi");
+        await davetKapat(aday.id, grupAdi || "WA grup", doluGrupNotu());
         uyari("Grup dolu (sıradakine geçiliyor):", mesaj.slice(0, 120));
         continue;
       }

@@ -1,5 +1,5 @@
 /**
- * Onaylanmış gruplardan çık — günde max 8, arası ≥30 dk.
+ * Çıkış kuyruğundaki gruplardan çık — günde max 8, arası ≥30 dk.
  * LeaveChannel + PASIF.
  */
 import { Api, TelegramClient, errors } from "telegram";
@@ -101,11 +101,17 @@ async function main() {
   await client.connect();
 
   try {
+    // Kullanıcı adı olmayan grup yalnız numarayla kayıtlı: adresi sohbet listesinden öğrenilir
+    if (!grup.kullaniciAdi) await client.getDialogs({ limit: 300 });
     const peer = grup.kullaniciAdi
       ? await client.getInputEntity(grup.kullaniciAdi.replace(/^@/, ""))
       : await client.getInputEntity(grup.hedef);
 
-    await client.invoke(new Api.channels.LeaveChannel({ channel: peer }));
+    if (peer instanceof Api.InputPeerChat) {
+      await client.invoke(new Api.messages.DeleteChatUser({ chatId: peer.chatId, userId: new Api.InputUserSelf() }));
+    } else {
+      await client.invoke(new Api.channels.LeaveChannel({ channel: peer }));
+    }
     await grubuPasifYap(grup.id, sebep);
 
     await prisma.ayar.upsert({
@@ -168,6 +174,8 @@ async function main() {
       where: { id: grup.id },
       data: { sonHata: `Çıkış hata: ${mesaj}`.slice(0, 300) },
     });
+    // Bu grup kuyruğun başında kalıp diğerlerini tıkamasın: sona al
+    await kuyrukYaz([...kuyruk.idler.slice(1), id], kuyruk.sebepler);
     throw e;
   } finally {
     await client.disconnect().catch(() => null);

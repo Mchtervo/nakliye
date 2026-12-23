@@ -18,6 +18,7 @@ import { YENI_ILAN_MS } from "@/lib/ilanTazelik";
 import { uyeIlanDurumlari, yuklerAcikMi } from "@/lib/uyeIlan";
 import { kisiselEngelliler, numaraAnahtari, yanlisNumaralar } from "@/lib/kaynaklar/yanlisNumara";
 import { tlYaz } from "@/lib/para";
+import { yakinCevredeMi } from "@/lib/yakinlik";
 
 const SON_ANAHTAR = "uye_yuk_bildirim_son";
 
@@ -69,7 +70,10 @@ export async function uyeYukBildir(): Promise<number> {
     .filter((i) => !engelli.has(numaraAnahtari(i.telefon)) && !genelEngel.has(numaraAnahtari(i.telefon)))
     // Dönüş talebi yöneticinindir (üyeye geçmez); yalnız-varış koridoru bildirilmez
     .map((i) => ({ ...kaydaDon(i), donusTalebiId: null, koridorTipi: i.koridorTipi }))
-    .filter((k) => ilgiliMi(k, tercih));
+    .filter((k) => ilgiliMi(k, tercih))
+    // Yalnız aracın bulunduğu yerden çıkan yük (yöneticiyle aynı kural): konumKosulu komşu illeri de getirir,
+    // araç Ankara'dayken Bolu / İstanbul çıkışlı yük telefona düşmesin. "Tüm Türkiye" seçiliyse süzülmez.
+    .filter((k) => !konum || yakinCevredeMi(konum, k));
   if (uygun.length === 0) return 0;
 
   const rota = (k: (typeof uygun)[number]) => `${k.nereden || k.cikisIl || "?"} → ${k.nereye || k.varisIl || "?"}`;
