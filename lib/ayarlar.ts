@@ -60,6 +60,7 @@ export const AYAR_ANAHTARLARI = {
    */
   aiKoridorIller: "ai_koridor_iller",
   telegramChatId: "telegram_chat_id",
+  diskUyariDurumu: "disk_uyari_durumu",
   bildirimTelegram: "bildirim_telegram",
   bildirimPush: "bildirim_push",
   /** Üye: "Yük bul" bölümü açık mı ("0" = kapalı; varsayılan açık) */
