@@ -1,14 +1,15 @@
 /**
- * Çıkış kuyruğundaki gruplardan çık — günde max 8, arası ≥30 dk.
+ * Çıkış kuyruğundaki gruplardan çık — günde max 16, arası ≥30 dk.
  * LeaveChannel + PASIF.
  */
 import { Api, TelegramClient, errors } from "telegram";
 import { StringSession } from "telegram/sessions/index.js";
 import { prisma } from "@/lib/prisma";
-import { AYAR_ANAHTARLARI, aiTercihleriOku, ayarOku, ayarYaz } from "@/lib/ayarlar";
+import { aiTercihleriOku } from "@/lib/ayarlar";
 import {
   CIKIS_ARA_MS,
   CIKIS_GUNLUK_LIMIT,
+  GRUP_CIKIS_FLOOD_ANAHTAR,
   GRUP_CIKIS_GUNLUK_ANAHTAR,
   GRUP_CIKIS_SON_ANAHTAR,
   cikisGunlukOku,
@@ -41,7 +42,7 @@ async function main() {
   }
 
   const flood = Date.parse(
-    (await ayarOku(AYAR_ANAHTARLARI.telegramFloodBitis)) || ""
+    (await prisma.ayar.findUnique({ where: { anahtar: GRUP_CIKIS_FLOOD_ANAHTAR } }))?.deger || ""
   );
   if (Number.isFinite(flood) && Date.now() < flood) {
     console.log(`[grup-cik] FloodWait kilitli → ${new Date(flood).toISOString()}`);
@@ -101,11 +102,10 @@ async function main() {
   await client.connect();
 
   try {
-    // Kullanıcı adı olmayan grup yalnız numarayla kayıtlı: adresi sohbet listesinden öğrenilir
-    if (!grup.kullaniciAdi) await client.getDialogs({ limit: 300 });
-    const peer = grup.kullaniciAdi
-      ? await client.getInputEntity(grup.kullaniciAdi.replace(/^@/, ""))
-      : await client.getInputEntity(grup.hedef);
+    // Adres sohbet listesinden öğrenilir. Kullanıcı adıyla sormak (ResolveUsername) Telegram'da
+    // çok sınırlı: 24.12'de 9 saatlik FloodWait verdi ve çıkışlar durdu.
+    await client.getDialogs({ limit: 500 });
+    const peer = await client.getInputEntity(grup.hedef);
 
     if (peer instanceof Api.InputPeerChat) {
       await client.invoke(new Api.messages.DeleteChatUser({ chatId: peer.chatId, userId: new Api.InputUserSelf() }));
@@ -149,9 +149,14 @@ async function main() {
     const mesaj = e instanceof Error ? e.message : String(e);
 
     if (e instanceof errors.FloodWaitError) {
-      const kilit = new Date(Date.now() + 24 * 60 * 60 * 1000);
-      await ayarYaz(AYAR_ANAHTARLARI.telegramFloodBitis, kilit.toISOString());
-      console.error(`[grup-cik] FloodWait ${e.seconds}s → 24s kilit`);
+      // Telegram'ın söylediği süre + 10 dk beklenir (katılma kilidinden ayrı: sınır işlem başına)
+      const deger = new Date(Date.now() + (e.seconds + 600) * 1000).toISOString();
+      await prisma.ayar.upsert({
+        where: { anahtar: GRUP_CIKIS_FLOOD_ANAHTAR },
+        create: { anahtar: GRUP_CIKIS_FLOOD_ANAHTAR, deger },
+        update: { deger },
+      });
+      console.error(`[grup-cik] FloodWait ${e.seconds}s → ${deger} kadar beklenecek`);
       throw e;
     }
 

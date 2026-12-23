@@ -22,11 +22,13 @@ export const GRUP_CIKIS_ONAY_ANAHTAR = "grup_cikis_onay";
 export const GRUP_CIKIS_KUYRUK_ANAHTAR = "grup_cikis_kuyruk";
 export const GRUP_CIKIS_GUNLUK_ANAHTAR = "grup_cikis_gunluk";
 export const GRUP_CIKIS_SON_ANAHTAR = "grup_cikis_son";
+/** Yalnız çıkış işleminin FloodWait bitişi (ISO). */
+export const GRUP_CIKIS_FLOOD_ANAHTAR = "grup_cikis_flood";
 /** id → ISO bitiş: "3 gün daha bekle" */
 export const GRUP_CIKIS_ERTELEME_ANAHTAR = "grup_cikis_erteleme";
 
 /** Günde max çıkış — boş havuzu hızlı temizle (FloodWait’e dikkat). */
-export const CIKIS_GUNLUK_LIMIT = 8;
+export const CIKIS_GUNLUK_LIMIT = 16;
 export const CIKIS_ARA_MS = 30 * 60 * 1000;
 
 const GUN_MS = 24 * 60 * 60 * 1000;
@@ -553,7 +555,7 @@ export function otomatikCikilirMi(
 }
 
 /**
- * Verimsiz grupları çıkış kuyruğuna alır (cron-grup-cik günde en çok 8, 30 dk arayla çıkar).
+ * Verimsiz grupları çıkış kuyruğuna alır (cron-grup-cik günde en çok 16, 30 dk arayla çıkar).
  * Önceden Telegram'dan onay beklenirdi; cevap gelmeyince soru yenileniyor, hiçbir gruptan
  * çıkılmıyordu. Kullanıcı kararı 23.12: saçma gruplardan sormadan çık.
  */

@@ -326,16 +326,25 @@ async function saglikUyarisiGonder(sebep: string) {
   }
 }
 
+/** Sohbet listesi bağlantı başına bir kez okunur (grup adresleri oturum belleğine girer). */
+const sohbetlerOkundu = new WeakMap<TelegramClient, Promise<unknown>>();
+
+/** Önce numara: kullanıcı adıyla sormak (ResolveUsername) çok sınırlı, her açılışta 47 sorgu FloodWait'e düşürüyordu. */
 async function entityBul(client: TelegramClient, k: Kaynak) {
-  if (k.kullaniciAdi) {
-    try {
-      return await client.getEntity(k.kullaniciAdi);
-    } catch {
-      /* chatId dene */
-    }
+  let okuma = sohbetlerOkundu.get(client);
+  if (!okuma) {
+    okuma = client.getDialogs({ limit: 500 }).catch(() => sohbetlerOkundu.delete(client));
+    sohbetlerOkundu.set(client, okuma);
   }
+  await okuma;
   try {
     return await client.getEntity(k.chatId);
+  } catch {
+    /* kullanıcı adını dene */
+  }
+  if (!k.kullaniciAdi) return null;
+  try {
+    return await client.getEntity(k.kullaniciAdi);
   } catch {
     return null;
   }

@@ -2,7 +2,7 @@
  * WhatsApp yük grupları (Baileys bağlı cihaz). Okuyucu: scripts/whatsapp-daemon.ts.
  * Mesajlar Telegram ile aynı kuyruğa (mesajlariKuyrugaAl) yazılır.
  */
-import { hatAnahtari, WA_HAT, WA_UYELIK_ANAHTAR } from "@/lib/kaynaklar/waHat";
+import { hatAnahtari, WA_GIRIS_ANAHTAR, WA_HAT, WA_UYELIK_ANAHTAR } from "@/lib/kaynaklar/waHat";
 import {
   davetSahiplikNotu,
   davetSahiplikTaze,
@@ -947,7 +947,27 @@ export async function uyelikBitenleriKapat(jidler: string[]): Promise<number> {
 
 /** 7 gündür takipte, en az bu kadar mesaj getirdiği halde hiç yük çıkarmayan grup/kanal çıkış adayıdır. */
 const VERIMSIZ_GUN = 7;
-const VERIMSIZ_MIN_MESAJ = 30;
+const VERIMSIZ_MIN_MESAJ = 10;
+/** Hiç mesaj gelmeyen (ölü / kopya) grup için bekleme; geçmişte çok yük getirmiş gruba iki hafta tanınır. */
+const OLU_GUN = 5;
+const GECMISI_IYI_ILAN = 20;
+const GECMISI_IYI_GUN = 14;
+
+/**
+ * Yük çıkmayan grup mu? (patron 24.12: "bizim güzergahtan yük çıkmayan gruplardan çıksın")
+ * uyeGun: gruba BİZİM girdiğimizden beri geçen gün (kaydın yaşı değil; eski numaradan kalma kayıt aylık olabilir).
+ */
+export function yukCikmayanGrupMu(g: { uyeGun: number; mesaj7: number; yuk7: number; toplamIlan: number }): string | null {
+  const iyiGecmis = g.toplamIlan >= GECMISI_IYI_ILAN;
+  if (g.mesaj7 >= VERIMSIZ_MIN_MESAJ) {
+    return g.uyeGun >= VERIMSIZ_GUN && g.yuk7 <= 1 ? `7 günde ${g.mesaj7} mesaj, yalnız ${g.yuk7} yük` : null;
+  }
+  // Az konuşan grupta 1 yük bile varsa kalır (21.12: "yanlış gruplardan çıktın")
+  if (g.yuk7 > 0) return null;
+  const bekle = iyiGecmis ? GECMISI_IYI_GUN : g.mesaj7 === 0 ? OLU_GUN : VERIMSIZ_GUN;
+  if (g.uyeGun < bekle) return null;
+  return g.mesaj7 === 0 ? `${bekle} gündür hiç yük mesajı yok` : `7 günde ${g.mesaj7} mesaj, hiç yük yok`;
+}
 
 function yabanciBayrakVar(metin: string): boolean {
   return (metin.match(/[\u{1F1E6}-\u{1F1FF}]{2}/gu) ?? []).some((b) => b !== "🇹🇷");
@@ -999,10 +1019,12 @@ function yararliHamMesajMi(m: { islendi: boolean; hata: string | null }): boolea
  */
 export async function waCikisAdaylari(): Promise<WaCikisAdayi[]> {
   const bas = new Date(Date.now() - CIKIS_GUN * 86_400_000);
+  const girisler = await girisZamanlariOku();
   const kaynaklar = await prisma.ilanKaynagi.findMany({
     where: { tur: WHATSAPP_GRUP, aktif: true, durum: "AKTIF", createdAt: { lte: new Date(Date.now() - 86_400_000) } },
-    select: { id: true, hedef: true, ad: true, createdAt: true },
+    select: { id: true, hedef: true, ad: true, createdAt: true, bulunanAdet: true },
   });
+  const okumaSaglam = await hatOkumasiSaglamMi(kaynaklar.filter((k) => girisler[k.hedef]).map((k) => k.id));
   const adaylar: WaCikisAdayi[] = [];
   for (const k of kaynaklar) {
     if (!k.hedef.includes("@")) continue;
@@ -1036,26 +1058,33 @@ export async function waCikisAdaylari(): Promise<WaCikisAdayi[]> {
         continue;
       }
     }
-    // Verimsiz: 7 günde çok mesaj, ama hiç yük (ne yeni ilan ne başka gruptaki ilanın tekrarı)
-    if (k.createdAt < new Date(Date.now() - VERIMSIZ_GUN * 86_400_000)) {
+    // Yük çıkmayan grup: çok konuşup yük vermeyen de, hiç konuşmayan da
+    {
+      const giris = girisler[k.hedef];
+      const uyeGun = (Date.now() - Math.max(giris ?? 0, k.createdAt.getTime())) / 86_400_000;
       const bas7 = new Date(Date.now() - VERIMSIZ_GUN * 86_400_000);
-      const mesaj7 = await prisma.hamMesaj.count({ where: { kaynakId: k.id, createdAt: { gte: bas7 } } });
-      // 13.12 patron: "haftada çok nadiren yük çıkan gruptan da çık" → mesaj eşiği 30 → 10, yük eşiği 0 → en çok 1
-      if (mesaj7 >= 10) {
-        // YukIlani 6 saatte arşivlenip siliniyor (ilanTazelik ARSIV_DK) → 7 günlük sayım için
-        // başarıyla işlenmiş ham mesajlara bakılır; yoksa verimli gruplar "yük çıkmadı" sanılıyordu
-        const [ilan7, tekrar7] = await Promise.all([
-          prisma.hamMesaj.count({ where: { kaynakId: k.id, createdAt: { gte: bas7 }, islendi: true, hata: null } }),
-          prisma.hamMesaj.count({
-            where: {
-              kaynakId: k.id,
-              createdAt: { gte: bas7 },
-              OR: [{ hata: { startsWith: "ROTA_DEDUP" } }, { hata: { startsWith: "Kayıt adayıydı" } }],
-            },
-          }),
-        ]);
-        if (ilan7 + tekrar7 <= 1) {
-          adaylar.push({ id: k.id, hedef: k.hedef, ad: k.ad, oran: 0.5, mesaj: mesaj7, yarar: ilan7, sebep: `7 günde ${mesaj7} mesaj, yalnız ${ilan7 + tekrar7} yük` });
+      if (uyeGun >= OLU_GUN) {
+        const mesaj7 = await prisma.hamMesaj.count({ where: { kaynakId: k.id, createdAt: { gte: bas7 } } });
+        // YukIlani 6 saatte arşivlenip siliniyor → başarıyla işlenmiş ham mesajlar sayılır
+        const yuk7 =
+          mesaj7 === 0
+            ? 0
+            : await prisma.hamMesaj.count({
+                where: {
+                  kaynakId: k.id,
+                  createdAt: { gte: bas7 },
+                  OR: [
+                    { islendi: true, hata: null },
+                    { hata: { startsWith: "ROTA_DEDUP" } },
+                    { hata: { startsWith: "Kayıt adayıydı" } },
+                  ],
+                },
+              });
+        // Az mesajlı gruba "ölü" demek için giriş günü bilinmeli ve bu hat son günlerde düzgün okumuş olmalı
+        const olcuVar = mesaj7 >= VERIMSIZ_MIN_MESAJ || (giris !== undefined && okumaSaglam);
+        const sebep = olcuVar ? yukCikmayanGrupMu({ uyeGun, mesaj7, yuk7, toplamIlan: k.bulunanAdet }) : null;
+        if (sebep) {
+          adaylar.push({ id: k.id, hedef: k.hedef, ad: k.ad, oran: 0.5, mesaj: mesaj7, yarar: yuk7, sebep });
           continue;
         }
       }
@@ -1171,6 +1200,47 @@ export async function hatUyelikYaz(jidler: string[]): Promise<void> {
   const anahtar = hatAnahtari(WA_UYELIK_ANAHTAR);
   const deger = JSON.stringify({ zaman: Date.now(), jidler });
   await prisma.ayar.upsert({ where: { anahtar }, update: { deger }, create: { anahtar, deger } }).catch(() => null);
+  await girisZamanlariGuncelle(jidler).catch(() => null);
+}
+
+/** Bu hattın gruplara girdiği an (jid → ms). */
+export async function girisZamanlariOku(): Promise<Record<string, number>> {
+  const k = await prisma.ayar.findUnique({ where: { anahtar: hatAnahtari(WA_GIRIS_ANAHTAR) } });
+  try {
+    return k?.deger ? (JSON.parse(k.deger) as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Yeni görülen gruba "şimdi" yazılır, çıkılan silinir; eskilerin günü değişmez. */
+export function girisZamanlariBirlestir(eski: Record<string, number>, jidler: string[], simdi: number): Record<string, number> {
+  return Object.fromEntries(jidler.map((j) => [j, eski[j] ?? simdi]));
+}
+
+async function girisZamanlariGuncelle(jidler: string[]): Promise<void> {
+  if (jidler.length === 0) return; // boş liste = okunamadı; günleri sıfırlama
+  const eski = await girisZamanlariOku();
+  const deger = JSON.stringify(girisZamanlariBirlestir(eski, jidler, Date.now()));
+  if (deger === JSON.stringify(eski)) return;
+  const anahtar = hatAnahtari(WA_GIRIS_ANAHTAR);
+  await prisma.ayar.upsert({ where: { anahtar }, update: { deger }, create: { anahtar, deger } });
+}
+
+/** Hat son 5 günün her birinde mesaj okumuş mu? Kopuk kaldıysa gruplar bizim yüzümüzden sessizdir. */
+async function hatOkumasiSaglamMi(kaynakIdler: number[]): Promise<boolean> {
+  if (kaynakIdler.length === 0) return false;
+  const gunler = await Promise.all(
+    Array.from({ length: OLU_GUN }, (_, i) =>
+      prisma.hamMesaj.count({
+        where: {
+          kaynakId: { in: kaynakIdler },
+          createdAt: { gte: new Date(Date.now() - (i + 1) * 86_400_000), lt: new Date(Date.now() - i * 86_400_000) },
+        },
+      })
+    )
+  );
+  return gunler.every((n) => n >= 20);
 }
 
 /** Diğer hatların son 6 saatte bildirdiği üyelikler (kısıtlı/ölü hattın eski listesi sayılmaz → o gruplara yeniden girilir). */

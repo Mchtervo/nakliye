@@ -19,3 +19,5 @@ export function hatAdi(hat: string = WA_HAT): string {
 
 /** Her hat grup üyeliklerini buraya yazar; "üyeliği bitti" kararı tüm hatların birleşimine göre verilir. */
 export const WA_UYELIK_ANAHTAR = "wa_uyelik";
+/** Hat başına {jid: girdiğimiz an}. Adı "wa_uyelik" ile BAŞLAMAZ: üyelik okuyan sorgular önekle arar. */
+export const WA_GIRIS_ANAHTAR = "wa_giris_zamani";
