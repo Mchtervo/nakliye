@@ -86,6 +86,35 @@ export function detaySatirlari(
 
 const PARCA_DETAY = /(^|\s)(([1-9]|1[0-5]) (adet )?(palet\w*|plt)|koli\w*|parca|parsiyel|\d{2,4} ?kg)(\s|$)/;
 
+/** Uzun / standart tırın açıkça yazıldığı kelimeler. */
+const UZUN_TIR = /(^|\s)(uzun|13 ?60|1360|tente\w*|acik kapali|kapali acik)(\s|$)/;
+const FARK_ETMEZ = /(^|\s)(fark ?etmez|farketmez|hepsi olur|hepsi uyar)(\s|$)/;
+const OZEL_KASA = /(^|\s)(kisa\w*|damper\w*|danper\w*|dokme|frigo\w*|frigorifik\w*|thermo\w*|termo\w*|lowbed\w*|silobas\w*|tanker\w*|akordion|kirkayak\w*|hafriyat\w*)(\s|$)/;
+
+/**
+ * İlanın KENDİ satırı standart tırı kabul ediyor mu? Yapay zekânın araç etiketi (damper, kısa dorse)
+ * listedeki komşu satırdan bulaşmış olabilir; satırın yazdığı esas alınır (28.12 denetimi):
+ *  - "Düzce - Afyon uzun tır" (listenin gerisi damperli) → evet
+ *  - "KÜTAHYA ➜ KAYSERİ" + alt satır "13.60 UZUN – KISA / DAMPER FARK ETMEZ" → evet
+ *  - Liste başlığı "Kısa Dorse, Uzun Dorse Farketmez", satırda araç yok → evet
+ */
+export function satirStandartTirMi(
+  hamMetin: string,
+  ilgiliSatir: string | null,
+  rotaIller: (string | null | undefined)[]
+): boolean {
+  if (!ilgiliSatir) return false;
+  const satir = sadelestir(ilgiliSatir);
+  const uygun = (t: string) =>
+    (UZUN_TIR.test(t) && FARK_ETMEZ.test(t)) || /(^|\s)(acik kapali damper\w*|kapali acik damper\w*|kisa uzun|uzun kisa)(\s|$)/.test(t);
+  if (OZEL_KASA.test(satir) || kamyonSinifiMi(satir)) return uygun(satir);
+  if (/(^|\s)(uzun|13 ?60|1360|tente\w*)(\s|$)/.test(satir)) return true;
+  const detay = sadelestir(detaySatirlari(hamMetin, ilgiliSatir, rotaIller));
+  if (OZEL_KASA.test(detay) || kamyonSinifiMi(detay)) return uygun(detay);
+  if (/(^|\s)tir(\s|$)/.test(satir)) return true;
+  return satirlar(hamMetin).slice(0, 4).some((x) => uygun(sadelestir(x)));
+}
+
 /** Satır (ya da tek ilanlık kısa metin) tır dışı araç istiyor mu? Sebep döner. */
 export function satirAracRedSebebi(satirHam: string, tumMetin?: string | null): string | null {
   const s = sadelestir(satirHam);
@@ -94,7 +123,9 @@ export function satirAracRedSebebi(satirHam: string, tumMetin?: string | null): 
   if (!tir && (kamyonSinifiMi(s) || KK_AYAK.test(s))) return "kamyon / 10 teker / 40 ayak";
   // "13.60 açık kapalı tırlara, kısa dorselere de olur" → uzun kabul; yalnız "TIR KISA" diyen elenir
   const uzunVar = (t: string) => /(uzun|13 ?60|1360|14 ?60|1460)/.test(t);
-  if (KISA.test(s) && !uzunVar(s) && !uzunVar(sadelestir(tumMetin ?? ""))) return "kısa dorse";
+  // "TIR Açık / Kısa dorse uyar" → kısa yalnız seçenek
+  const kisaSecenek = tir && /(^|\s)kisa( dorse\w*)?( da| de)? (uyar|olur|olabilir|fark ?etmez)(\s|$)/.test(s);
+  if (KISA.test(s) && !kisaSecenek && !uzunVar(s) && !uzunVar(sadelestir(tumMetin ?? ""))) return "kısa dorse";
   if (!tir && KISA_METRE.test(s)) return "küçük kasa (metre)";
   if (!tir && satirHam.split(/\n+/).some((x) => KISA_METRE_SON.test(sadelestir(x)))) return "küçük kasa (metre)";
   if ((DAMPER.test(s) || MADEN_SINIRSIZ.test(s)) && !TENTE_ALT.test(s.replace(DAMPER, " "))) return "damper / dökme";

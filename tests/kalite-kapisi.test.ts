@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { baslikMetni, kaliteRedSebebi, satirAracRedSebebi } from "@/lib/kaynaklar/kaliteKapisi";
+import { baslikMetni, kaliteRedSebebi, satirAracRedSebebi, satirStandartTirMi } from "@/lib/kaynaklar/kaliteKapisi";
 
 const ilan = (c: string, v: string, n = c, y = v, kod: string | null = null) =>
   ({ cikisIl: c, varisIl: v, nereden: n, nereye: y, aracTipiKod: kod });
@@ -121,4 +121,26 @@ test("tek firmanın 'HAFİF TONAJ' başlıklı listesinde alt rota satırları d
   assert.equal(kaliteRedSebebi(ilan("Eskişehir", "Manisa"), m, "ESKİŞEHİR - MANİSA"), "parça / hafif tonaj (başlık)");
   const t = "0532 111 22 33 AKYOL NAKLİYAT HAFİF TONAJ\nANKARA - BURSA\nKONYA - İZMİR\nDİĞER 0544 222 33 44";
   assert.equal(kaliteRedSebebi(ilan("Konya", "İzmir"), t, "KONYA - İZMİR"), "parça / hafif tonaj (başlık)");
+});
+
+test("ilanın kendi satırı tırı kabul ediyorsa listeden bulaşan araç etiketi elemez", () => {
+  const damperListe = "Kütahya Seyitömer - Kırşehir damperli araç\nDüzce - Afyon Bolvadin uzun tır\nBursa - Uşak damperli araç\n0532 000 00 00";
+  assert.equal(satirStandartTirMi(damperListe, "Düzce - Afyon Bolvadin uzun tır", ["Düzce", "Afyonkarahisar"]), true);
+  assert.equal(satirStandartTirMi(damperListe, "Bursa - Uşak damperli araç", ["Bursa", "Uşak"]), false);
+  const secenek = "KÜTAHYA TUNÇBİLEK ➜ KAYSERİ MERKEZ\n13.60 UZUN – KISA / DAMPER FARK ETMEZ\n0532 000 00 00";
+  assert.equal(satirStandartTirMi(secenek, "KÜTAHYA TUNÇBİLEK ➜ KAYSERİ MERKEZ", ["Kütahya", "Kayseri"]), true);
+  const baslik = "SERAMİK SEVKİYATIMIZ\nKısa Dorse, Uzun Dorse Farketmez\nİZMİR-KEMALPAŞA İSTANBUL Basar\n0532 000 00 00";
+  assert.equal(satirStandartTirMi(baslik, "İZMİR-KEMALPAŞA İSTANBUL Basar", ["İzmir", "İstanbul"]), true);
+  assert.equal(satirStandartTirMi("x", "KONYA EREĞLİ ANKARA ÇUBUK AÇIK KAPALI DAMPERLİ TIR", ["Konya", "Ankara"]), true);
+  // Tır dışı kalanlar
+  assert.equal(satirStandartTirMi("KÜTAHYA ➡️ DÜZCE\nDAMPERLİ 5 ARAÇ", "KÜTAHYA ➡️ DÜZCE", ["Kütahya", "Düzce"]), false);
+  assert.equal(satirStandartTirMi("KÜTAHYA ➡️ DÜZCE TIR\nDAMPERLİ 5 ARAÇ", "KÜTAHYA ➡️ DÜZCE TIR", ["Kütahya", "Düzce"]), false);
+  assert.equal(satirStandartTirMi("x", "KAYSERİ ➡️ SAKARYA HENDEK 13 60 AÇIK DAMPERLİ TIR", ["Kayseri", "Sakarya"]), false);
+  assert.equal(satirStandartTirMi("x", "ANKARA KAZAN ➡️ MERSIN KISA DORSE", ["Ankara", "Mersin"]), false);
+  assert.equal(satirStandartTirMi("x", "Adana Ankara 13.60 frigo", ["Adana", "Ankara"]), false);
+});
+
+test("'Kısa dorse uyar' seçenektir, 'TIR KISA' değildir", () => {
+  assert.equal(satirAracRedSebebi("Konya Karapınar - Kayseri TIR Açık / Kısa dorse uyar"), null);
+  assert.equal(satirAracRedSebebi("KONYA MERKEZ DEN BALIKESİR TIR KISA"), "kısa dorse");
 });

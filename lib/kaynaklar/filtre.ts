@@ -8,6 +8,7 @@ import {
 import { yakaKaydaUygunMu } from "@/lib/istanbulYaka";
 import { ilBul } from "@/lib/iller";
 import type { KaydedilenIlan } from "@/lib/kaynaklar/kaydet";
+import { satirStandartTirMi } from "@/lib/kaynaklar/kaliteKapisi";
 import { rotaSatiriniBul, rotaSatirSayisi } from "@/lib/kaynaklar/rotaDogrula";
 
 /**
@@ -56,8 +57,14 @@ export function araciUyuyorMu(
     aracKoduBul(ilan.aracTipi) ||
     (satir ? aracKoduBul(satir) : null);
 
+  // Yalnız standart tır arayan için: ilanın kendi satırı tırı kabul ediyorsa listeden bulaşan etiket elemez
+  const standartTirArar = tercih.aracTipleri.includes("TENTELI") && !tercih.aracYalniz;
+  const satirTir =
+    standartTirArar && hamMetin ? satirStandartTirMi(hamMetin, satir, [ilBul(ilan.nereden), ilBul(ilan.nereye)]) : false;
+
   if (
     !aracYazmiyor &&
+    !satirTir &&
     !aracMetniUyuyorMu(birlesik || ilan.aracTipi, kod, tercih.aracTipleri, tercih.aracYalniz)
   ) {
     return false;
