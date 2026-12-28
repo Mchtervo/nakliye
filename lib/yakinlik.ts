@@ -149,6 +149,15 @@ export function yakinlikKademesi(merkez: Merkez, ilan: { nereden: string | null;
   return yakinCevredeMi(merkez, ilan) ? 1 : 2;
 }
 
+/**
+ * Bildirim çevresi: araç bir İLDE duruyorsa o ilden çıkan her yük (uzak ilçesi dahil) + 55 km çevre.
+ * 28.12: araç Ankara'dayken Beypazarı (81 km) ve Polatlı (72 km) yükleri "uzak" sayılıp hiç bildirilmiyordu.
+ * Açık seferde merkez boşaltma noktasıdır; orada yalnız 65 km çevre geçerli kalır.
+ */
+export function bildirimCevresindeMi(merkez: Merkez, ilan: { nereden: string | null; cikisIl: string | null }): boolean {
+  return typeof merkez === "string" ? yakinlikKademesi(merkez, ilan) <= 1 : yakinCevredeMi(merkez, ilan);
+}
+
 /** Bilinen en yakın nokta bundan uzaksa (yurt dışı, deniz) il söylenmez */
 const EN_YAKIN_SINIR_KM = 120;
 

@@ -18,7 +18,7 @@ import { YENI_ILAN_MS } from "@/lib/ilanTazelik";
 import { uyeIlanDurumlari, yuklerAcikMi } from "@/lib/uyeIlan";
 import { kisiselEngelliler, numaraAnahtari, yanlisNumaralar } from "@/lib/kaynaklar/yanlisNumara";
 import { tlYaz } from "@/lib/para";
-import { yakinCevredeMi } from "@/lib/yakinlik";
+import { bildirimCevresindeMi } from "@/lib/yakinlik";
 
 const SON_ANAHTAR = "uye_yuk_bildirim_son";
 
@@ -73,7 +73,7 @@ export async function uyeYukBildir(): Promise<number> {
     .filter((k) => ilgiliMi(k, tercih))
     // Yalnız aracın bulunduğu yerden çıkan yük (yöneticiyle aynı kural): konumKosulu komşu illeri de getirir,
     // araç Ankara'dayken Bolu / İstanbul çıkışlı yük telefona düşmesin. "Tüm Türkiye" seçiliyse süzülmez.
-    .filter((k) => !merkez || yakinCevredeMi(merkez, k));
+    .filter((k) => !merkez || bildirimCevresindeMi(merkez, k));
   if (uygun.length === 0) return 0;
 
   const rota = (k: (typeof uygun)[number]) => `${k.nereden || k.cikisIl || "?"} → ${k.nereye || k.varisIl || "?"}`;

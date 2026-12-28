@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { yemIlanMi } from "@/lib/kaynaklar/onFiltre";
-import { yakinCevredeMi, yerNoktasi } from "@/lib/yakinlik";
+import { bildirimCevresindeMi, yerNoktasi } from "@/lib/yakinlik";
 import { sadelestir } from "@/lib/iller";
 import { aiTercihleriOku } from "@/lib/ayarlar";
 import { htmlKacis, telegramGonder, telegramKullanilabilir } from "@/lib/bildirim/telegram";
@@ -271,8 +271,8 @@ export async function bekleyenBildirimleriIsle(
       ? webIlanGorunurMu(kayit, tercih)
       : ilgiliMi(kayit, tercih);
     // Site/uygulama reklamı ilanları (herisburda, yukvar…) bildirilmez
-    // Konum çevresi ilçe düzeyinde (55 km): il düzeyi süzgeç İzmit, Gölcük gibi uzak ilçeleri de geçiriyordu
-    const uzak = merkez !== null && !(seferId !== null && i.donusTalebiId === seferId) && !yakinCevredeMi(merkez, i);
+    // Bulunulan ilin tüm ilçeleri + komşu illerin 55 km içindeki ilçeleri (İzmit, Gölcük gibi uzak ilçeler geçmez)
+    const uzak = merkez !== null && !(seferId !== null && i.donusTalebiId === seferId) && !bildirimCevresindeMi(merkez, i);
     if (!uygun || uzak || yemIlanMi(sadelestir(i.hamMetin))) {
       sonuc.atlanan += 1;
       continue;
@@ -475,8 +475,8 @@ export async function sabahOzetBildir(): Promise<{
   const tercih = await aiTercihleriOku();
   const uygun = bekleyen
     .filter((i) => {
-      // Tek tek bildirimdeki süzgeçlerin aynısı: 55 km dışı ve site reklamı özete girmesin
-      if (ozetMerkez && !(ozetSefer !== null && i.donusTalebiId === ozetSefer) && !yakinCevredeMi(ozetMerkez, i)) return false;
+      // Tek tek bildirimdeki süzgeçlerin aynısı: konum çevresi dışı ve site reklamı özete girmesin
+      if (ozetMerkez && !(ozetSefer !== null && i.donusTalebiId === ozetSefer) && !bildirimCevresindeMi(ozetMerkez, i)) return false;
       if (yemIlanMi(sadelestir(i.hamMetin))) return false;
       const kayit = kaydaDon(i);
       return i.kaynak?.tur === "WEB"

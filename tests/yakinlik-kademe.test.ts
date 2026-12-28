@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { enYakinIl, yakinlikKademesi } from "@/lib/yakinlik";
+import { bildirimCevresindeMi, enYakinIl, yakinlikKademesi, yerNoktasi } from "@/lib/yakinlik";
 
 test("telefon koordinatı doğru ile çevrilir", () => {
   assert.equal(enYakinIl(39.93, 32.85), "Ankara");
@@ -21,4 +21,16 @@ test("bulunulan il önce: uzak ilçesi de ilk bölümde", () => {
   assert.equal(yakinlikKademesi("İstanbul", { nereden: "Gebze", cikisIl: "Kocaeli" }), 1);
   assert.equal(yakinlikKademesi("Ankara", { nereden: "Gebze", cikisIl: "Kocaeli" }), 2);
   assert.equal(yakinlikKademesi("Ankara", { nereden: null, cikisIl: null }), 2);
+});
+
+test("bildirim: araç Ankara'dayken ilin uzak ilçesi de bildirilir, komşu ilin uzak ilçesi bildirilmez", () => {
+  assert.equal(bildirimCevresindeMi("Ankara", { nereden: "Ankara Beypazarı", cikisIl: "Ankara" }), true);
+  assert.equal(bildirimCevresindeMi("Ankara", { nereden: "Polatlı Sarıali", cikisIl: "Ankara" }), true);
+  assert.equal(bildirimCevresindeMi("Ankara", { nereden: "Gerede", cikisIl: "Bolu" }), false);
+  assert.equal(bildirimCevresindeMi("İstanbul", { nereden: "Gebze", cikisIl: "Kocaeli" }), true);
+  assert.equal(bildirimCevresindeMi("İstanbul", { nereden: "Gölcük", cikisIl: "Kocaeli" }), false);
+  // Açık sefer: merkez nokta, yalnız 65 km
+  const tosya = yerNoktasi("Tosya")!;
+  assert.equal(bildirimCevresindeMi(tosya, { nereden: "Cide", cikisIl: "Kastamonu" }), false);
+  assert.equal(bildirimCevresindeMi(tosya, { nereden: "Tosya", cikisIl: "Kastamonu" }), true);
 });

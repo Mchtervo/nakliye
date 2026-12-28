@@ -149,7 +149,10 @@ export function kaliteRedSebebi(
   if (yon) return yon;
   // Avrupa yakası: rota satırı ya da alt satırları Avrupa semti söylüyorsa (AI'ın semtine güvenme)
   if (!AVRUPA_YAKASI_ACIK && (ilan.cikisIl === "İstanbul" || ilan.varisIl === "İstanbul")) {
-    for (const parca of [ilgiliSatir ?? "", detay]) {
+    // Rota satırı Anadolu yakası diyorsa alt satır listenin başka işidir
+    // (28.12: "SULTANBEYLİ TIR / ESENYURT TIR", "İST.ANADOLU / İST.AVRUPA" temiz satır da eleniyordu)
+    const satirAnadolu = ilgiliSatir !== null && (istanbulYakaBul(ilgiliSatir) === "ANADOLU" || /anadolu/.test(sadelestir(ilgiliSatir)));
+    for (const parca of [ilgiliSatir ?? "", satirAnadolu ? "" : detay]) {
       if (parca && istanbulYakaBul(parca) === "AVRUPA" && !/anadolu/i.test(sadelestir(parca))) return "İstanbul Avrupa yakası";
     }
   }

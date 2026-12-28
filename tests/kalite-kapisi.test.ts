@@ -29,6 +29,17 @@ test("frigo: yalnız frigo elenir, 'kapalı veya thermo king' kalır", () => {
   assert.ok(kaliteRedSebebi(ilan("Balıkesir", "Ankara", "Susurluk", "Ankara"), m, "1 tır - Ankara + Çankırı"));
 });
 
+test("Anadolu yakası satırı, alttaki Avrupa satırı yüzünden elenmez", () => {
+  const m = "MERSİN DEPO YÜKLER\nSULTANBEYLİ TIR\nESENYURT TIR\nYÜK PALETLİ PORTAKAL\n0532 000 00 00";
+  assert.equal(kaliteRedSebebi(ilan("Mersin", "İstanbul", "Mersin", "Sultanbeyli"), m, "SULTANBEYLİ TIR"), null);
+  assert.equal(kaliteRedSebebi(ilan("Mersin", "İstanbul", "Mersin", "Esenyurt"), m, "ESENYURT TIR"), "İstanbul Avrupa yakası");
+  const a = "AKSARAY SULTANHANI YÜKLEME\nİST.ANADOLU 13.60\nİST.AVRUPA 13.60\nGEBZE 13.60\n0532 000 00 00";
+  assert.equal(kaliteRedSebebi(ilan("Aksaray", "İstanbul", "Aksaray Sultanhanı", "İstanbul Anadolu", "TENTELI"), a, "İST.ANADOLU 13.60"), null);
+  // Rota satırı düz İstanbul, alt satır semti söylüyor: eskisi gibi elenir
+  const t = "Ankara - İstanbul tır\nboşaltma Esenyurt\n0532 000 00 00";
+  assert.equal(kaliteRedSebebi(ilan("Ankara", "İstanbul"), t, "Ankara - İstanbul tır"), "İstanbul Avrupa yakası");
+});
+
 test("satılık ilanı elenir", () => {
   assert.equal(kaliteRedSebebi(ilan("Sakarya", "Ankara"), "#Satılık kapora yandı su ısıtıcı ANKARA KARAPÜRCEK DEN ELDEN TESLİM 0545 881 0173", null), "satılık ilanı");
 });
