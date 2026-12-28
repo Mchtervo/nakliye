@@ -15,6 +15,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { illeriBul } from "@/lib/iller";
 import { FB_EN_ESKI_MS, fbHikayeleriTopla, fbKartZamani, type FbHikaye } from "@/lib/kaynaklar/fbZaman";
+import { KAYDIRMA_EN_FAZLA, KAYDIRMA_OLAGAN, fbDevamKaydirilsinMi } from "@/lib/kaynaklar/fbRotasyon";
 import { FOTO_MAX_BAYT, fotoMetni, fotoOkunabilir } from "@/lib/kaynaklar/fotoOku";
 import { cepTelefonlariCikar, rotaSatirSayisi } from "@/lib/kaynaklar/onFiltre";
 
@@ -744,7 +745,9 @@ async function akisKartlariniOku(
   sayfa: Sayfa,
   kaydirma: number,
   ocrLimiti: number,
-  hedefAnahtar?: string
+  hedefAnahtar?: string,
+  /** true: adım sayısını akış belirler (eskiye gelince dur, yeni akıyorsa devam) */
+  uyarlanir = false
 ): Promise<FbOrtakGonderi[]> {
   fbOcrOnbellekYukle();
   const tumGorulen = gorulenOku();
@@ -800,7 +803,9 @@ async function akisKartlariniOku(
     return Number(tiklanan) || 0;
   };
 
-  for (let i = 0; i < kaydirma; i++) {
+  let oncekiYeni = 0;
+  const adimTavani = uyarlanir ? KAYDIRMA_EN_FAZLA : kaydirma;
+  for (let i = 0; i < adimTavani; i++) {
     // 1. geçiş + paylaşılan iç kartlar için 2. kısa geçiş (yorumlar hariç)
     const ilkTik = await devaminiGorAc();
     await bekle(ilkTik > 0 ? 850 : 450);
@@ -1148,7 +1153,20 @@ async function akisKartlariniOku(
       }
     }
 
-    if (i < kaydirma - 1) {
+    if (uyarlanir) {
+      const simdiMs = Date.now();
+      const eskiKart = [...toplanan.values()].filter(
+        (g) => g.bayatMi || (bilinenAnahtarlar.has(g.anahtar) && gorulmeGecerliMi(gorulenZaman.get(g.anahtar), g.tazeMi, simdiMs, g.zamanMs))
+      ).length;
+      const yeniKart = toplanan.size - eskiKart;
+      const devam = fbDevamKaydirilsinMi({ adim: i + 1, toplamKart: toplanan.size, eskiKart, sonAdimYeni: yeniKart - oncekiYeni });
+      oncekiYeni = yeniKart;
+      if (!devam) {
+        console.log(`[facebook] kaydırma ${i + 1} adım: ${yeniKart} yeni, ${eskiKart} eski kart`);
+        break;
+      }
+    }
+    if (i < adimTavani - 1) {
       const dy = rastgele(2000, 2800);
       await sayfa.mouse.wheel(0, dy);
       await sayfa.evaluate((miktar: number) => window.scrollBy(0, miktar), dy).catch(() => null);
@@ -1167,12 +1185,12 @@ async function akisKartlariniOku(
 }
 
 /** Grubun en yeni gönderileri (kronolojik sırayla; renkli arka plan kartları + yazar başlığı telefonu + çoklu görsel OCR dahil). */
-export async function grupGonderileri(sayfa: Sayfa, grupId: string, kaydirma = 5): Promise<FbGonderi[]> {
+export async function grupGonderileri(sayfa: Sayfa, grupId: string, kaydirma?: number): Promise<FbGonderi[]> {
   hikayeDinle(sayfa);
   await sayfa.goto(`https://www.facebook.com/groups/${grupId}/?sorting_setting=CHRONOLOGICAL`, { waitUntil: "domcontentloaded", timeout: 60000 });
   await bekle(rastgele(5000, 7000));
   oturumKontrol(sayfa);
-  const kartlar = await akisKartlariniOku(sayfa, kaydirma, 10, grupId);
+  const kartlar = await akisKartlariniOku(sayfa, kaydirma ?? KAYDIRMA_OLAGAN, 10, grupId, kaydirma === undefined);
   return kartlar.map(({ metin, anahtar, tazeMi, bayatMi, zamanMs }) => ({ metin, anahtar, tazeMi, bayatMi, zamanMs }));
 }
 

@@ -15,6 +15,36 @@ export const NORMAL_ARALIK_MS = 180 * 60 * 1000;
 /** Son 7 günde verimi 0 olan NORMAL grup: günde ~2 okuma. */
 export const VERIMSIZ_ARALIK_MS = 12 * 60 * 60 * 1000;
 
+/** Grup sayfasında en az / olağan / en fazla kaydırma adımı. */
+export const KAYDIRMA_EN_AZ = 3;
+export const KAYDIRMA_OLAGAN = 5;
+export const KAYDIRMA_EN_FAZLA = 12;
+/** Bu kadar eski/görülmüş kart çıktıysa akışın yeni kısmı bitmiştir (üstteki sabit gönderiler yanıltmasın diye 6). */
+export const ESKI_KART_YETER = 6;
+
+/**
+ * Grup akışında bir adım daha kaydırılsın mı?
+ *
+ * 28.12 ölçümü (5 gün, ~1500 okuma): okumaların yarıdan fazlasında kartların çoğu zaten görülmüştü (boşuna
+ * kaydırma); ~%14'ünde ise bütün kartlar yeniydi, 5 adımda durulduğu için alttaki taze yükler kaçıyordu.
+ * Eskiye gelince erken durulur, yeni akıyorsa devam edilir: turdaki toplam hareket artmaz (FB ban kuralı).
+ */
+export function fbDevamKaydirilsinMi(d: {
+  /** Şimdiye kadar okunan adım sayısı */
+  adim: number;
+  toplamKart: number;
+  /** 4 saatten eski ya da önceki turda görülmüş kart sayısı */
+  eskiKart: number;
+  /** Son adımda ilk kez çıkan yeni (eski olmayan) kart sayısı */
+  sonAdimYeni: number;
+}): boolean {
+  if (d.adim < KAYDIRMA_EN_AZ) return true;
+  if (d.eskiKart >= ESKI_KART_YETER) return false;
+  if (d.adim < KAYDIRMA_OLAGAN) return true;
+  if (d.adim >= KAYDIRMA_EN_FAZLA) return false;
+  return d.toplamKart >= 10 && d.eskiKart <= 2 && d.sonAdimYeni > 0;
+}
+
 export function fbKatmanHedefi(
   k: {
     bulunanAdet: number;

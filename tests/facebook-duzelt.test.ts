@@ -8,6 +8,7 @@ import {
   fbYasOkumaBozukMu,
   gorulmeGecerliMi,
 } from "../lib/kaynaklar/facebook.ts";
+import { fbDevamKaydirilsinMi } from "../lib/kaynaklar/fbRotasyon.ts";
 import { ALTIN_ARALIK_MS, NORMAL_ARALIK_MS, VERIMSIZ_ARALIK_MS, YENI_ARALIK_MS, fbKatmanHedefi } from "../lib/kaynaklar/fbRotasyon.ts";
 
 const SAAT = 3600e3;
@@ -78,4 +79,18 @@ test("Rotasyon: ALTIN ve YENİ katmanlar değişmedi", () => {
   assert.equal(fbKatmanHedefi({ ...grup, sonTarama: null }, 0, 0, simdi).hedefMs, YENI_ARALIK_MS);
   assert.equal(fbKatmanHedefi({ ...grup, hasatKaynak: "FB keşif (herkese açık)" }, 0, 0, simdi).hedefMs, YENI_ARALIK_MS);
   assert.equal(fbKatmanHedefi({ ...grup, createdAt: new Date(simdi - 24 * SAAT) }, 0, 0, simdi).hedefMs, YENI_ARALIK_MS);
+});
+
+test("grup akışı: eskiye gelince erken durur, yeni yük akıyorsa daha derine iner", () => {
+  const d = (adim: number, toplamKart: number, eskiKart: number, sonAdimYeni: number) =>
+    fbDevamKaydirilsinMi({ adim, toplamKart, eskiKart, sonAdimYeni });
+  assert.equal(d(2, 12, 12, 0), true); // en az 3 adım: üstteki sabit gönderiler yanıltmasın
+  assert.equal(d(3, 14, 6, 3), false); // görülmüş kısma gelindi
+  assert.equal(d(4, 18, 2, 4), true);
+  assert.equal(d(5, 24, 0, 5), true); // hepsi yeni: 5'te durma
+  assert.equal(d(8, 40, 2, 4), true);
+  assert.equal(d(8, 40, 3, 4), false);
+  assert.equal(d(7, 30, 0, 0), false); // sayfa yeni kart vermiyor
+  assert.equal(d(5, 4, 0, 1), false); // sakin grup
+  assert.equal(d(12, 60, 0, 5), false); // tavan
 });
