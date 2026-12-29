@@ -12,7 +12,7 @@ import {
   satirlaraBol,
   yeniSatirlariSec,
 } from "../lib/kaynaklar/onFiltre.ts";
-import { rotaAyniSatirdaMi, rotaSatiriniBul } from "../lib/kaynaklar/rotaDogrula.ts";
+import { karisikRotaDuzelt, rotaAyniSatirdaMi, rotaSatiriniBul } from "../lib/kaynaklar/rotaDogrula.ts";
 import { altAltaRota, yuklemeIlanlariMetinden } from "../lib/ai/ilanCozumle.ts";
 import { ilanYurtDisiMi, tamamiYurtDisiMi, yurtDisiMetinMi } from "../lib/kaynaklar/yurtDisi.ts";
 import { ilanMetniTemizle } from "../lib/ilanGorunum.ts";
@@ -793,4 +793,25 @@ test("21.12: 'İst. Kağthane' yazım hatası Avrupa sayılır", async () => {
   const { istanbulYakaBul } = await import("../lib/istanbulYaka");
   assert.equal(istanbulYakaBul("İst. Kağthane"), "AVRUPA");
   assert.notEqual(istanbulYakaBul("İst Bostancı"), "AVRUPA");
+});
+
+test("iki yük karışmaz: üstteki tam rota alttaki yükleme başlığına yapıştırılmaz (Kurşunlu ~ İvedik)", () => {
+  const m =
+    "EMİN GRUP NAKLİYAT\n0552 111 22 33\n▪️KURŞUNLU ~ İVEDİK AÇIK TIR\nPRESLİ HURDA KAĞIT 21,000₺\nANKARA GÖLBAŞI YÜKLER\n⬇️⬇️⬇️\n_TEKİRDAĞ KAPAKLI 1220+kdv";
+  const dogru = { nereden: "KURŞUNLU", nereye: "İVEDİK" };
+  assert.deepEqual(karisikRotaDuzelt("Ankara Gölbaşı", "Kurşunlu ~ İvedik", m), dogru);
+  assert.deepEqual(karisikRotaDuzelt("Ankara Gölbaşı", "Kurşunlu", m), dogru);
+  // Doğru okunanlara dokunulmaz
+  assert.equal(karisikRotaDuzelt("Kurşunlu", "İvedik", m), null);
+  assert.equal(karisikRotaDuzelt("Ankara Gölbaşı", "Tekirdağ Kapaklı", m), null);
+  // Başlık üstteyse çoklu boşaltma olabilir
+  assert.equal(karisikRotaDuzelt("Konya", "Manisa - İzmir", "KONYA YÜKLER\nMANİSA - İZMİR 13.60 TIR\n0532 111 22 33"), null);
+  // Alttaki başlığın kendi varışı yoksa üstteki satır onun varışıdır
+  assert.equal(karisikRotaDuzelt("Konya", "Manisa - İzmir", "MANİSA - İZMİR 13.60 TIR\nKONYA YÜKLER\n0532 111 22 33"), null);
+});
+
+test("ilçe adının son hecesi yön eki sayılmaz (Düzce Yığılca, Eskişehir Mahmudiye)", () => {
+  assert.deepEqual(satirYonuSec("DÜZCE YIĞILCA-ANKARA 1360", "Düzce", "Ankara"), { cikisIl: "Düzce", varisIl: "Ankara" });
+  assert.deepEqual(satirYonuSec("Eskişehir Mahmudiye >Bursa tır", "Eskişehir", "Bursa"), { cikisIl: "Eskişehir", varisIl: "Bursa" });
+  assert.deepEqual(satirYonuSec("Ankara Çubuğa Bursadan tır", "Ankara", "Bursa"), { cikisIl: "Bursa", varisIl: "Ankara" });
 });

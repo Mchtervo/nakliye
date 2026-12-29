@@ -36,7 +36,7 @@ import {
   telefonVarMi,
   yuklemeIfadesiVarMi,
 } from "@/lib/kaynaklar/onFiltre";
-import { rotaAyniSatirdaMi } from "@/lib/kaynaklar/rotaDogrula";
+import { karisikRotaDuzelt, rotaAyniSatirdaMi } from "@/lib/kaynaklar/rotaDogrula";
 import { acikYonBul, hamRotalariCikar, irtibatTelefonuBul, satirYonuSec, telefonlariCikar } from "@/lib/kaynaklar/onDedup";
 import { ilanYurtDisiMi, tamamiYurtDisiMi, yurtDisiMetinMi } from "@/lib/kaynaklar/yurtDisi";
 import { guvenliKirp } from "@/lib/metin";
@@ -346,6 +346,14 @@ function ilaniNormalize(
   let nereden = i.nereden?.trim() || null;
   let nereye = i.nereye?.trim() || null;
   let skor = Math.max(0, Math.min(100, Math.round(i.guvenSkoru ?? 0)));
+
+  // Üstteki tam rota ("KURŞUNLU ~ İVEDİK") alttaki "GÖLBAŞI YÜKLER" başlığına yapıştırıldıysa kendi rotasına döndür
+  const ayrilan = karisikRotaDuzelt(nereden, nereye, baglam.ham);
+  if (ayrilan) {
+    console.log(`[ilanCozumle] KARISIK_ROTA ${nereden}→${nereye} ⇒ ${ayrilan.nereden}→${ayrilan.nereye}`);
+    nereden = ayrilan.nereden;
+    nereye = ayrilan.nereye;
+  }
 
   // Yurt dışı yer / bayrak varsa veya model yabancı şehir/ülke ("Sibiu", "Romanya", "Plovdiv", "Krasnodar") döndürdüyse
   // varışı null yapıp sahte yurt içi ilan üretmek yerine ilanı TAMAMEN reddet!

@@ -127,6 +127,66 @@ export function rotaAyniSatirdaMi(
   return false;
 }
 
+/** Satırı rota ayracından böler; iki yanda birer farklı il yoksa null ("KURŞUNLU ~ İVEDİK AÇIK TIR"). */
+function tamRotaSatiri(satir: string): { sol: string; sag: string; solIl: string; sagIl: string } | null {
+  const parca = satir.split(/\s*(?:~|[→➡➜▶►]\uFE0F?|->|=>|>|–|—|-)\s*/u).filter((p) => /\p{L}/u.test(p));
+  if (parca.length !== 2) return null;
+  const [a, b] = parca.map((p) => [...new Set(illeriBul(p))]);
+  if (a!.length !== 1 || b!.length !== 1 || a![0] === b![0]) return null;
+  return { sol: parca[0]!, sag: parca[1]!, solIl: a![0]!, sagIl: b![0]! };
+}
+
+/** "İVEDİK AÇIK TIR 21.000₺" → "İVEDİK" */
+function yerAdiAyikla(parca: string): string {
+  return parca
+    .replace(/^[^\p{L}]+/u, "")
+    .replace(/(?:\s+(?:aç[ıi]k|kapal[ıi]|tente\p{L}*|t[ıiİ]r|dorse|k[ıi]sa|uzun|damper\p{L}*|komple|ac[iİ]l|bugün|yar[ıi]n)(?=\s|$)|\s*[\d(*₺]).*$/iu, "")
+    .replace(/[^\p{L}\s.+/]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * AI iki ayrı yükü tek ilana karıştırdıysa üstteki yükün kendi rotasını döndürür, değilse null.
+ *
+ *   KURŞUNLU ~ İVEDİK AÇIK TIR      ← 1. yük, çıkışı da varışı da kendi satırında
+ *   ANKARA GÖLBAŞI YÜKLER ⬇️        ← 2. yükün başlığı
+ *   TEKİRDAĞ KAPAKLI 1220+kdv
+ *
+ * AI bunu "Gölbaşı → Kurşunlu ~ İvedik" yazdı (29.12). Yalnız kesin durumda düzeltir: varış tam rota satırının
+ * ÇIKIŞ yerini içeriyor, çıkış ise o satırda hiç geçmeyen ALTTAKİ bir yükleme başlığından alınmış ve o başlığın
+ * altında kendi varışı var. Başlık üstteyse ("KONYA YÜKLER / MANİSA - İZMİR") çoklu boşaltma olabilir, dokunulmaz.
+ */
+export function karisikRotaDuzelt(
+  nereden: string | null,
+  nereye: string | null,
+  hamMetin: string
+): { nereden: string; nereye: string } | null {
+  if (!nereden || !nereye) return null;
+  const adVar = (yer: string, satir: string) => {
+    const s = ` ${sadelestir(satir)} `;
+    return sadelestir(yer).split(" ").some((k) => k.length >= 3 && s.includes(` ${k}`));
+  };
+  const satirlar = satirlaraBol(hamMetin);
+  for (let i = 0; i < satirlar.length; i++) {
+    const rota = tamRotaSatiri(satirlar[i]!);
+    if (!rota || yuklemeIfadesiVarMi(satirlar[i]!) || indirmeIfadesiVarMi(satirlar[i]!)) continue;
+    const solAd = yerAdiAyikla(rota.sol);
+    const sagAd = yerAdiAyikla(rota.sag);
+    if (!solAd || !sagAd || !adVar(solAd, nereye) || adVar(nereden, satirlar[i]!)) continue;
+    // Üstte de aynı yerden yükleme başlığı varsa bu satır onun varışı olabilir
+    if (satirlar.slice(0, i).some((s) => yuklemeIfadesiVarMi(s) && illeriBul(s).length > 0)) continue;
+    const baslik = satirlar.findIndex((s, k) => k > i && yuklemeIfadesiVarMi(s) && adVar(nereden, s));
+    if (baslik < 0) continue;
+    const baslikIlleri = illeriBul(satirlar[baslik]!);
+    const kendiVarisiVar = satirlar
+      .slice(baslik + 1)
+      .some((s) => rotaSatiriMi(s) && illeriBul(s).some((il) => !baslikIlleri.includes(il)));
+    if (kendiVarisiVar) return { nereden: solAd, nereye: sagAd };
+  }
+  return null;
+}
+
 /** Rota satırını bul (fiyat / araç kontrolü için). */
 /** Mesajdaki rota (güzergâh) satırı sayısı: 1'den fazlaysa mesaj bir yük listesidir. */
 export function rotaSatirSayisi(hamMetin: string): number {

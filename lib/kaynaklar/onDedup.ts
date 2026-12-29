@@ -79,7 +79,9 @@ function yerEkiBul(
       return "varis";
     }
   }
-  const adaylar = oncekiKelime ? [`${oncekiKelime} ${kelime}`, kelime] : [kelime];
+  // Önceki kelime zaten ilin kendisiyse ("DÜZCE YIĞILCA", "Eskişehir Mahmudiye") ikili bakılmaz: ilçe adının son
+  // hecesi "-a / -ye" eki sanılıp yön ters çevriliyordu (29.12: Düzce Yığılca → Ankara, Ankara → Düzce yazıldı).
+  const adaylar = oncekiKelime && !ilBul(oncekiKelime) ? [`${oncekiKelime} ${kelime}`, kelime] : [kelime];
   for (const aday of adaylar) {
     for (const ek of CIKIS_EKLERI) {
       if (!aday.endsWith(ek)) continue;
