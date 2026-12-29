@@ -942,6 +942,19 @@ export function girilmeyecekGrupAdiMi(ad: string): string | null {
   return null;
 }
 
+/**
+ * Yalnız GİRİŞTE ele (içinde olunan gruptan çıkarmaz): adı başka araç / iş diyen gruplar günlük giriş hakkını yemesin.
+ * 29.12 ölçümü: 16 hakkın bir kısmı "10 TEKER", "LOWBED", "ŞEHİR İÇİ", "ŞOFÖR VE OPERATÖR" gruplarına gitti;
+ * bilinen 3016 grup/kanal kaydında bu adları taşıyanlar (şehir içi hariç) hiç yük vermemiş.
+ */
+const AD_GIRISTE_GEREKSIZ =
+  /(^|\s)(lowbed\w*|(6|10|on) ?teker\w*|(40|kirk) ?ayak\w*|sehir ici|hafriyat\w*|kepce\w*|operator\w*|orta asya)(\s|$)/;
+const AD_TIR_YA_DA_SEHIRLERARASI = /(^|\s)(tente\w*|tir|tirlar|1360|13 60|acik|kapali|sehirler ?arasi)(\s|$)/;
+export function giristeGereksizGrupAdiMi(ad: string): boolean {
+  const sade = sadelestir(ad.replace(/&/g, " "));
+  return AD_GIRISTE_GEREKSIZ.test(sade) && !AD_TIR_YA_DA_SEHIRLERARASI.test(sade);
+}
+
 /** Yöneticinin çıkardığı / kapanan gruplar: takipte AKTIF görünmesin. */
 export async function uyelikBitenleriKapat(jidler: string[]): Promise<number> {
   if (jidler.length === 0) return 0;

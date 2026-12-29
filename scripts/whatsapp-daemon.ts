@@ -68,6 +68,7 @@ import {
   verimliKanalKayitlari,
   waCikisAdaylari,
   girilmeyecekGrupAdiMi,
+  giristeGereksizGrupAdiMi,
   uyelikBitenleriKapat,
   waCikisHakki,
   waPasifGrupMu,
@@ -726,7 +727,9 @@ async function davetlereGir(sock: WASocket) {
         continue;
       }
       const aciklama = typeof bilgi.desc === "string" ? bilgi.desc.trim() : "";
-      const red = aday.elle ? null : girilmeyecekGrupAdiMi(ad);
+      const red = aday.elle
+        ? null
+        : (girilmeyecekGrupAdiMi(ad) ?? (giristeGereksizGrupAdiMi(ad) ? "Başka araç / şehir içi grubu" : null));
       if (red) {
         await davetKapat(aday.id, ad || "WA grup", `${red} — girilmedi`);
         log(`Atlandı (${red}): ${ad || aday.kod}`);
