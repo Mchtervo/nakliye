@@ -9,7 +9,7 @@ import {
   gorulmeGecerliMi,
 } from "../lib/kaynaklar/facebook.ts";
 import { fbDevamKaydirilsinMi } from "../lib/kaynaklar/fbRotasyon.ts";
-import { ALTIN_ARALIK_MS, NORMAL_ARALIK_MS, VERIMSIZ_ARALIK_MS, YENI_ARALIK_MS, fbKatmanHedefi } from "../lib/kaynaklar/fbRotasyon.ts";
+import { VERIMSIZ_ARALIK_MS, YENI_ARALIK_MS, fbKatmanHedefi } from "../lib/kaynaklar/fbRotasyon.ts";
 
 const SAAT = 3600e3;
 
@@ -60,25 +60,22 @@ test("Kalıcı bağlantı zaman metni başlığın önüne eklenince yaş okunur
   assert.equal(fbGonderiBayatMi("Ahmet Nakliyat"), false);
 });
 
-test("Rotasyon: son 7 günde verimsiz NORMAL grup günde ~2 kez okunur", () => {
-  const simdi = Date.UTC(2026, 11, 13, 12);
-  const eski = new Date(simdi - 30 * 24 * SAAT);
-  const grup = { bulunanAdet: 0, sonTarama: new Date(simdi - SAAT), createdAt: eski, hasatKaynak: "FB üye" };
-  assert.deepEqual(fbKatmanHedefi(grup, 0, 0, simdi), { katman: "NORMAL", hedefMs: VERIMSIZ_ARALIK_MS });
-  assert.deepEqual(fbKatmanHedefi(grup, 1, 0, simdi), { katman: "NORMAL", hedefMs: NORMAL_ARALIK_MS });
-  assert.deepEqual(fbKatmanHedefi(grup, 0, 1, simdi), { katman: "NORMAL", hedefMs: NORMAL_ARALIK_MS });
+test("Rotasyon: çok yük veren grup 4 saatlik tazelik penceresi içinde yeniden okunur", () => {
+  const simdi = Date.UTC(2026, 11, 29, 12);
+  const grup = { sonTarama: new Date(simdi - SAAT), createdAt: new Date(simdi - 30 * 24 * SAAT), sonMesajId: 100 };
+  const saat = (son7: number, hat = 0) => fbKatmanHedefi(grup, son7, hat, simdi).hedefMs / SAAT;
+  assert.equal(fbKatmanHedefi(grup, 25, 0, simdi).katman, "ALTIN");
+  assert.deepEqual([25, 12, 5, 2, 1, 0].map((n) => saat(n)), [3.5, 4, 4.5, 7, 14, VERIMSIZ_ARALIK_MS / SAAT]);
+  assert.equal(saat(0, 10), 4.5); // hat ilanı çok olan grup, yükü az görünse de öne geçer
 });
 
-test("Rotasyon: ALTIN ve YENİ katmanlar değişmedi", () => {
-  const simdi = Date.UTC(2026, 11, 13, 12);
-  const eski = new Date(simdi - 30 * 24 * SAAT);
-  const grup = { bulunanAdet: 0, sonTarama: new Date(simdi - SAAT), createdAt: eski, hasatKaynak: "FB üye" };
-  assert.equal(fbKatmanHedefi(grup, 2, 0, simdi).hedefMs, ALTIN_ARALIK_MS);
-  assert.equal(fbKatmanHedefi({ ...grup, bulunanAdet: 5 }, 0, 0, simdi).hedefMs, ALTIN_ARALIK_MS);
-  assert.equal(fbKatmanHedefi(grup, 0, 2, simdi).hedefMs, ALTIN_ARALIK_MS);
+test("Rotasyon: yeni girilen grup birkaç kez sık okunur, sonra verimine göre sıraya girer", () => {
+  const simdi = Date.UTC(2026, 11, 29, 12);
+  const grup = { sonTarama: new Date(simdi - SAAT), createdAt: new Date(simdi - 30 * 24 * SAAT), sonMesajId: 100 };
   assert.equal(fbKatmanHedefi({ ...grup, sonTarama: null }, 0, 0, simdi).hedefMs, YENI_ARALIK_MS);
-  assert.equal(fbKatmanHedefi({ ...grup, hasatKaynak: "FB keşif (herkese açık)" }, 0, 0, simdi).hedefMs, YENI_ARALIK_MS);
+  assert.equal(fbKatmanHedefi({ ...grup, sonMesajId: 2 }, 0, 0, simdi).hedefMs, YENI_ARALIK_MS);
   assert.equal(fbKatmanHedefi({ ...grup, createdAt: new Date(simdi - 24 * SAAT) }, 0, 0, simdi).hedefMs, YENI_ARALIK_MS);
+  assert.equal(fbKatmanHedefi({ ...grup, sonMesajId: 6 }, 0, 0, simdi).hedefMs, VERIMSIZ_ARALIK_MS);
 });
 
 test("grup akışı: eskiye gelince erken durur, yeni yük akıyorsa daha derine iner", () => {

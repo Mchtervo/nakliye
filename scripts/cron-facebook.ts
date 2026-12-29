@@ -5,9 +5,9 @@
  * 1) Önce Ortak Grup Akışı (`facebook.com/groups/feed/?sorting_setting=CHRONOLOGICAL`) taranır:
  *    üye olunan 500 gruba kadar tüm yeni gönderiler tek sayfa yüklemesiyle anında yakalanır.
  * 2) Ardından Ağırlıklı Akıllı Rotasyon ile 9 grup derinlemesine taranır:
- *    - Altın gruplar (yük çıkaranlar): ~45 dk'da bir
- *    - Yeni / deneme ve herkese açık keşif grupları: ~90 dk'da bir
- *    - Normal gruplar: ~180 dk'da bir
+ *    - Son 7 günde çok yük veren gruplar: 3,5-4,5 saatte bir (4 saatten eski gönderi alınmıyor)
+ *    - Yeni girilen gruplar: ilk 6 okuma ~90 dk'da bir (deneme)
+ *    - Az yük veren: 7-14 saatte bir; hiç vermeyen: günde bir (bkz. fbRotasyon.ts)
  * 3) Verimsiz / alakasız gruplar otomatik ayıklanır:
  *    - Üye olunmayan açık/aday gruplar tarayıcıya dokunmadan DB'de kapatılır.
  *    - Üye olunan verimsiz gruplardan insan hızında (günde en çok 3, >=45 dk arayla) çıkılır.
