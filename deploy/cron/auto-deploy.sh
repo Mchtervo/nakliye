@@ -93,6 +93,14 @@ if [ "$LOCAL" = "$REMOTE" ]; then
   exit 0
 fi
 
+# Facebook turu (tarayıcı 1 GB+) sürerken build başlatma: 29.12 17:13'te bellek bitti, tur dondu,
+# reklam paneli servisleri öldü. Tur en çok 25 dk; sonraki dakikanın cron'u yeniden dener.
+FB_LOCK="$LOCKDIR/facebook.lock"
+if [ -e "$FB_LOCK" ] && ! flock -n "$FB_LOCK" true; then
+  log "Facebook turu sürüyor — deploy bekliyor"
+  exit 0
+fi
+
 SHORT="$(git rev-parse --short origin/main)"
 MSG="$(git log -1 --format=%s origin/main | tr '\n' ' ' | cut -c1-120)"
 log "YENİ commit $SHORT — $MSG (eski=$(git rev-parse --short HEAD))"
